@@ -142,7 +142,7 @@ function ItemSheet({ name, item, link, onTick, onClose }: { name: string; item: 
               rename(true);
             }}
           >
-            <input autoFocus value={draft} maxLength={120} onChange={(e) => setDraft(e.target.value)} aria-label="The words" className="td-wf min-w-0" />
+            <input autoFocus value={draft} maxLength={240} onChange={(e) => setDraft(e.target.value)} aria-label="The words" className="td-wf min-w-0" />
             <button type="submit" disabled={!draft.trim()} className={paperBtn("navy")}>
               Save
             </button>

@@ -50,7 +50,7 @@ export function PickStep({ online, ai, freeImports, error, onFiles, onPaste, onS
         )
       )}
       <div className="im-how" aria-hidden>
-        <i className="pp-hand">
+        <i className="pp-hand im-hand">
           Day 1<br />
           11 am old fort
           <br />
@@ -171,7 +171,7 @@ export function FailStep({ trouble, locked, imports, onUnlock, onFiles, onPaste,
         {!locked && !photo && ai && <Way icon="camera" title="Use a photo of it" sub="A screenshot of each page" onClick={() => pickPhotos(onFiles)} />}
         {onSave && (
           <Way
-            icon="vault"
+            icon="lock"
             title={saving ? "Saving" : "Keep the PDF in the Vault"}
             sub="Read it from there later"
             onClick={() => {

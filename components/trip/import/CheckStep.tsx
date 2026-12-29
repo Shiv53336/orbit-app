@@ -1,33 +1,40 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { addDays, dayWithoutDate, fmtSpan, fmtTime, parseISODate, toISODate } from "@/lib/dates";
+import { addDays, dayWithoutDate, fmtSpan, fmtSpanYear, fmtTime, parseISODate, toISODate } from "@/lib/dates";
 import { weekdayOf } from "@/lib/planWords";
-import { planEndDate } from "@/lib/import/apply";
-import { LIMITS, MODE_META, nameForPlan, type ImportDraft } from "@/lib/import/draft";
+import { CARRY_LIST, modeChip, planEndDate } from "@/lib/import/apply";
+import { LIMITS, MODE_META, nameForPlan, type DraftDay, type ImportDraft } from "@/lib/import/draft";
 import { checkPlan, dayOf, matchLines } from "@/lib/import/review";
-import { haversineKm, ROAD_FACTOR } from "@/lib/geo";
-import { kindFile, type StopKind } from "@/lib/silhouette";
+import { fmtDrive, fmtKm, haversineKm, ROAD_FACTOR } from "@/lib/geo";
 import { aroundOf, OWN_PIC, stopArt } from "@/lib/stopArt";
-import { getDistanceUnit, inUnit, unitWord } from "@/lib/units";
 import type { LatLng, Trip } from "@/lib/types";
 import { Img, TripThumb } from "../../paper";
 import { Icon } from "../../ui/Icon";
-import { Checkbox } from "../../ui/Toggle";
 import { cn } from "../../ui/cn";
+import { DayFixSheet } from "./DayFixSheet";
 import { askFor, MAX_LINES, type ReviewStop, type Source } from "./model";
 import { SourcePaper, type LineMark } from "./SourcePaper";
 import { StopFixSheet } from "./StopFixSheet";
 
-/** How the plan says the group gets there, as a drawing */
-const WAYS: Record<Exclude<ReviewStop["mode"], "stop">, StopKind> = { flight: "flight", train: "train", bus: "bus", car: "car", cab: "car", boat: "ship", walk: "trek" };
-
 const many = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-/** In km or miles, as this phone shows distances everywhere else (lib/units.ts) */
-function fromBefore(a: LatLng, b: LatLng): string {
-  const unit = getDistanceUnit();
-  return `${inUnit(haversineKm(a, b) * ROAD_FACTOR, unit).toLocaleString()} ${unitWord(unit)} from the stop before`;
+/** Only a guess from the straight line between the two pins, so it says "≈" as everywhere else */
+const fromBefore = (a: LatLng, b: LatLng): string => `${fmtKm(Math.round(haversineKm(a, b) * ROAD_FACTOR), true)} from the stop before`;
+
+/** A choice with a round tick, like the stops' own */
+function Pick({ title, sub, on, onChange }: { title: string; sub: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={on} className="im-opt" onClick={() => onChange(!on)}>
+      <span>
+        <b>{title}</b>
+        <small>{sub}</small>
+      </span>
+      <i className="im-rnd" aria-hidden>
+        <Icon name="check" className="w-[15px] h-[15px]" strokeWidth={3} />
+      </i>
+    </button>
+  );
 }
 
 /** The stops of a checked plan that go in, and the ones that are there already. */
@@ -53,6 +60,12 @@ export function CheckStep({
   onMoveStart,
   saveVault,
   onSaveVault,
+  onDay,
+  cut,
+  name: typedName,
+  onName,
+  lists,
+  onLists,
   onReport,
   onSettle,
 }: {
@@ -71,12 +84,25 @@ export function CheckStep({
   /** null: what was read isn't a new PDF */
   saveVault: boolean | null;
   onSaveVault: (on: boolean) => void;
+  /** The night stay, the notes or the name of a day of the plan was put right */
+  onDay: (dayIdx: number, patch: Partial<DraftDay>) => void;
+  /** Part of the file was not read: what, in a sentence */
+  cut: string;
+  /** The new trip's name as typed; null: the plan's own */
+  name: string | null;
+  onName: (name: string) => void;
+  /** Whether the plan's lists go to To-do; null: it has none */
+  lists: { bookings: boolean | null; carry: boolean | null };
+  onLists: (p: { bookings?: boolean; carry?: boolean }) => void;
   onReport: () => void;
   /** Something opened or closed under the finger (see useQuiet) */
   onSettle: () => void;
 }) {
   const [whole, setWhole] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [dayEditing, setDayEditing] = useState<number | null>(null);
+  const [showLeft, setShowLeft] = useState(false);
+  const left = draft.unused ?? [];
   const { plan, there } = checked;
   const goes = (s: ReviewStop) => s.included && !!s.place.trim() && !there.has(s.key);
   const wants = (s: ReviewStop) => (s.included && !there.has(s.key) ? askFor(s) : null);
@@ -94,7 +120,7 @@ export function CheckStep({
 
   // Each stop's drawing, as everywhere else in the app
   const around = stops.find((s) => s.coords)?.coords ?? aroundOf(trip);
-  const artOf = (s: ReviewStop) => (s.mode === "stop" ? (stopArt(s, around) ?? OWN_PIC) : kindFile(WAYS[s.mode]));
+  const artOf = (s: ReviewStop) => stopArt({ ...s, chips: s.mode === "stop" ? [] : [modeChip(s.mode)] }, around) ?? OWN_PIC;
 
   const total = Math.max(trip.days.length + plan.extraDays, ...stops.map((s) => dayOf(s, plan)));
   const dateOf = (n: number) => toISODate(addDays(parseISODate(plan.startDate), n - 1));
@@ -132,7 +158,18 @@ export function CheckStep({
       )}
       {plan.mismatch && !plan.canMoveStart && plan.draftStart && (
         <p className="im-sub">
-          <b>The plan starts on {fmtSpan(plan.draftStart, plan.draftStart)}, outside this trip&apos;s dates. Its day 1 goes on day {plan.targets[0]} here.</b>
+          <b>The plan starts on {fmtSpanYear(plan.draftStart, plan.draftStart)}, outside this trip&apos;s dates. Its day 1 goes on day {plan.targets[0]} here.</b>
+        </p>
+      )}
+
+      {plan.past && plan.canMoveStart && plan.draftStart && (
+        <p className="im-sub">
+          <b>The plan&apos;s dates have passed: it starts on {fmtSpanYear(plan.draftStart, plan.draftStart)}.</b>
+        </p>
+      )}
+      {cut && (
+        <p className="im-sub">
+          <b>{cut}</b>
         </p>
       )}
 
@@ -155,13 +192,36 @@ export function CheckStep({
         </>
       )}
 
+      {left.length > 0 && (
+        <div className="im-left">
+          <button type="button" className="im-leftb" aria-expanded={showLeft} onClick={() => setShowLeft(!showLeft)}>
+            <Icon name="info" className="w-[18px] h-[18px]" strokeWidth={1.9} />
+            <span>
+              {many(left.length, "line")} of the plan {left.length === 1 ? "was" : "were"} not used. {showLeft ? "Hide" : "See"} {left.length === 1 ? "it" : "them"}
+            </span>
+            <Icon name="chevronDown" className={cn("w-[18px] h-[18px]", showLeft && "rotate-180")} strokeWidth={1.9} />
+          </button>
+          {showLeft && (
+            <ul>
+              {left.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {days.map((n) => {
         const list = stops.filter((s) => dayOf(s, plan) === n).sort((a, b) => a.time.localeCompare(b.time));
         const read = draft.days.find((_, i) => plan.targets[i] === n);
         const planned = trip.days[n - 1]?.stops.length ?? 0;
-        const note = [read?.title, read?.stay ? `Stay: ${read.stay}` : "", planned ? `${many(planned, "stop")} there already` : ""].filter(Boolean).join(". ");
-        if (!list.length && !note) return null;
+        const dayIdx = draft.days.findIndex((_, i) => plan.targets[i] === n);
+        const facts = read ? [...(read.stayNote ? [{ icon: "bed" as const, text: read.stayNote }] : []), ...(read.notes ?? []).map((text) => ({ icon: "alert" as const, text })), ...(read.late ? [{ icon: "timer" as const, text: read.late }] : [])] : [];
+        const note = [read?.title, planned ? `${many(planned, "stop")} there already` : ""].filter(Boolean).join(". ");
+        if (!list.length && !note && !read?.stay && !facts.length) return null;
         let prev: ReviewStop | null = null;
+        // Up to which stop the plan's own km for a drive count: no guess is shown inside it
+        let driven = -1;
         return (
           <section key={n} aria-label={`Day ${n}`}>
             <h3 className="im-day">
@@ -173,18 +233,37 @@ export function CheckStep({
               )}
             </h3>
             {note && <p className="im-daynote">{note}</p>}
+            {read && (read.stay || facts.length > 0) && (
+              <button type="button" className="im-facts" aria-label={`Change the night stay and notes of day ${n}`} onClick={() => (setDayEditing(dayIdx), onSettle())}>
+                {read.stay && (
+                  <span>
+                    <Icon name="bed" strokeWidth={1.9} />
+                    <b>Stay: {read.stay}</b>
+                  </span>
+                )}
+                {facts.map((f, i) => (
+                  <span key={i}>
+                    <Icon name={f.icon} className={cn(f.icon === "bed" && read.stay && "invisible")} strokeWidth={1.9} />
+                    <span>{f.text}</span>
+                  </span>
+                ))}
+                <Icon name="pencil" className="im-pen" strokeWidth={1.9} />
+              </button>
+            )}
             {list.length > 0 && (
               <div className="nt-box">
-                {list.map((s) => {
+                {list.map((s, at) => {
                   const dup = there.has(s.key);
                   const on = goes(s);
                   const ask = wants(s);
                   const nameless = !s.place.trim();
-                  const far = on && prev?.coords && s.coords ? fromBefore(prev.coords, s.coords) : "";
+                  const far = at > driven && on && prev?.coords && s.coords ? fromBefore(prev.coords, s.coords) : "";
+                  if (s.drive) driven = Math.max(driven, at + s.drive.over);
+                  const way = s.drive ? `${fmtKm(s.drive.km)}${s.drive.minutes ? `, ${fmtDrive(s.drive.minutes)}` : ""} to ${s.drive.to}` : "";
                   if (on && s.coords) prev = s;
                   const where = s.pin === "none" ? "Not on the map" : s.pin === "offline" ? "On the map once you're online" : "";
                   const raw = said.get(s.key);
-                  const about = [s.mode !== "stop" ? MODE_META[s.mode].label : "", s.note, far].filter(Boolean).join(". ");
+                  const about = [s.mode !== "stop" ? MODE_META[s.mode].label : "", way, s.note, far, where].map((x) => x.replace(/[.\s]+$/, "")).filter(Boolean).join(". ");
                                   const name = s.place || "Unnamed stop";
                   return (
                     <div key={s.key} className={cn("im-stop", !on && "im-off")}>
@@ -198,9 +277,15 @@ export function CheckStep({
                           <Img sources={[artOf(s)]} eager />
                         </span>
                         <span>
-                          {!dup && <em>{s.noTime ? "No time" : fmtTime(s.time)}</em>}
+                          {!dup && (
+                            <em>
+                              {s.noTime ? "No time" : s.estimated && s.said ? s.said : fmtTime(s.time)}
+                              {!s.noTime && !s.estimated && s.until && ` to ${fmtTime(s.until)}`}
+                              {s.closesAt && !s.noTime && <span>closes {fmtTime(s.closesAt)}</span>}
+                            </em>
+                          )}
                           <b>{name}</b>
-                          <small className={cn(ask && "im-ask")}>{dup ? "Already in your plan" : ask || about || where || (raw && raw !== s.place ? `From “${raw}”` : "")}</small>
+                          <small className={cn(ask && "im-ask")}>{dup ? "Already in your plan" : ask || about || (raw && raw !== s.place ? `From “${raw}”` : "")}</small>
                         </span>
                         <Icon name="chevronRight" strokeWidth={1.9} />
                       </button>
@@ -217,8 +302,8 @@ export function CheckStep({
         <div className="im-trip">
           <TripThumb trip={trip} />
           <span className="min-w-0">
-            <small>Goes into</small>
-            <b>{newTrip ? `A new trip, ${nameForPlan(draft, plan.startDate)}` : trip.name}</b>
+            <small>{newTrip ? "Goes into a new trip" : "Goes into"}</small>
+            {newTrip ? <input className="im-name" aria-label="Name of the new trip" value={typedName ?? nameForPlan(draft, plan.startDate)} maxLength={LIMITS.title} onChange={(e) => onName(e.target.value)} /> : <b>{trip.name}</b>}
             {plan.extraDays > 0 && !(plan.canMoveStart && moveStart) && (
               <small>
                 {many(plan.extraDays, "day")} more. It will end on {fmtSpan(planEndDate(trip, plan), planEndDate(trip, plan))}
@@ -227,23 +312,11 @@ export function CheckStep({
           </span>
         </div>
         {plan.canMoveStart && plan.draftStart && (
-          <label className="im-opt">
-            <span>
-              <b>Use the plan&apos;s dates</b>
-              <small>{moveStart ? `The trip moves to ${fmtSpan(plan.draftStart, planEndDate(trip, plan))}` : `They start on ${fmtSpan(plan.draftStart, plan.draftStart)}. The trip keeps its own`}</small>
-            </span>
-            <Checkbox checked={moveStart} onChange={onMoveStart} />
-          </label>
+          <Pick title="Use the plan's dates" sub={moveStart ? `The trip moves to ${fmtSpanYear(plan.draftStart, planEndDate(trip, plan))}${plan.past ? ", which is over" : ""}` : `They start on ${fmtSpanYear(plan.draftStart, plan.draftStart)}. The trip keeps its own`} on={moveStart} onChange={onMoveStart} />
         )}
-        {saveVault !== null && (
-          <label className="im-opt">
-            <span>
-              <b>Keep the PDF in the Vault</b>
-              <small>Everyone on the trip can open it, offline too</small>
-            </span>
-            <Checkbox checked={saveVault} onChange={onSaveVault} />
-          </label>
-        )}
+        {lists.bookings !== null && <Pick title={`Put ${many(draft.bookings!.length, "booking")} in To-do`} sub={draft.bookings!.join(" ")} on={lists.bookings} onChange={(on) => onLists({ bookings: on })} />}
+        {lists.carry !== null && <Pick title={`Make a list, ${CARRY_LIST}`} sub={draft.carry!.join(" ")} on={lists.carry} onChange={(on) => onLists({ carry: on })} />}
+        {saveVault !== null && <Pick title="Keep the PDF in the Vault" sub="Everyone on the trip can open it, offline too" on={saveVault} onChange={onSaveVault} />}
       </div>
       {byAi && (
         <div className="flex justify-center mt-2">
@@ -253,6 +326,15 @@ export function CheckStep({
         </div>
       )}
 
+      {dayEditing !== null && draft.days[dayEditing] && (
+        <DayFixSheet
+          day={draft.days[dayEditing]}
+          title={fmtSpan(dateOf(plan.targets[dayEditing]), dateOf(plan.targets[dayEditing]))}
+          onChange={(p) => onDay(dayEditing, p)}
+          onDone={() => (setDayEditing(null), onSettle())}
+          onClose={() => setDayEditing(null)}
+        />
+      )}
       {open && (
         <StopFixSheet
           stop={open}

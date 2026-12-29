@@ -9,6 +9,10 @@ import { isTrackFile } from "./track";
 export interface SharedIn {
   file?: File;
   text?: string;
+  /** Several photos shared at once: the pages of one plan */
+  files?: File[];
+  /** It could not be taken: over 25 MB */
+  tooBig?: boolean;
   /** What to call it: the file's name, or the first words of the text */
   label: string;
 }
@@ -18,10 +22,18 @@ interface Pending {
   name?: string;
   mime?: string;
   text?: string;
+  /** Shared together ("Select two pages, Share") */
+  items?: { path: string; name?: string; mime?: string }[];
+  tooBig?: boolean;
 }
 
+/** A photo, by its type or, when another app sends it as a general file, by its name */
+export const isPhotoFile = (f: Pick<File, "type" | "name">): boolean => /^image\//i.test(f.type) || (!/^(?:text\/|application\/pdf)/i.test(f.type) && /\.(?:png|jpe?g|webp|heic|heif)$/i.test(f.name.trim()));
+
 /** What Orbit does with a shared item: read it into the plan, put it on the days as a track, or say it can't. */
-export function shareKind(s: SharedIn): "plan" | "track" | "other" {
+export function shareKind(s: SharedIn): "plan" | "track" | "other" | "big" {
+  if (s.tooBig) return "big";
+  if (s.files) return s.files.every(isPhotoFile) ? "plan" : "other";
   if (!s.file) return "plan";
   const { name, type } = s.file;
   if (isTrackFile(name, type)) return "track";
@@ -42,12 +54,22 @@ export async function readPendingShare(): Promise<SharedIn | null> {
   }
   await Filesystem.deleteFile({ path: "shared/pending.json", directory: Directory.Cache }).catch(() => undefined);
   if (info.text) return { text: info.text, label: labelOfText(info.text, info.name) };
-  if (!info.path) return null;
+  if (info.tooBig) return { tooBig: true, label: info.name ?? "Shared file" };
+  const take = async (it: { path: string; name?: string; mime?: string }) => {
+    const r = await Filesystem.readFile({ path: it.path, directory: Directory.Cache });
+    const data = r.data instanceof Blob ? r.data : base64ToBlob(String(r.data), it.mime ?? "application/octet-stream");
+    const file = new File([data], it.name ?? "Shared file", { type: it.mime ?? data.type });
+    await Filesystem.deleteFile({ path: it.path, directory: Directory.Cache }).catch(() => undefined);
+    return file;
+  };
   try {
-    const r = await Filesystem.readFile({ path: info.path, directory: Directory.Cache });
-    const data = r.data instanceof Blob ? r.data : base64ToBlob(String(r.data), info.mime ?? "application/octet-stream");
-    const file = new File([data], info.name ?? "Shared file", { type: info.mime ?? data.type });
-    await Filesystem.deleteFile({ path: info.path, directory: Directory.Cache }).catch(() => undefined);
+    if (info.items?.length) {
+      const files: File[] = [];
+      for (const it of info.items) files.push(await take(it));
+      return files.length > 1 ? { files, label: `${files.length} ${files.every(isPhotoFile) ? "photos" : "files"}` } : { file: files[0], label: files[0].name };
+    }
+    if (!info.path) return null;
+    const file = await take({ path: info.path, name: info.name, mime: info.mime });
     return { file, label: file.name };
   } catch {
     return null;

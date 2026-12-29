@@ -45,7 +45,11 @@ export function stopPatch(stop: Stop, form: StopForm): Partial<Stop> {
   const out: Partial<Stop> = {};
   const name = form.name.trim();
   const note = form.note.trim();
-  if (form.time !== stop.time) out.time = form.time;
+  if (form.time !== stop.time) {
+    out.time = form.time;
+    // Now it is somebody's own time, not a guess for the plan's "Morning"
+    if (stop.said) out.said = undefined;
+  }
   if (name !== stop.place.trim()) out.place = name;
   if (note !== (stop.note ?? "").trim()) out.note = note;
   if (!samePin(form.coords, stop.coords)) out.coords = form.coords;

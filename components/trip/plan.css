@@ -645,6 +645,47 @@
   background: var(--color-warmbg);
   box-shadow: none;
 }
+/* The day's own notes, over its stops */
+.pl-dn {
+  display: grid;
+  gap: 6px;
+  width: calc(100% - 9px);
+  margin: 4px 9px 8px 0;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: var(--color-warmbg);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: left;
+}
+.pl-dn > span {
+  display: flex;
+  gap: 8px;
+}
+.pl-dn svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  color: var(--color-gold-800);
+}
+.pl-dn > span > span {
+  display: -webkit-box;
+  min-width: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.pl-dn > b {
+  padding-left: 25px;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.dark .pl-dn > b {
+  color: var(--color-orbit-300);
+}
 .pl-soft {
   flex: none;
   min-height: 44px;
@@ -921,6 +962,46 @@
 .pl-nt > span:nth-child(2) {
   flex: 1;
   min-width: 0;
+}
+.pl-nd {
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--color-orbit-600);
+}
+.dark .pl-nd {
+  color: var(--color-orbit-300);
+}
+.pl-say2 {
+  margin-bottom: 18px;
+}
+.pl-say2 h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.pl-say2 h3 svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  color: var(--color-gold-800);
+}
+.pl-say2 p {
+  margin-top: 7px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pl-wf.pl-wt {
+  height: auto;
+  min-height: 74px;
+  padding-top: 11px;
+  padding-bottom: 11px;
+  line-height: 1.45;
+  resize: none;
 }
 .pl-nt b {
   display: block;

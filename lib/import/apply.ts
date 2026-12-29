@@ -1,8 +1,9 @@
 import { MAX_TRIP_DAYS, addDays, dayDate, dayWithoutDate, diffDays, fmtMonthDay, hasDates, parseISODate, sortStops, toISODate } from "../dates";
 import { haversineKm } from "../geo";
 import { newId } from "../ids";
-import type { Day, LatLng, Stop, StopChip, Trip } from "../types";
-import { MODE_META, type ImportDraft } from "./draft";
+import type { Booking, ChecklistItem, Day, LatLng, Stop, StopChip, Trip, UserId } from "../types";
+import { guessCategory } from "../todo";
+import { MODE_META, minutesOfClock, type DraftStop, type ImportDraft } from "./draft";
 import { draftStartDate } from "./parse";
 
 /**
@@ -24,9 +25,11 @@ export interface ImportPlan {
   extraDays: number;
   /** The PDF's own first date, if it has dates */
   draftStart: string | null;
+  /** The plan's own dates are over: an old plan used again. The trip takes them only when told to */
+  past: boolean;
 }
 
-export function planImport(trip: Pick<Trip, "startDate" | "days">, draft: ImportDraft, moveStart = false): ImportPlan {
+export function planImport(trip: Pick<Trip, "startDate" | "days">, draft: ImportDraft, moveStart = false, today = toISODate(new Date())): ImportPlan {
   const draftStart = draftStartDate(draft);
   const empty = trip.days.every((d) => !d.stops.length);
   const first = draft.days[0]?.day ?? 1;
@@ -41,12 +44,14 @@ export function planImport(trip: Pick<Trip, "startDate" | "days">, draft: Import
   // An empty trip whose dates don't fit the PDF can take the PDF's dates instead.
   // A trip without dates takes them from the PDF, whatever is on it already.
   const open = !hasDates(trip);
-  const canMoveStart = !open && !!draftStart && empty && draftStart !== trip.startDate && byDates(trip.startDate) === null;
-  const startDate = draftStart && (open || (moveStart && canMoveStart)) ? draftStart : trip.startDate;
+  const span = draft.days.reduce((n, d) => Math.max(n, d.day - first), 0);
+  const past = !!draftStart && toISODate(addDays(parseISODate(draftStart), span)) < today;
+  const canMoveStart = open && past ? empty : !open && !!draftStart && empty && draftStart !== trip.startDate && byDates(trip.startDate) === null;
+  const startDate = draftStart && ((open && !past) || (moveStart && canMoveStart)) ? draftStart : trip.startDate;
   const dated = byDates(startDate);
   const targets = (dated ?? draft.days.map((d) => d.day)).map((n) => Math.max(1, Math.min(MAX_TRIP_DAYS, n)));
   const last = Math.max(trip.days.length, ...targets);
-  return { targets, by: dated ? "dates" : "numbers", mismatch: !!draftStart && !dated, canMoveStart, startDate, extraDays: last - trip.days.length, draftStart };
+  return { targets, by: dated ? "dates" : "numbers", mismatch: !!draftStart && !dated, canMoveStart, startDate, extraDays: last - trip.days.length, draftStart, past };
 }
 
 /** Last date the trip will run to after the import. */
@@ -69,6 +74,21 @@ export interface PickedStop {
   coords: LatLng | null;
   /** What to search on the map for it; kept on a stop saved without a pin, so it can be found later */
   mapQuery?: string;
+  /** What else the plan says of it (see DraftStop); `planDrive` names the stop it ends at by its place in the list */
+  said?: string;
+  until?: string;
+  closesAt?: string;
+  planDrive?: { km: number; minutes: number; to: string; end: number };
+}
+
+/** Where each drive ends, once stops were left out or moved: only a drive whose two ends still go in, in that order, is kept. */
+export function withDriveEnds<T extends Pick<DraftStop, "drive"> & { key: string }>(all: T[], picked: T[]): (PickedStop["planDrive"] | undefined)[] {
+  return picked.map((s) => {
+    if (!s.drive) return undefined;
+    const target = all[all.indexOf(s) + s.drive.over];
+    const end = target ? picked.indexOf(target) : -1;
+    return end < 0 ? undefined : { km: s.drive.km, minutes: s.drive.minutes, to: s.drive.to, end };
+  });
 }
 
 const LEG_MODES = { flight: "flight", train: "train", boat: "boat" } as const;
@@ -98,11 +118,15 @@ export function legEnds(stops: PickedStop[]): Map<number, NonNullable<Stop["leg"
   return out;
 }
 
+export const modeChip = (mode: keyof typeof MODE_META): StopChip => ({ text: `${MODE_META[mode].icon} ${MODE_META[mode].label}`, tone: MODE_META[mode].tone });
+
 function chipsFor(s: PickedStop): StopChip[] {
   const chips: StopChip[] = [];
-  if (s.mode !== "stop") chips.push({ text: `${MODE_META[s.mode].icon} ${MODE_META[s.mode].label}`, tone: MODE_META[s.mode].tone });
+  if (s.mode !== "stop") chips.push(modeChip(s.mode));
   // A trip's stop always carries a clock, so the stop says when that clock is not from the plan
   if (s.noTime) chips.push({ text: "⏱️ No time in the plan", tone: "amber" });
+  // The plan's own words for when say more than "estimated"
+  else if (s.estimated && s.said) chips.push({ text: `⏱️ ${s.said}`, tone: "amber" });
   else if (s.estimated) chips.push({ text: "⏱️ Time estimated", tone: "amber" });
   return chips;
 }
@@ -178,6 +202,10 @@ export function applyImport(
       if (dd.stayEn) target.stayEn = dd.stayEn;
       else delete target.stayEn;
     }
+    if (dd.stayNote && !target.stayNote) target.stayNote = dd.stayNote;
+    if (dd.late && !target.late) target.late = dd.late;
+    const notes = (dd.notes ?? []).map((n) => n.trim()).filter(Boolean);
+    if (notes.length) target.notes = [...new Set([...(target.notes ?? []), ...notes])];
   });
 
   let added = 0;
@@ -189,6 +217,7 @@ export function applyImport(
   // when they have the same time and name, as before.
   const before = new Map(days.map((d, i) => [i, new Set(d.stops.map((x) => x.id))]));
   const matched = new Set<string>();
+  const made = new Map<number, Stop>();
   for (const [at, s] of stops.entries()) {
     const target = days[s.day - 1];
     if (!target || !s.place.trim()) continue;
@@ -200,6 +229,7 @@ export function applyImport(
       continue;
     }
     const chips = chipsFor(s);
+    const stay = s.until && !s.estimated ? minutesOfClock(s.until) - minutesOfClock(s.time) : 0;
     const stop: Stop = {
       id: newId(),
       time: s.time,
@@ -210,13 +240,77 @@ export function applyImport(
       ...(chips.length ? { chips } : {}),
       ...(s.coords ? { coords: s.coords } : s.mapQuery?.trim() ? { pinQuery: s.mapQuery.trim().slice(0, 120) } : {}),
       ...(legs.has(at) ? { leg: legs.get(at) } : {}),
+      ...(s.closesAt && s.closesAt > s.time ? { closesAt: s.closesAt } : {}),
+      ...(stay > 0 ? { stayMin: stay } : {}),
+      ...(s.estimated && s.said ? { said: s.said } : {}),
     };
     target.stops.push(stop);
+    made.set(at, stop);
     added++;
     firstDay = firstDay === null ? s.day : Math.min(firstDay, s.day);
   }
   for (const d of days) d.stops = sortStops(d.stops);
+  // The plan's own km and time for each drive: on the way to the next stop, or over the stops in between
+  for (const [at, s] of stops.entries()) {
+    const from = made.get(at);
+    const end = s.planDrive && made.get(s.planDrive.end);
+    if (!from || !end || !s.planDrive) continue;
+    const list = days[s.day - 1].stops;
+    const over = list.indexOf(end) - list.indexOf(from);
+    const { km, minutes: min, to } = s.planDrive;
+    if (over === 1) {
+      from.legOverride = { km, minutes: min, toStopId: end.id };
+      if (min) from.legTime = { minutes: min, toStopId: end.id };
+    } else if (over > 1) from.drive = { km, minutes: min, to, toStopId: end.id };
+  }
   return { days, startDate: plan.startDate, added, skipped, firstDay };
+}
+
+/**
+ * The trip without what an import put in it: the stops it added go, and a day, the dates or the name go back to what
+ * they were, unless somebody has changed them since.
+ */
+export function withoutImport(now: Pick<Trip, "days" | "startDate" | "name">, before: Pick<Trip, "days" | "startDate" | "name">, after: Pick<Trip, "days" | "startDate" | "name">): Pick<Trip, "days" | "startDate" | "name"> {
+  const had = new Set(before.days.flatMap((d) => d.stops.map((s) => s.id)));
+  const added = new Set(after.days.flatMap((d) => d.stops.map((s) => s.id)).filter((id) => !had.has(id)));
+  const days = now.days.map((d, i): Day => {
+    const [was, made] = [before.days[i], after.days[i]];
+    const out: Day = { ...d, stops: d.stops.filter((s) => !added.has(s.id)) };
+    for (const k of ["title", "titleEn", "stay", "stayEn", "stayNote", "notes", "late"] as const) {
+      if (!made || JSON.stringify(d[k]) !== JSON.stringify(made[k])) continue;
+      if (was?.[k] === undefined) {
+        if (k === "title") out.title = "";
+        else delete out[k];
+      } else Object.assign(out, { [k]: was[k] });
+    }
+    return out;
+  });
+  while (days.length > before.days.length && !days[days.length - 1].stops.length) days.pop();
+  return { days, startDate: now.startDate === after.startDate ? before.startDate : now.startDate, name: now.name === after.name ? before.name : now.name };
+}
+
+/** The plan's "Book in advance" lines, for To-do. The plan's own words, whole; how pressing they are only where it says so. */
+export function bookingsOf(lines: string[], trip: { tripId: string; by: UserId; at: number }): Booking[] {
+  return lines.map((title, i) => ({
+    id: newId(),
+    tripId: trip.tripId,
+    title: title.replace(/\.$/, ""),
+    tag: /\b(?:first of all|right away|immediately|as soon as|asap|urgent(?:ly)?|at once)\b/i.test(title) ? "Urgent" : /\b(?:optional|if (?:you|time)|not needed)\b/i.test(title) ? "Optional" : "Book Early",
+    category: guessCategory(title),
+    stopId: null,
+    booked: false,
+    status: "open",
+    docId: null,
+    createdAt: trip.at + i,
+    createdBy: trip.by,
+  }));
+}
+
+/** The list the plan's "Carry with you" lines go on */
+export const CARRY_LIST = "Carry with you";
+
+export function carryOf(lines: string[], trip: { tripId: string; by: UserId; at: number }): ChecklistItem[] {
+  return lines.map((text, i) => ({ id: newId(), tripId: trip.tripId, group: CARRY_LIST, text: text.replace(/\.$/, ""), done: false, createdAt: trip.at + i, createdBy: trip.by }));
 }
 
 /** "Day 3 • Dec 4" for the trip day a draft day lands on. */
