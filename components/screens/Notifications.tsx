@@ -129,7 +129,7 @@ function useScreen(heading: RefObject<HTMLElement | null>, onClose: () => void) 
 
 /** The drawing of the stop, as on the map; the trip's own picture when there is no stop, or none that fits. */
 function StopThumb({ stop, trip }: { stop?: Stop; trip: Trip }) {
-  const art = stop && stopArt(stop, aroundOf(trip));
+  const art = stop && stopArt(stop, aroundOf(trip, stop.id));
   if (!art) return <TripThumb trip={trip} />;
   return (
     <span className="pp-thumb" aria-hidden>

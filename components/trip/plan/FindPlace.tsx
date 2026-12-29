@@ -7,8 +7,7 @@ import { useOnline } from "@/lib/hooks";
 import { readMapLink } from "@/lib/mapLink";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayStop, weekdayOf } from "@/lib/planWords";
-import { placeScene } from "@/lib/silhouette";
-import { aroundOf, OWN_PIC, placeArt, sightCard, stopArt } from "@/lib/stopArt";
+import { aroundOf, OWN_PIC, placeArt, stopArt } from "@/lib/stopArt";
 import type { LatLng, Stop } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { fetchSights, type Sight } from "@/lib/wikiPlaces";
@@ -109,9 +108,7 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
   const searching = online && words.length >= 3 && hits?.q !== words;
   const found = cards.length + rows.length;
   const weekday = weekdayOf(dayDate(trip, day), "long");
-  // A card's drawing: what the sight is, else the scene of the place it is in
-  const scene = near ? placeScene({ name: near.title, coords: near.at }) : undefined;
-  const here = near?.at ?? aroundOf(trip);
+  const here = aroundOf(trip, day) ?? near?.at;
 
   const own = (name: string, sub: string, coords: LatLng | null = null) => (
     <button type="button" className="pl-own" onClick={() => onPick({ kind: "own", ...asName(name), coords, about: "" })}>
@@ -173,7 +170,7 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
         <div className="pl-g2">
           {cards.map((s) => (
             <button key={s.title} type="button" className="pl-pk" onClick={() => onPick({ kind: "sight", name: s.title, coords: s.at, about: s.about })}>
-              <Img sources={[sightCard({ name: s.title, about: s.about, coords: s.at }, scene)]} />
+              <Img sources={[stopArt({ place: s.title, note: s.about, coords: s.at }) ?? OWN_PIC]} />
               <span>
                 <b>{s.title}</b>
                 <small>{from(s.at) || s.about}</small>

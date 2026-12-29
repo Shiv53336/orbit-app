@@ -1,4 +1,5 @@
 import { haversineKm } from "./geo";
+import { stopKind } from "./silhouette";
 import type { LatLng } from "./types";
 
 /**
@@ -119,6 +120,13 @@ export const MAX_SIGHTS = 24;
 const NOT_A_SIGHT =
   /\b(?:district|division|subdivision|tehsil|taluka?|constituency|municipal|corporation|ward|suburb|neighbou?rhood|locality|human settlement|census town|village|town in|city in|capital of|railway|metro|station|airport|bus stand|school|college|university|institute|hospital|company|bank|newspaper|election|stadium|power station|expressway|highway)\b/i;
 
+/**
+ * "Country in South Asia", "Mandal in Andhra Pradesh": an area on the map, not a place in it. Read from the start of the
+ * line, because a temple "in Tirupati district" is still a temple.
+ */
+const AN_AREA = /^(?:[\p{L}-]+ ){0,3}?(?:country|sovereign state|state|nation|province|region|mandal|mandalam|territory|continent|subcontinent|county|prefecture|governorate|municipality|commune|parish|canton|oblast|voivodeship|borough|arrondissement|administrative division|panchayat|metropolis|megacity|settlement)(?: (?:in|of|on|and|comprising|located)\b|$)/iu;
+const AREA_NAME = /\b(?:mandal|mandalam|taluka?|tehsil|urban area|metropolitan area)$/i;
+
 /** Things that happened somewhere have a pin on the map too, and most of them no picture, which used to keep them out */
 const AN_EVENT = /^\d{4}\b|\b(?:bombings?|shootings?|massacre|riots?|crash|collision|stampede|murders?|attacks?|assassination)\b/i;
 
@@ -135,6 +143,9 @@ export function rankSights(pages: WikiPage[], destination: string): WikiPage[] {
     .filter((p) => {
       if (!p.title || !placeAt(p)) return false;
       if (p.title.toLowerCase() === dest || /^(?:list|timeline|history|geography|economy|demographics|culture|transport) of\b/i.test(p.title) || AN_EVENT.test(p.title)) return false;
+      if (AREA_NAME.test(p.title) || AN_AREA.test((p.description ?? "").trim())) return false;
+      // A bare name says nothing to pick it by ("Jhangirpur"), unless the name itself does ("Red Fort")
+      if (!p.description?.trim() && stopKind({ name: p.title }) === "own-stop") return false;
       return !NOT_A_SIGHT.test(`${p.title} ${p.description ?? ""}`);
     })
     .sort((a, b) => views(b) - views(a) || (a.index ?? 99) - (b.index ?? 99))

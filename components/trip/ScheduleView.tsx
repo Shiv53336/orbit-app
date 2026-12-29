@@ -12,6 +12,7 @@ import { currentTrip, setTripDates } from "@/lib/ops";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { dateOf, sayDay, weekdayOf } from "@/lib/planWords";
 import { takeTripOpening } from "@/lib/router";
+import { aroundOf } from "@/lib/stopArt";
 import { tripMinutes } from "@/lib/tripClock";
 import type { Destination, Stop, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
@@ -56,7 +57,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
   }, [docs]);
   // The drawing on each day's card: what the day is planned around, else the place it is in
   const dayArts = useMemo(
-    () => trip.days.map((d, i) => (d.stops.length ? (dayArt(sortStops(d.stops).map((s) => ({ ...s, marked: markedStop(s, docsByStop.get(s.id)) }))) ?? artFor({ ...trip, badge: undefined }, i + 1)) : null)),
+    () => trip.days.map((d, i) => (d.stops.length ? (dayArt(sortStops(d.stops).map((s) => ({ ...s, marked: markedStop(s, docsByStop.get(s.id)) })), aroundOf(trip, i + 1)) ?? artFor({ ...trip, badge: undefined }, i + 1)) : null)),
     [trip, docsByStop],
   );
 

@@ -92,7 +92,7 @@ export function JoinTicket({ onRemind, onAdd, onUpdate }: { /** Each one who has
 /** Orbit's drawing of the stop (a tour's own ride is its bus), else the trip's own picture */
 function StopPicture({ trip, stop }: { trip: Trip; stop: Stop | null }) {
   if (stop && /\b(bus|coach|cab|taxi|jeep|van|transfer|drive)\b/i.test(stop.place)) return <Pic src={drawing("m-bus")} />;
-  const art = stop && stopArt(stop, aroundOf(trip));
+  const art = stop && stopArt(stop, aroundOf(trip, stop.id));
   return art ? <Pic src={art} /> : <TripThumb trip={trip} className="pp-tk-pic" />;
 }
 const Pic = ({ src }: { src: string }) => (
