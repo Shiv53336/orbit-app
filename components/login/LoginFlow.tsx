@@ -447,7 +447,7 @@ function ProfileStep({ user, invite, saving, onRetry }: { user: AppUser; invite:
             </label>
           </div>
           <input id="prof-name" required maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" aria-describedby="prof-note" className={cn(fieldCls, "mt-3 min-h-[52px] font-bold")} />
-          <p id="prof-note" className="pp-note mt-2">
+          <p id="prof-note" className="pp-note !mt-2">
             Shown to your group on expenses, photos and the plan.
           </p>
         </div>,
@@ -551,7 +551,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
         <div key="t">
           <Kick>{trip.agency ? "Organised by" : "Organiser"}</Kick>
           <h2 className="pp-tk-title">{title}</h2>
-          <p className="pp-note mt-1.5">{note}</p>
+          <p className="pp-note !mt-1.5">{note}</p>
         </div>,
         pending && (
           <PaperButton key="r" tone="text" className="mx-auto" loading={leaving} onClick={() => void withdraw()}>

@@ -6,7 +6,7 @@ import { slotFor } from "@/lib/members";
 import { setOutcome } from "@/lib/onboarding";
 import { navigate } from "@/lib/router";
 import type { AppUser } from "@/lib/types";
-import { freeNames, organiserOf, WhichTraveller } from "../join/WhichTraveller";
+import { freeNames, organiserOf, PICK_NAME, WhichTraveller } from "../join/WhichTraveller";
 import { Kick, PaperButton } from "../paper";
 import { Face } from "../trip/info/rows";
 import { Icon } from "../ui/Icon";
@@ -92,7 +92,7 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
 
   async function join() {
     if (!trip || state !== "idle") return;
-    if (!mine) return toast("Pick your name first, or \"I'm someone new\"");
+    if (!mine) return toast(PICK_NAME);
     setState("joining");
     try {
       const out = await actOnInvite(trip, user, mine === "new" ? null : mine);
@@ -135,7 +135,7 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
               <span className="block t-label text-muted">{inTrip === 1 ? "Nobody else has joined yet" : `${inTrip} people have joined`}</span>
             </span>
           </div>
-          <p className="pp-note mt-3">{locked ? `${runs} says yes to each new person. You'll see this trip on Home as soon as they do.` : "You'll see the plan, photos, expenses and tickets your group shares."}</p>
+          <p className="pp-note !mt-3">{locked ? `${runs} says yes to each new person. You'll see this trip on Home as soon as they do.` : "You'll see the plan, photos, expenses and tickets your group shares."}</p>
         </div>,
         names.length > 0 && <WhichTraveller key="w" trip={trip} userName={user.name} value={mine ?? ""} onChange={setClaim} disabled={state !== "idle"} />,
       ]}

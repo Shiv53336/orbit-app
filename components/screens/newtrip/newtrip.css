@@ -716,7 +716,8 @@
   flex: 1;
   min-width: 0;
 }
-.nt-opt > .nt-face {
+.nt-opt > .nt-face,
+.nt-opt > .in-av {
   flex: none;
 }
 .nt-opt b {
@@ -895,7 +896,7 @@
   background: var(--color-card);
   color: var(--color-ink);
   text-align: center;
-  font-size: 1.625rem;
+  font-size: calc(1.625rem * var(--fit, 1));
   font-weight: 800;
   letter-spacing: 0.12em;
   text-indent: 0.12em;
@@ -909,7 +910,6 @@
 /* As wide as the code at full size: the box sets its letters by it (components/join/CodeInput.tsx) */
 .nt-code-ruler {
   position: absolute;
-  visibility: hidden;
   white-space: nowrap;
   font-size: 1.625rem;
   font-weight: 800;
