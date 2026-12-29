@@ -1,1 +1,1 @@
-{"phone":"","jobs":[{"name":"n","cmd":"export JAVA_HOME=$JAVA_HOME_21_X64 PATH=$JAVA_HOME_21_X64/bin:$PATH; (npm run test:rules > /tmp/rules.log 2>&1; echo RULES-EXIT $? >> /tmp/rules.log) & TAG=after node qa/repro.mjs agfix-lists agfix-mine agfix-people; TAG=after node qa/repro.mjs agfix-rooms agfix-safety; node qa/aglook.mjs after 0; wait; grep -E 'RULES-EXIT|FAIL|passed|failed' /tmp/rules.log; true"}]}
+{"phone":"","jobs":[{"name":"n","cmd":"ONLY='AGM-21' TAG=after node qa/repro.mjs agfix-mine; node qa/aglook.mjs after 1"}]}
