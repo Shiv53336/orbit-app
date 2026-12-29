@@ -20,7 +20,7 @@ export function signOutWords(cloud: boolean, unsent: Unsent | null): { title: st
   const what = n ? `${n} ${n === 1 ? "photo is" : "photos are"} only on this phone${full ? `: ${full === n ? "" : `for ${full} of them `}the trip has no room for more` : ", waiting for a signal"}.${unsent.rest ? " Other changes haven't uploaded yet." : ""}` : "Photos, files or edits made on this phone are still on their way up.";
   return {
     title: n ? "Some photos are only on this phone" : "Some changes haven't uploaded yet",
-    message: `${what} If you sign out now, they stay here with your trips until you sign in on this phone again. Nobody else can see them until then.`,
+    message: `${what} If you sign out now, they stay here with your trips until you sign in on this phone again. Nobody else can see them yet.`,
     go: "Sign out anyway",
   };
 }
