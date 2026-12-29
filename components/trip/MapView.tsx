@@ -20,7 +20,7 @@ import type { NearPlace } from "@/lib/nearby";
 import { WIDE_MIN } from "@/lib/desk";
 import { isMinWidth } from "../desk/useMinWidth";
 import { liveStop } from "@/lib/liveStop";
-import { sayDay, weekdayOf } from "@/lib/planWords";
+import { dateOf, sayDay, weekdayOf } from "@/lib/planWords";
 import { reducedMotion } from "../ui/motion";
 import { PaperButton, paperBtn } from "../paper";
 import { canManage } from "@/lib/agency";
@@ -105,7 +105,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const dayNow = focus !== null ? dayTotals(sortedDays[focus - 1]) : null;
   const shownStops = focus !== null ? sortedDays[focus - 1].stops.length : total.stops;
   const suspect = dayNow ? dayNow.suspect : sortedDays.reduce((c, d) => c + dayTotals(d).suspect, 0);
-  const heading = focus !== null ? `${dayDate(trip, focus).toLocaleDateString("en-US", { weekday: "long" })}'s route` : "The whole trip";
+  const heading = focus !== null ? `${weekdayOf(dayDate(trip, focus), "long")}'s route` : "The whole trip";
   const stats = total.known
     ? [
         { val: String(trip.days.length), lbl: "days" },
@@ -303,7 +303,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         return (
           <button key={n} type="button" aria-pressed={focus === n} aria-label={`Day ${n}, ${sayDay(d)}${n === today ? ", today" : ""}`} onClick={() => setDay(focus === n ? null : n)}>
             {weekdayOf(d)}
-            <b>{d.getDate()}</b>
+            <b>{dateOf(d)}</b>
           </button>
         );
       })}

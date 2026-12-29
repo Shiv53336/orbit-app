@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { dayProgress, fmtSpan, fmtTime, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
+import { dayProgress, fmtTime, tripPhase, tripSpan, tripStatusText } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
@@ -117,7 +117,7 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
       <header className="shrink-0">
         <PlaceHero picture={picture} small tripId={trip.id}>
           <HeroText>
-            {pill !== null && (pill !== undefined ? <StatusPill>{pill}</StatusPill> : <StatusPill live={phase.phase === "live"}>{phase.phase === "live" ? tripStatusText(trip, now).replace(" · Day", ", day") : phase.phase === "upcoming" ? (phase.inDays === 1 ? "Starts tomorrow" : `Starts in ${phase.inDays} days`) : "Finished"}</StatusPill>)}
+            {pill !== null && (pill !== undefined ? <StatusPill>{pill}</StatusPill> : <StatusPill live={phase.phase === "live"}>{phase.phase === "live" ? tripStatusText(trip, now).replace(" · Day", ", day") : phase.phase === "upcoming" ? tripStatusText(trip, now) : "Finished"}</StatusPill>)}
             <h1 ref={titleRef} className="pp-hero-title mt-2">
               {heading ?? (
                 <button type="button" onClick={() => setInfo(true)} aria-label={`Trip info for ${trip.name}`} className="max-w-full text-left">
@@ -128,7 +128,7 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
             </h1>
             <div className="pp-hero-sub">
               <span>
-                {sub ?? fmtSpan(trip.startDate, tripEndISO(trip))}
+                {sub ?? tripSpan(trip)}
                 {!online && (
                   <span className="whitespace-nowrap">
                     {" "}

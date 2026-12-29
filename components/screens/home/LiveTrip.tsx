@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { flushSync } from "react-dom";
 import { canEditPlan } from "@/lib/agency";
 import { ticketSays } from "@/lib/cutoff";
-import { dayProgress, fmtSpan, fmtTime, minutesOf, tripEndISO } from "@/lib/dates";
+import { dayProgress, fmtTime, minutesOf, tripSpan } from "@/lib/dates";
 import { fmtKm, mapsPlaceUrl } from "@/lib/geo";
 import { dayView, inWords, oneLine, shortClock, todayOver, todayView, type TodayView } from "@/lib/homeTrip";
 import { patchStop, patchStopNow } from "@/lib/ops";
@@ -125,7 +125,7 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
   const note = stop ? stopNote(stop, en) : "";
   const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
   const ahead = rest?.next ? dayView(trip, today.day + 1) : null;
-  const span = fmtSpan(trip.startDate, tripEndISO(trip));
+  const span = tripSpan(trip);
   return (
     <>
       <TripHero
@@ -251,7 +251,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
   const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
   const note = stop ? stopNote(stop, en) : "";
   const places = placesOf(trip);
-  const span = fmtSpan(trip.startDate, tripEndISO(trip));
+  const span = tripSpan(trip);
   return (
     <section aria-label={trip.name}>
       <div className="pp-blk">

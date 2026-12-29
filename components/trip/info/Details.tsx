@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { fmtDateRange, fmtSpan, tripEndISO } from "@/lib/dates";
+import { hasDates, fmtDateRange, tripEndISO, tripSpan } from "@/lib/dates";
 import { fitDays, spanLabel, toDestinations, type PlaceStay } from "@/lib/destinations";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -65,7 +65,7 @@ export function Details() {
       </h2>
       <div className="in-box pp-card">
         <InfoRow label="Name" title={trip.name} onClick={on("name")} />
-        <InfoRow label="Dates" title={`${fmtSpan(trip.startDate, tripEndISO(trip))}, ${days} ${days === 1 ? "day" : "days"}`} onClick={on("dates")} />
+        <InfoRow label="Dates" title={hasDates(trip) ? `${tripSpan(trip)}, ${days} ${days === 1 ? "day" : "days"}` : tripSpan(trip)} onClick={on("dates")} />
         <InfoRow label="Places" title={where} onClick={on("places")} />
       </div>
       {edit === "name" && <NameSheet trip={trip} onClose={() => setEdit(null)} />}

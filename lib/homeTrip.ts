@@ -1,5 +1,5 @@
 import { bookingStatus } from "./bookings";
-import { diffDays, fmtDayYear, fmtSpan, fmtTime, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase } from "./dates";
+import { diffDays, fmtDayYear, fmtSpan, fmtTime, hasDates, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase, tripSpan } from "./dates";
 import { dayTotals } from "./dayNumbers";
 import { dayRoute, type LegInfo } from "./geo";
 import { liveStop, type LiveStop } from "./liveStop";
@@ -85,6 +85,7 @@ export function shortClock(hhmm: string): string {
 
 /** "2 to 3 October", with the year for a trip of an earlier one or more than a year ahead */
 export function spanOf(trip: Plan, now: Date): string {
+  if (!hasDates(trip)) return tripSpan(trip);
   const end = tripEndISO(trip);
   const start = parseISODate(trip.startDate);
   const year = start.getFullYear();

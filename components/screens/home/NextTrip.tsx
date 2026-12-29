@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { canEditPlan } from "@/lib/agency";
 import { bookingStatus, statusPatch } from "@/lib/bookings";
-import { dayDate, fmtWeekdayMonthDay, tripPhase } from "@/lib/dates";
+import { dayDate, hasDates, ticketDay, tripPhase } from "@/lib/dates";
 import { useLoadedCollection } from "@/lib/hooks";
 import { firstEmptyDay, plannedWords, prepLines, type PrepLine } from "@/lib/homeTrip";
 import { repo } from "@/lib/repo";
@@ -25,9 +25,15 @@ export function NextTrip({ trip, now, user, greeting, onMenu, onDates, children 
   const total = trip.days.length;
   const planned = trip.days.filter((d) => d.stops.length).length;
   const empty = canEditPlan(trip, user.id) ? firstEmptyDay(trip) : null;
-  const from = fmtWeekdayMonthDay(dayDate(trip, 1)).replace(",", "");
-  const to = fmtWeekdayMonthDay(dayDate(trip, total)).replace(",", "");
-  const dates = (
+  const from = ticketDay(dayDate(trip, 1));
+  const to = ticketDay(dayDate(trip, total));
+  const open = !hasDates(trip);
+  const dates = open ? (
+    <span>
+      <small>Dates</small>
+      <b>Not picked yet</b>
+    </span>
+  ) : (
     <>
       <span>
         <small>From</small>
@@ -42,7 +48,7 @@ export function NextTrip({ trip, now, user, greeting, onMenu, onDates, children 
   );
   return (
     <>
-      <TripHero trip={trip} picture={picture} greeting={greeting} pill="Next trip" sub={`${total} ${total === 1 ? "day" : "days"}`} onMenu={onMenu} />
+      <TripHero trip={trip} picture={picture} greeting={greeting} pill="Next trip" sub={open ? "No dates yet" : `${total} ${total === 1 ? "day" : "days"}`} onMenu={onMenu} />
       <Ticket
         label="Next trip"
         stub={
@@ -59,15 +65,16 @@ export function NextTrip({ trip, now, user, greeting, onMenu, onDates, children 
         }
       >
         <div className="hm-count">
-          <strong>{left}</strong>
+          <strong>{open ? total : left}</strong>
           <span>
-            {left === 1 ? "day" : "days"} to go
+            {(open ? total : left) === 1 ? "day" : "days"} {open ? "long" : "to go"}
             <small>{plannedWords(planned, total)}</small>
           </span>
         </div>
         {trip.ownerId === user.id ? (
-          <button type="button" className="hm-leg" onClick={onDates} aria-label={`From ${from} to ${to}. Change dates`}>
+          <button type="button" className="hm-leg" onClick={onDates} aria-label={open ? "No dates yet. Pick dates" : `From ${from} to ${to}. Change dates`}>
             {dates}
+            {open && <em>Pick dates</em>}
           </button>
         ) : (
           <div className="hm-leg">{dates}</div>

@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { shareOrCopy } from "@/lib/clipboard";
-import { fmtSpan, tripEndISO } from "@/lib/dates";
+import { tripSpan } from "@/lib/dates";
 import { currencyMeta, currencyOf, formatMoney, type Transfer } from "@/lib/money";
 import { billText, dueWords, remindText, stampDate, tripBill, type BillDue } from "@/lib/moneyView";
 import { canShareText, shareLabel } from "@/lib/share";
@@ -283,7 +283,7 @@ export function BillScreen({
             </svg>
             <h3>{trip.name}</h3>
             <p>
-              {fmtSpan(trip.startDate, tripEndISO(trip))}, {mine}&apos;s share
+              {tripSpan(trip)}, {mine}&apos;s share
             </p>
             <hr />
             {bill.sections.map((s) => {

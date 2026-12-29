@@ -1,4 +1,4 @@
-import { dayDate, fmtSpan, fmtTime, fmtWeekdayMonthDay, minutesOf, toISODate, todayIndex } from "./dates";
+import { dayDate, dayWithoutDate, fmtSpan, fmtTime, fmtWeekdayMonthDay, minutesOf, toISODate, todayIndex } from "./dates";
 import { tripMinutes } from "./tripClock";
 import type { Stop, Trip } from "./types";
 
@@ -36,7 +36,7 @@ export function dayLong(trip: TripDays, day: number, now: Date): string {
   if (daysTo(trip, day, now) === 0) return "Today";
   const d = dayDate(trip, day);
   const iso = toISODate(d);
-  return `${weekday(d, "long")} ${fmtSpan(iso, iso)}`;
+  return dayWithoutDate(d) ? fmtSpan(iso, iso) : `${weekday(d, "long")} ${fmtSpan(iso, iso)}`;
 }
 
 /** The day alone where more words follow it: "Today", "Wednesday" in the coming week, else "30 December". */

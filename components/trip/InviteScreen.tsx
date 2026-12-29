@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { track } from "@/lib/analytics";
 import { guestsJoined } from "@/lib/crew";
-import { fmtSpan, tripEndISO } from "@/lib/dates";
+import { tripSpan } from "@/lib/dates";
 import { greetName } from "@/lib/names";
 import { qrPath } from "@/lib/qr";
 import { inviteLink } from "@/lib/router";
@@ -134,7 +134,7 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
         onClose={onClose}
         backLabel="Close the invite"
         trip={trip}
-        pill={`${trip.name}, ${fmtSpan(trip.startDate, tripEndISO(trip))}`}
+        pill={`${trip.name}, ${tripSpan(trip)}`}
         heading={
           <span key={heading} aria-live="polite" className="block animate-fade-up motion-reduce:animate-none">
             {heading}

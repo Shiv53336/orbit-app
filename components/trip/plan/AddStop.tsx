@@ -8,7 +8,7 @@ import { dayRoute, fmtKm, nearestKnownCoords } from "@/lib/geo";
 import { newId } from "@/lib/ids";
 import { currentDocs, deleteStop, editStop, linksOf, restoreStop, saveStop, stillSo } from "@/lib/ops";
 import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
-import { sayDay, sayStop, weekdayOf } from "@/lib/planWords";
+import { dateOf, sayDay, sayStop, weekdayOf } from "@/lib/planWords";
 import { repo } from "@/lib/repo";
 import { aroundOf, OWN_PIC, sightArt, stopArt } from "@/lib/stopArt";
 import { stopPatch } from "@/lib/stopEdit";
@@ -162,7 +162,7 @@ function DayTabs({ day, onDay }: { day: number; onDay: (n: number) => void }) {
         return (
           <button key={i} type="button" role="radio" aria-checked={day === i + 1} aria-label={`Day ${i + 1}, ${sayDay(d)}`} onClick={() => onDay(i + 1)}>
             {weekdayOf(d)}
-            <b>{d.getDate()}</b>
+            <b>{dateOf(d)}</b>
           </button>
         );
       })}

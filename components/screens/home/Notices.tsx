@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { fmtSpan, tripEndISO } from "@/lib/dates";
+import { tripSpan } from "@/lib/dates";
 import { setOutcome } from "@/lib/onboarding";
 import type { Trip } from "@/lib/types";
 import { PaperButton, TripThumb } from "../../paper";
@@ -36,7 +36,7 @@ export function WaitingList({ trips }: { trips: Trip[] }) {
             <span className="flex-1">
               <b>{t.name}</b>
               <small>
-                {fmtSpan(t.startDate, tripEndISO(t))}, run by {t.members.find((m) => m.role === "owner")?.name ?? "someone else"}
+                {tripSpan(t)}, run by {t.members.find((m) => m.role === "owner")?.name ?? "someone else"}
               </small>
             </span>
             <span className="hm-pending">

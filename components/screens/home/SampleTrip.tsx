@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { fmtSpan, fmtTime, fmtWeekdayMonthDay, tripEndISO } from "@/lib/dates";
+import { fmtTime, fmtWeekdayMonthDay, tripSpan } from "@/lib/dates";
 import { dayTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm } from "@/lib/geo";
 import { sampleDate, sampleTrip, type SampleTrip as Sample } from "@/lib/sampleTrip";
@@ -92,7 +92,7 @@ export function SampleTrip({ now, onStart, onClose }: { now: Date; onStart: () =
       picture={picture}
       pill="Sample trip"
       heading={trip.name}
-      sub={fmtSpan(trip.startDate, tripEndISO(trip))}
+      sub={tripSpan(trip)}
       side={<People trip={trip as Trip} />}
       dock={
         <PaperButton tone="navy" onClick={onStart}>

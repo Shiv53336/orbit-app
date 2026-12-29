@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type Ref } from "react";
-import { minutesOf, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
+import { hasDates, minutesOf, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
 import { ticketSays } from "@/lib/cutoff";
 import { todayOver } from "@/lib/homeTrip";
 import { tripTotals } from "@/lib/dayNumbers";
@@ -139,7 +139,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
         <button type="button" className="pl-tk-open" onClick={() => acts.openStop(first, firstDay + 1)}>
           {pic}
           <span className="pl-tk-body block">
-            <Kick tint={phase.inDays === 1 ? "tomorrow" : `in ${phase.inDays} days`}>First stop</Kick>
+            <Kick tint={!hasDates(trip) ? undefined : phase.inDays === 1 ? "tomorrow" : `in ${phase.inDays} days`}>First stop</Kick>
             <span className="pp-tk-title pl-tk-3">{stopPlace(first, en)}</span>
             <span className="pp-note block">
               {sayDay(dayDate(trip, firstDay + 1))}, {fmtTime(first.time)}

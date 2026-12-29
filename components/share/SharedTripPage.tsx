@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { addDays, fmtDateTime, fmtTime, fmtWeekdayMonthDay, parseISODate } from "@/lib/dates";
+import { addDays, fmtDateTime, fmtTime, fmtWeekdayMonthDay, hasDates, parseISODate } from "@/lib/dates";
 import { PLAY_STORE_URL } from "@/lib/legal";
 import { readShareLink, sharedDates, type SharedDay, type SharedTrip } from "@/lib/shareLink";
 import { cachedShared, cacheShared, fetchShared } from "@/lib/shareView";
@@ -184,7 +184,7 @@ function AgencyMark({ name, logo }: { name: string; logo?: string }) {
 }
 
 function DayCard({ day, n, startDate }: { day: SharedDay; n: number; startDate: string }) {
-  const date = startDate ? fmtWeekdayMonthDay(addDays(parseISODate(startDate), n - 1)) : "";
+  const date = startDate && hasDates({ startDate }) ? fmtWeekdayMonthDay(addDays(parseISODate(startDate), n - 1)) : "";
   return (
     <section aria-labelledby={`day-${n}`} className="rounded-3xl bg-card border border-line px-5 py-4">
       <div className="flex items-baseline justify-between gap-3">

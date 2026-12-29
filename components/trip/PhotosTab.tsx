@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { albumDays, albumFrom, clock, soFar, takenOr } from "@/lib/album";
 import { track } from "@/lib/analytics";
-import { dateStyle, dayDate, fmtWeekdayMonthDay, minutesOf, tripPhase } from "@/lib/dates";
+import { dateStyle, dayDate, fmtWeekdayMonthDay, hasDates, minutesOf, tripPhase } from "@/lib/dates";
+import { dateOf } from "@/lib/planWords";
 import { useBlobUrl, useNow } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { greetName } from "@/lib/names";
@@ -436,8 +437,8 @@ export function PhotosTab() {
                 return (
                   <section key={day} aria-label={`${fmtWeekdayMonthDay(date)}, ${title}`}>
                     <DayHead
-                      weekday={date.toLocaleDateString(locale, { weekday: "short" })}
-                      date={date.getDate()}
+                      weekday={hasDates(trip) ? date.toLocaleDateString(locale, { weekday: "short" }) : "Day"}
+                      date={dateOf(date)}
                       title={title}
                       count={items.length}
                       side={

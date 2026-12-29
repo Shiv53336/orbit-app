@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { canEditPlan } from "@/lib/agency";
-import { fmtSpan, tripEndISO, tripPhase } from "@/lib/dates";
+import { tripPhase, tripSpan } from "@/lib/dates";
 import { useMyTrips } from "@/lib/hooks";
 import { navigate } from "@/lib/router";
 import { holdShared, readPendingShare, shareKind, watchShares, type SharedIn } from "@/lib/shareIn";
@@ -65,7 +65,7 @@ export function ShareInSheet({ user }: { user: AppUser }) {
                 <TripThumb trip={t} />
                 <span className="nt-grow">
                   <b>{t.name}</b>
-                  <small>{fmtSpan(t.startDate, tripEndISO(t))}</small>
+                  <small>{tripSpan(t)}</small>
                 </span>
                 <Icon name="chevronRight" className="w-[18px] h-[18px] text-muted shrink-0" strokeWidth={1.9} />
               </button>

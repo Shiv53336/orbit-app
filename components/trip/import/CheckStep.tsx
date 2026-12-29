@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { addDays, fmtSpan, fmtTime, parseISODate, toISODate } from "@/lib/dates";
+import { addDays, dayWithoutDate, fmtSpan, fmtTime, parseISODate, toISODate } from "@/lib/dates";
+import { weekdayOf } from "@/lib/planWords";
 import { planEndDate } from "@/lib/import/apply";
 import { LIMITS, MODE_META, nameForPlan, type ImportDraft } from "@/lib/import/draft";
 import { checkPlan, dayOf, matchLines } from "@/lib/import/review";
@@ -164,10 +165,12 @@ export function CheckStep({
         return (
           <section key={n} aria-label={`Day ${n}`}>
             <h3 className="im-day">
-              {parseISODate(dateOf(n)).toLocaleDateString("en-US", { weekday: "long" })}
-              <small>
-                {fmtSpan(dateOf(n), dateOf(n))}, day {n}
-              </small>
+              {weekdayOf(parseISODate(dateOf(n)), "long")}
+              {dayWithoutDate(parseISODate(dateOf(n))) === 0 && (
+                <small>
+                  {fmtSpan(dateOf(n), dateOf(n))}, day {n}
+                </small>
+              )}
             </h3>
             {note && <p className="im-daynote">{note}</p>}
             {list.length > 0 && (

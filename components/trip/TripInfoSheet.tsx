@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import { fmtSpan, tripEndISO, tripPhase } from "@/lib/dates";
+import { tripPhase, tripSpan } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import { clearShared, stopSharingOn } from "@/lib/location/leaving";
 import { greetName } from "@/lib/names";
@@ -79,7 +79,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
         picture={picture}
         pill={isOwner ? "You run this trip" : `${runs} runs this trip`}
         heading={trip.name}
-        sub={fmtSpan(trip.startDate, tripEndISO(trip))}
+        sub={tripSpan(trip)}
         side={<People trip={trip} />}
         action={
           isOwner ? (
