@@ -59,6 +59,11 @@ export interface Repository {
    */
   updateTrip(tripId: string, patch: TripPatch, base?: Trip): Promise<void>;
   deleteTrip(tripId: string): Promise<void>;
+  /**
+   * The trip as it is saved now, when nothing was ever added to it (photo, expense, document, booking, to-do);
+   * null when something was. Asks the server, never the phone's copy, and throws when it can't be reached.
+   */
+  tripIfBare(tripId: string): Promise<Trip | null>;
 
   findTripByCode(code: string): Promise<Trip | null>;
   /**

@@ -103,3 +103,10 @@ describe("likes on a photo", () => {
     expect(await likes()).toEqual(["u_aarav"]);
   });
 });
+
+it("a trip is bare until something is added to it", async () => {
+  const t = await newTrip("open");
+  expect((await repo.tripIfBare(t.id))?.id).toBe(t.id);
+  await repo.add(t.id, "checklist", { id: "c1", tripId: t.id, group: "Bring", text: "Passports", done: false, createdAt: 1, createdBy: "u_shiv" } as never);
+  expect(await repo.tripIfBare(t.id)).toBeNull();
+});

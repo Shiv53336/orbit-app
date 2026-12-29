@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
-import { getTripUI, useTripUI, type PlanView, type TripUI } from "@/lib/ui-state";
+import { isLeftover } from "@/lib/leftoverImport";
+import { getTripUI, interruptedImports, useTripUI, type PlanView, type TripUI } from "@/lib/ui-state";
 import { languageLabel, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
 import { takeHeldShared, type SharedIn } from "@/lib/shareIn";
@@ -68,6 +69,8 @@ export function ItineraryTab() {
   function closeImport() {
     setImporting(null);
     if (!getTripUI(trip.id).nameFromPlan) return;
+    // Orbit was closed since the trip was made, so there may be something in it by now. An empty one goes on Home, which asks the server first.
+    if (interruptedImports.has(trip.id)) return isLeftover(trip, user.id) ? navigate({ name: "hub" }, { replace: true }) : setUI({ nameFromPlan: false });
     setUI({ nameFromPlan: false });
     // A Trip Pass was spent on it: keep the trip, or the pass would be gone for nothing
     if (trip.plan === "pass") return;

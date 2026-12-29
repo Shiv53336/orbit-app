@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { readJSON, writeJSON } from "./storage";
 import type { CurrencyCode, ExpenseCategory, VaultCategory } from "./types";
 
 /**
  * Per-trip view state (selected day, filters, sub-tabs) shared across tabs so
  * one screen can hand a filter to another ("Schedule →" on a route card, a
  * stop's ticket chip opening the Vault). In-memory only: it resets on reload,
- * which is what you want for filters.
+ * which is what you want for filters. (`nameFromPlan` is the exception, see below.)
  */
 export type PhotoView = "day-stop" | "liked";
 export type ExpenseView = "expenses" | "balances" | "breakdown";
@@ -100,6 +101,21 @@ const DEFAULT_UI: TripUI = {
 };
 
 const state = new Map<string, TripUI>();
+
+/**
+ * The one thing kept when Orbit is closed: which trips still wait for the plan they were made for (`nameFromPlan`).
+ * Such a trip opens on its import again, and takes the plan's name; Home takes away one that stayed empty.
+ */
+const IMPORTS = "orbit.v1.importTrips";
+/** Those whose import was cut off because Orbit was closed */
+export const interruptedImports = new Set<string>(typeof window === "undefined" ? [] : readJSON<string[]>(IMPORTS, []));
+for (const id of interruptedImports) state.set(id, { ...DEFAULT_UI, importOpen: true, nameFromPlan: true });
+function keepImports() {
+  writeJSON(
+    IMPORTS,
+    [...state].filter(([, ui]) => ui.nameFromPlan).map(([id]) => id),
+  );
+}
 const listeners = new Set<() => void>();
 
 export function getTripUI(tripId: string): TripUI {
@@ -107,7 +123,9 @@ export function getTripUI(tripId: string): TripUI {
 }
 
 export function patchTripUI(tripId: string, patch: Partial<TripUI>) {
-  state.set(tripId, { ...getTripUI(tripId), ...patch });
+  const was = getTripUI(tripId);
+  state.set(tripId, { ...was, ...patch });
+  if (patch.nameFromPlan !== undefined && patch.nameFromPlan !== was.nameFromPlan) keepImports();
   listeners.forEach((l) => l());
 }
 
