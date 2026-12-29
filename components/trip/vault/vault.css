@@ -3,13 +3,20 @@
  * The rows, fields and switches of its sheets are in ../todo/todo.css.
  */
 :root {
-  /* A colour per kind of paper. Papers keep their colour on the dark theme, like the printed thing. */
-  --vt-ticket: #1f3a68;
+  /* A colour for what each paper is for, the same as on the agency's tickets. Papers keep it on the dark theme, like the printed thing. */
+  --vt-train: #2d5590;
+  --vt-flight: #5b3f73;
+  --vt-boat: #4f6f76;
+  --vt-bus: #7a5518;
+  --vt-temple: #a8481a;
+  --vt-museum: #5c4a7d;
+  --vt-show: #8a3b2a;
+  --vt-ticket: #1f6b72;
   --vt-hotel: #7c2f45;
   --vt-car: #2f6f66;
-  --vt-plan: #a8481a;
+  --vt-plan: #5d6b2f;
   --vt-id: #ecd9a8;
-  --vt-other: #56757c;
+  --vt-other: #5b5f6e;
   --vt-id-ink: #2a2415;
   --vt-leather: #101b36;
   --vt-pocket-a: #22396a;
@@ -20,22 +27,43 @@
 .dark {
   --vt-leather: #1a2747;
 }
-[data-paper="Tickets & Darshan"] {
+[data-look="train"] {
+  --c: var(--vt-train);
+}
+[data-look="flight"] {
+  --c: var(--vt-flight);
+}
+[data-look="boat"] {
+  --c: var(--vt-boat);
+}
+[data-look="bus"] {
+  --c: var(--vt-bus);
+}
+[data-look="temple"] {
+  --c: var(--vt-temple);
+}
+[data-look="museum"] {
+  --c: var(--vt-museum);
+}
+[data-look="show"] {
+  --c: var(--vt-show);
+}
+[data-look="ticket"] {
   --c: var(--vt-ticket);
 }
-[data-paper="Hotels & Stays"] {
+[data-look="hotel"] {
   --c: var(--vt-hotel);
 }
-[data-paper="Car & Road"] {
+[data-look="car"] {
   --c: var(--vt-car);
 }
-[data-paper="Itinerary & Plans"] {
+[data-look="plan"] {
   --c: var(--vt-plan);
 }
-[data-paper="Personal IDs"] {
+[data-look="id"] {
   --c: var(--vt-id);
 }
-[data-paper="Other"] {
+[data-look="other"] {
   --c: var(--vt-other);
 }
 
@@ -110,33 +138,60 @@
   font-weight: 800;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: break-word;
 }
-.vt-now-long {
-  font-size: 1.375rem;
+/* A number stays on one line: useFit() works out by how much it has to shrink (--k) */
+.vt-fit {
+  display: block;
+  max-width: 100%;
+}
+.vt-fit > span {
+  display: inline-block;
+  white-space: nowrap;
+}
+.vt-now-code .vt-fit > span {
+  font-size: calc(clamp(1.75rem, 8.5vw, 2.25rem) * var(--k, 1));
 }
 
 /* ---------- Bookings with no ticket here ---------- */
+.vt-miss,
+.vt-wallet {
+  position: relative;
+  /* Over the ticket's soft shadow */
+  z-index: 3;
+}
 .vt-miss {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   margin: 16px 16px 0;
-  padding: 13px 14px;
+  padding: 13px 14px 13px 19px;
   border-radius: 20px;
+  overflow: hidden;
   background: var(--color-card);
   color: var(--color-ink);
-  border-left: 5px solid var(--color-gold-500);
+  font-size: 1rem;
   box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
 }
 .vt-miss + .vt-miss {
   margin-top: 10px;
 }
-.vt-miss-red {
-  border-left-color: var(--pp-warn);
+/* A straight bar down the side, as on a day of the Plan */
+.vt-miss::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--color-gold-500);
 }
+.vt-miss-red::before {
+  background: var(--pp-warn);
+}
+/* Less room than this for the words, and the button goes under them */
 .vt-miss > span {
-  flex: 1;
+  flex: 1 1 9.5em;
   min-width: 0;
 }
 .vt-miss b {
@@ -160,7 +215,8 @@
   color: var(--color-muted);
 }
 .vt-miss button {
-  flex: none;
+  flex: 0 1 auto;
+  margin-left: auto;
   min-height: 44px;
   padding: 0 14px;
   border-radius: 14px;
@@ -271,7 +327,7 @@
 .vt-wal {
   position: relative;
   margin: 12px 16px 0;
-  padding: 0 9px 74px;
+  padding: 0 9px;
   border-radius: 26px;
   isolation: isolate;
 }
@@ -332,8 +388,8 @@
   opacity: 0.92;
   overflow-wrap: anywhere;
 }
-/* Two lines are enough to know a paper by */
-.vt-card :is(b, small) {
+/* Two lines are enough to know a paper by. Its day and whose it is are never cut. */
+.vt-card b {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -385,16 +441,15 @@
 }
 .vt-light .vt-im {
   background: #fff;
-  color: var(--vt-ticket);
+  color: var(--vt-train);
 }
 /* The pocket in front, with a thumb notch and a stitched seam */
 .vt-pocket {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 112px;
-  padding: 18px 18px 0;
+  position: relative;
+  /* Over the foot of the last paper, and as wide as the wallet */
+  margin: -38px -9px 0;
+  min-height: 112px;
+  padding: 30px 22px 22px;
   color: #fff;
   isolation: isolate;
   /* A navy ticket would melt into the navy pocket without this */
@@ -624,6 +679,10 @@
   color: var(--color-paper-muted);
 }
 .vt-num {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
   padding: 0 16px 1px;
   text-align: center;
   font-size: 0.9375rem;
@@ -633,10 +692,12 @@
 .vt-num b {
   margin-left: 5px;
   color: var(--color-paper-ink);
-  font-size: 1.125rem;
+  max-width: 100%;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: break-word;
+}
+.vt-num .vt-fit > span {
+  font-size: calc(1.125rem * var(--k, 1));
 }
 .vt-code {
   padding: 20px 16px 8px;
@@ -646,10 +707,9 @@
   font-weight: 800;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: break-word;
 }
-.vt-code-long {
-  font-size: 1.375rem;
+.vt-code .vt-fit > span {
+  font-size: calc(clamp(1.75rem, 9vw, 2.5rem) * var(--k, 1));
 }
 .vt-say {
   padding: 0 16px;
@@ -744,6 +804,13 @@
   letter-spacing: 0.06em;
   rotate: -11deg;
 }
+/* With no picture it has a line of its own, so it never lies on the number */
+.vt-top > .vt-stamp-line {
+  position: static;
+  width: fit-content;
+  margin: 20px auto 2px;
+  rotate: -5deg;
+}
 /* Clear of the line over the picture */
 .vt-scroll-pic .vt-stamp {
   top: 126px;
@@ -781,12 +848,16 @@
 .vt-acts .td-sw[aria-checked="true"] > i {
   background: #3f9a6f;
 }
+/* Side by side while the words fit, with a gap between them always: Edit and Delete must not run into one */
 .vt-tools {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 .vt-tools > * {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 1 4.2em;
+  min-width: min-content;
+  text-align: center;
   min-height: 56px;
   display: flex;
   flex-direction: column;
@@ -924,6 +995,7 @@
 }
 .vt-file {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 10px 6px 10px 10px;
@@ -958,4 +1030,52 @@
   display: grid;
   place-items: center;
   color: var(--color-muted);
+}
+/* Short boxes two by two, one under the other when the text is large */
+.vt-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5em), 1fr));
+  gap: 4px 10px;
+  font-size: 1rem;
+}
+.vt-two label {
+  display: block;
+  min-width: 0;
+}
+.vt-two input {
+  min-width: 0;
+}
+.vt-file .vt-two {
+  flex: 1 1 100%;
+  padding-right: 4px;
+}
+.vt-file .vt-two small {
+  grid-column: 1 / -1;
+}
+/* What was left out, and what was read: said on the form, where it stays */
+.vt-left,
+.vt-read {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 600;
+}
+.vt-left span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vt-left {
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+.vt-read {
+  background: var(--color-orbit-50);
+  color: var(--color-orbit-700);
+}
+.dark .vt-read {
+  color: var(--color-orbit-300);
 }

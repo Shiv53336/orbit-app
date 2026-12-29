@@ -29,6 +29,16 @@ describe("to-do list", () => {
     expect(todoCount(bookings, [{ done: true }, { done: false }])).toEqual({ total: 5, done: 2, left: 3, urgent: 1 });
   });
 
+  it("counts an urgent checklist item until it is ticked (TOD-26)", () => {
+    expect(todoCount([], [{ done: false, urgent: true }, { done: true, urgent: true }, { done: false }]).urgent).toBe(1);
+  });
+
+  it("never gives a guessed time as a deadline (TOD-17)", () => {
+    const guess = { ...train, said: "Afternoon" };
+    expect(neededBy(trip, { stop: guess, day: 4 }, now)).toBe("Needed by Wed 30");
+    expect(neededBy(trip, { stop: { ...temple, said: "Morning" }, day: 2 }, now)).toBe("Needed today");
+  });
+
   it("is urgent until it is booked, in progress too", () => {
     expect(isUrgent({ tag: "Urgent", booked: false, status: "progress" })).toBe(true);
     expect(isUrgent({ tag: "Urgent", booked: true })).toBe(false);
@@ -62,6 +72,10 @@ describe("to-do list", () => {
 
 describe("a quick add", () => {
   it("guesses the kind of booking from its words", () => {
+    for (const t of ["Apartment in Rome", "Motel in Reno", "B&B in York", "Cottage, Lake District", "Houseboat stay"]) expect([t, guessCategory(t)]).toEqual([t, "Hotels & Stays"]);
+    for (const t of ["Escape room tickets", "Cable car tickets", "Car ferry to Bute", "Innsbruck museum", "Special entry darshan"]) expect([t, guessCategory(t)]).toEqual([t, "Tickets & Darshan"]);
+    for (const t of ["Travel insurance", "Dinner at Osteria", "Walking tour of Hanoi"]) expect([t, guessCategory(t)]).toEqual([t, "Other"]);
+    expect(guessCategory("Car hire in Split")).toBe("Car & Road");
     expect(guessCategory("Hotel for day 3")).toBe("Hotels & Stays");
     expect(guessCategory("Airport taxi")).toBe("Car & Road");
     expect(guessCategory("Sunrise boat")).toBe("Tickets & Darshan");

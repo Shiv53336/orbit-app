@@ -1,6 +1,6 @@
 import { bookingStatus } from "./bookings";
 import { fmtTime, todayIndex } from "./dates";
-import { minutesTo, whenShort, type StopAt } from "./soon";
+import { knownTime, minutesTo, whenShort, type StopAt } from "./soon";
 import type { Booking, ChecklistItem, Trip, VaultCategory } from "./types";
 
 /** A booking marked Urgent that isn't booked yet: a red card on To-do, and the number on its tab. */
@@ -8,11 +8,14 @@ export function isUrgent(b: Pick<Booking, "tag" | "status" | "booked">): boolean
   return b.tag === "Urgent" && bookingStatus(b) !== "booked";
 }
 
+/** Anything on a checklist can be urgent too, until it is ticked. */
+export const isUrgentItem = (i: Pick<ChecklistItem, "done" | "urgent">): boolean => !!i.urgent && !i.done;
+
 /** How much of the to-do list is done, bookings and checklist items together. */
-export function todoCount(bookings: Pick<Booking, "tag" | "status" | "booked">[], items: Pick<ChecklistItem, "done">[]) {
+export function todoCount(bookings: Pick<Booking, "tag" | "status" | "booked">[], items: Pick<ChecklistItem, "done" | "urgent">[]) {
   const total = bookings.length + items.length;
   const done = bookings.filter((b) => bookingStatus(b) === "booked").length + items.filter((i) => i.done).length;
-  return { total, done, left: total - done, urgent: bookings.filter(isUrgent).length };
+  return { total, done, left: total - done, urgent: bookings.filter(isUrgent).length + items.filter(isUrgentItem).length };
 }
 
 /** How much is done, in percent, rounded. It says 100 only when everything is, and 0 only when nothing is. */
@@ -45,13 +48,28 @@ export function punchMarks({ total, done, urgent }: { total: number; done: numbe
 /** The line over an urgent booking: when its stop is, while that is still ahead. */
 export function neededBy(trip: Pick<Trip, "startDate" | "days">, at: StopAt | undefined, now: Date): string {
   if (!at || at.stop.done || minutesTo(trip, at, now) < 0) return "Urgent";
-  if (at.day === todayIndex(trip, now)) return at.stop.time ? `Needed by ${fmtTime(at.stop.time)}` : "Needed today";
+  if (at.day === todayIndex(trip, now)) {
+    const time = knownTime(at.stop);
+    return time ? `Needed by ${fmtTime(time)}` : "Needed today";
+  }
   return `Needed by ${whenShort(trip, at, now)}`;
 }
 
+/** Words that would be taken for a hotel or a car: an escape room, a meeting room, a cable car, a car ferry */
+const NOT_WHAT_IT_SAYS = /\b(?:escape|tea|tasting|meeting|conference|showroom|board|steam|engine|dining) rooms?\b|\b(?:cable|street|tram|sleeper|dining|chair) cars?\b|\bcar (?:ferry|ferries|train|museum|show)\b|\bpass(?:es)? for the car park\b/gi;
+const STAY = /\b(?:hotels?|motels?|hostels?|stay|staying|rooms?|suites?|resorts?|lodges?|lodging|inn|homestays?|villas?|guest ?houses?|airbnb|vrbo|riads?|ryokans?|apartments?|apts?|flats?|condos?|studios?|cottages?|cabins?|chalets?|bungalows?|houseboats?|camp(?:site|ing)?|glamping|tents?|dorms?|dormitory|b ?& ?b|b and b|bnb|bed and breakfast|accommodation|dharam ?shalas?|farm ?stays?|pensions?|pousadas?|paradors?|agriturismo|check[- ]?in)\b/i;
+const ROAD = /\b(?:cabs?|taxis?|cars?|drivers?|rentals?|scooters?|bikes?|motorbikes?|transfers?|pick[- ]?up|parking|tolls?|fastag|fuel|camper ?vans?|rv|tuk[- ]?tuk|auto rickshaw|chauffeur|car hire)\b/i;
+const ENTRY = /\b(?:tickets?|pass(?:es)?|entry|entrance|darshan|trains?|flights?|bus|buses|ferry|ferries|boats?|cruises?|shows?|concerts?|museums?|metro|rail|permits?)\b/i;
+const REST = /\b(?:insurance|insured|restaurants?|dinner|lunch|brunch|breakfast|table for|tours?|guides?|spa|massage|class(?:es)?|lessons?|workshop|sim(?: card)?|esim|visas?|vaccin\w*|photographer|pooja|puja)\b/i;
+
 /** A first guess at the kind of booking from its words, so a quick add still lands in the right place in the Vault. It can be changed on the booking. */
 export function guessCategory(text: string): VaultCategory {
-  if (/\b(hotels?|stay|rooms?|resort|lodge|hostel|homestay|villa|guest ?house|airbnb|riad|ryokan)\b/i.test(text)) return "Hotels & Stays";
-  if (/\b(cab|taxi|car|driver|rental|scooter|bike|transfer|pick ?up|parking|toll|permit)\b/i.test(text)) return "Car & Road";
+  const t = text.replace(NOT_WHAT_IT_SAYS, " ");
+  if (STAY.test(t)) return "Hotels & Stays";
+  if (ROAD.test(t) && !/\btickets?\b/i.test(text)) return "Car & Road";
+  if (REST.test(t) && !ENTRY.test(t)) return "Other";
   return "Tickets & Darshan";
 }
+
+/** "Hotel in Madurai", from the stop picked for a hotel booking nobody has named yet. */
+export const hotelIn = (place: string): string => (place ? `Hotel in ${place}` : "Hotel stay");

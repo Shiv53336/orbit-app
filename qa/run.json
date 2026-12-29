@@ -1,1 +1,1 @@
-{"phone": "", "jobs": []}
+{"phone":"","jobs":[{"name":"tv","cmd":"TAG=after node qa/repro.mjs vaultfix; TAG=after node qa/repro.mjs todofix; node qa/tvlook.mjs after; node qa/tvmock.mjs"}]}

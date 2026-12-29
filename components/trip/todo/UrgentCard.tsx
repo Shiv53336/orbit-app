@@ -1,24 +1,18 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { bookingStatus } from "@/lib/bookings";
-import { useNow } from "@/lib/hooks";
-import type { StopAt } from "@/lib/soon";
-import { VAULT_STYLE } from "@/lib/theme";
-import { neededBy } from "@/lib/todo";
-import type { Booking } from "@/lib/types";
 import { Icon } from "../../ui/Icon";
-import { shortPlace } from "../placeName";
 import { useTripData } from "../TripContext";
 import { Pic } from "./bits";
+import { Face } from "./Who";
 
 /**
- * An urgent booking: a red card right under the ticket. `stamped`: it has just been booked, so BOOKED is stamped on
- * it, it slides away, and `onGone` gets the room it took up. Undone meanwhile, the card is back at once.
+ * Something urgent: a red card right under the ticket. A booking is "Mark booked" and can have its ticket attached; a
+ * thing on a list is "Mark done". `stamped`: it has just been done, so that is stamped on it, it slides away, and
+ * `onGone` gets the room it took up. Undone meanwhile, the card is back at once.
  */
-export function UrgentCard({ booking: b, at, art, stamped, onOpen, onBooked, onAttach, onGone }: { booking: Booking; at?: StopAt; art: string | null; stamped: boolean; onOpen: () => void; onBooked: () => void; onAttach: () => void; onGone: (height: number) => void }) {
+export function UrgentCard({ title, due, sub, art, who, done, stamped, onOpen, onDone, onAttach, onGone }: { title: string; /** "Needed by 9:00 AM" */ due: string; sub: string; art: string | null; who?: string | null; done: "booked" | "done"; stamped: boolean; onOpen: () => void; onDone: () => void; onAttach?: () => void; onGone: (height: number) => void }) {
   const { trip } = useTripData();
-  const now = useNow(60_000);
   const card = useRef<HTMLElement>(null);
   const stamp = useRef<HTMLSpanElement>(null);
   const gone = useRef(onGone);
@@ -57,34 +51,37 @@ export function UrgentCard({ booking: b, at, art, stamped, onOpen, onBooked, onA
     };
   }, [stamped]);
 
-  const place = at ? shortPlace(at.stop.place) : "";
-  const started = bookingStatus(b) === "progress";
   return (
     <article ref={card} className="td-urg">
       <button type="button" onClick={onOpen} className="td-urg-hd">
-        <Pic art={art} icon={VAULT_STYLE[b.category]?.icon ?? "ticket"} />
+        <span className="td-pic-who">
+          <Pic art={art} />
+          <Face trip={trip} id={who} />
+        </span>
         <span>
           <em>
             <Icon name="clock" className="w-4 h-4 shrink-0" strokeWidth={2.3} />
-            {neededBy(trip, at, now)}
+            {due}
           </em>
-          <b>{b.title}</b>
-          {(place || started) && <small>{place && started ? `${place}, in progress` : place || "In progress"}</small>}
+          <b>{title}</b>
+          {sub && <small>{sub}</small>}
         </span>
       </button>
       <div className="pp-acts" inert={stamped}>
-        <button type="button" onClick={onBooked} aria-label={`${b.title}: mark booked`} className="pp-btn td-urg-do">
+        <button type="button" onClick={onDone} aria-label={`${title}: mark ${done}`} className="pp-btn td-urg-do">
           <Icon name="check" className="w-5 h-5 shrink-0" strokeWidth={2} />
-          Mark booked
+          Mark {done}
         </button>
-        <button type="button" onClick={onAttach} aria-label={`${b.title}: attach a ticket`} className="pp-btn td-urg-more">
-          <Icon name="paperclip" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
-          Attach
-        </button>
+        {onAttach && (
+          <button type="button" onClick={onAttach} aria-label={`${title}: attach a ticket`} className="pp-btn td-urg-more">
+            <Icon name="paperclip" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+            Attach
+          </button>
+        )}
       </div>
       {stamped && (
         <span ref={stamp} className="td-stamp" aria-hidden>
-          BOOKED
+          {done.toUpperCase()}
         </span>
       )}
     </article>

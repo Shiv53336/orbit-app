@@ -399,7 +399,7 @@ export function paiseToInput(paise: number): string {
 const styles = new Map<string, Intl.NumberFormat>();
 
 /** This phone's language, or null where there is no phone (the server, tests). */
-const phoneLanguage = () => (typeof window === "undefined" || typeof navigator === "undefined" ? null : navigator.language || null);
+const phoneLanguage = () => (!("window" in globalThis) || typeof navigator === "undefined" ? null : navigator.language || null);
 
 function style(language: string, min: number, max: number): Intl.NumberFormat {
   const key = `${language}|${min}|${max}`;
