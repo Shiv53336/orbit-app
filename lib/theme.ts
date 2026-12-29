@@ -37,8 +37,6 @@ export const CATEGORY_STYLE: Record<ExpenseCategory, { icon: IconName; bar: stri
   Food: { icon: "utensils", bar: "bg-emerald-500", soft: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   Tickets: { icon: "ticket", bar: "bg-orange-600", soft: "bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300" },
   "Car/Parking": { icon: "parking", bar: "bg-sky-500", soft: "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300" },
-  Travel: { icon: "bus", bar: "bg-indigo-500", soft: "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300" },
-  Shopping: { icon: "bag", bar: "bg-pink-500", soft: "bg-pink-50 dark:bg-pink-500/15 text-pink-700 dark:text-pink-300" },
   Misc: { icon: "bag", bar: "bg-rose-500", soft: "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300" },
 };
 

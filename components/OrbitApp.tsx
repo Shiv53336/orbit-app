@@ -9,7 +9,7 @@ import { resumeAll } from "@/lib/photos";
 import { initPurchases } from "@/lib/purchases";
 import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/router";
-import { applyThemeMode, getPrefs } from "@/lib/storage";
+import { followPhoneTheme } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
 import { AGENCY_SAVE_FAILED, syncAgency, useAgencyState } from "@/lib/agency";
 import { onStorageFull } from "@/lib/repo/blobs";
@@ -240,9 +240,7 @@ export function OrbitApp() {
       window.removeEventListener(AGENCY_SAVE_FAILED, agency);
     };
   }, []);
-  useEffect(() => {
-    applyThemeMode(getPrefs().theme);
-  }, []);
+  useEffect(() => followPhoneTheme(), []);
   useEffect(() => {
     // Shown once on the sign-in screen after Profile → Delete account reloads the app.
     try {

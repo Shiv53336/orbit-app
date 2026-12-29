@@ -43,28 +43,13 @@ let spot = { x: -1e9, y: -1e9 };
 /**
  * Closes the payment buttons until nothing has been tapped for a full QUIET. Called whenever one of them comes up,
  * or starts to mean another person: a finger that is still tapping, however slowly, never records a payment, and
- * the first tap after a look at the bill works at once. While they wait the buttons are greyed out (money.css).
+ * the first tap after a look at the bill works at once. Nothing on the screen shows it.
  */
 export function waitForQuiet({ spotOnly = false, also }: { spotOnly?: boolean; also?: string } = {}): void {
   const now = performance.now();
   if (spotOnly && wait) return;
   if (spotOnly && now - down.at > QUIET) return;
   wait = { last: now, spotOnly, also };
-  showWait();
-}
-
-let timer = 0;
-/** Marks the page while its payment buttons don't take a tap: all of them, or only the one under the last tap. */
-function showWait(): void {
-  if (typeof document === "undefined") return;
-  clearTimeout(timer);
-  const root = document.documentElement;
-  const left = wait ? QUIET - (performance.now() - wait.last) : 0;
-  root.toggleAttribute("data-money-wait", left > 0 && !wait!.spotOnly);
-  for (const b of document.querySelectorAll("[data-money-held]")) b.removeAttribute("data-money-held");
-  if (left <= 0) return;
-  if (wait!.spotOnly) document.elementFromPoint(down.x, down.y)?.closest("[data-money]")?.setAttribute("data-money-held", "");
-  timer = window.setTimeout(showWait, Math.min(left + 5, wait!.spotOnly ? 120 : left + 5));
 }
 
 /** Counts this tap (or key), and says whether it comes too soon for the button it is on. */
@@ -96,10 +81,7 @@ if (typeof window !== "undefined") {
   window.addEventListener(
     "pointerup",
     (e) => {
-      if (wait && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= STILL) {
-        wait.last = performance.now();
-        showWait();
-      }
+      if (wait && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= STILL) wait.last = performance.now();
     },
     { capture: true, passive: true },
   );

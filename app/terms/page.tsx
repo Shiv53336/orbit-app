@@ -51,7 +51,7 @@ export default function TermsPage() {
             reported them.
           </li>
           <li>
-            <b>Hide:</b> you can hide a member&apos;s photos and files from yourself (Trip settings, then the member&apos;s options).
+            <b>Hide:</b> you can hide a member&apos;s photos and files from yourself (Trip info, then tap the member).
           </li>
           <li>
             <b>Remove:</b> a trip&apos;s admin can remove a member from the trip, and anyone can leave a trip.

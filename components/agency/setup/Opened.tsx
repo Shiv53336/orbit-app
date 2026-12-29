@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { agencyTrips, openAgencySetup, type Agency } from "@/lib/agency";
 import { payWays, type LogoPick } from "@/lib/agencySetup";
-import { phoneCurrency } from "@/lib/money";
+import { currencyForLocale } from "@/lib/money";
 import type { AppUser, Trip } from "@/lib/types";
 import { PaperButton, PaperHead, Ticket } from "../../paper";
 import { Icon, type IconName } from "../../ui/Icon";
@@ -32,7 +32,7 @@ export function Opened({ user, agency, trips, pick, notice, onHow }: { user: App
   const { start } = newTrip;
   const [leaders, setLeaders] = useState(false);
   const ways = payWays(agency.how);
-  const rupees = phoneCurrency() === "INR";
+  const rupees = currencyForLocale(typeof navigator === "undefined" ? undefined : navigator.language) === "INR";
   return (
     <>
       <Ticket

@@ -1,9 +1,19 @@
+import { regionCurrency } from "./money";
+
 /** UPI virtual payment address, e.g. yourname@upi or 9876543210@ybl */
 // Neither side ends in a dot or a dash: "name@upi." passed, and no UPI app takes it
 const UPI_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,254}[a-zA-Z0-9]@[a-zA-Z][a-zA-Z0-9.-]{0,62}[a-zA-Z0-9]$/;
 
 export function normalizeUpi(v: string): string {
   return v.trim().toLowerCase();
+}
+
+/**
+ * Whether a UPI ID is of any use to this person: UPI pays rupees between Indian bank accounts only. Someone who has
+ * one saved, whose phone is set to India, or who is in India now.
+ */
+export function usesUpi(o: { upiId?: string | null; locale?: string; timeZone?: string }): boolean {
+  return !!o.upiId || regionCurrency(o.locale) === "INR" || o.timeZone === "Asia/Kolkata" || o.timeZone === "Asia/Calcutta";
 }
 
 export function isValidUpi(v: string): boolean {
@@ -23,16 +33,6 @@ export function upiPayUrl(opts: { upiId: string; name: string; amountPaise: numb
   });
   if (opts.note) params.set("tn", clipText(opts.note, 50));
   return `upi://pay?${params.toString().replace(/\+/g, "%20")}`;
-}
-
-/** Between two people UPI carries one lakh rupees in a payment, and most banks stop at that for the whole day. In paise. */
-export const UPI_MOST = 1_00_000_00;
-
-/** An amount in the payments UPI can carry: ₹1,50,000 is ₹1,00,000 and ₹50,000. */
-export function upiParts(amountPaise: number): number[] {
-  const out: number[] = [];
-  for (let left = amountPaise; left > 0; left -= UPI_MOST) out.push(Math.min(left, UPI_MOST));
-  return out;
 }
 
 /**
