@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { STATUS_LABEL, bookingStatus, sortBookings, statusPatch, ticketsOf } from "@/lib/bookings";
+import { STATUS_LABEL, bookingAt, bookingStatus, sortBookings, statusPatch, ticketsOf } from "@/lib/bookings";
+import { mayChangeLine, tickLine } from "@/lib/checklist";
 import { tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { repo } from "@/lib/repo";
-import { aroundOf, filedArt } from "@/lib/stopArt";
-import { guessCategory, isUrgent, todoCount, todoHeading } from "@/lib/todo";
+import { bookingArt } from "@/lib/paperArt";
+import { aroundOf } from "@/lib/stopArt";
+import { guessCategory, isUrgent, isUrgentItem, neededBy, todoCount, todoHeading } from "@/lib/todo";
 import type { Booking, BookingStatus, ChecklistItem, TripDoc, VaultCategory } from "@/lib/types";
 import { PaperHead } from "../paper";
 import { Icon } from "../ui/Icon";
@@ -15,57 +17,61 @@ import { reducedMotion, useFlip } from "../ui/motion";
 import { toast } from "../ui/Toast";
 import { DocSheet, type DocPreset } from "./DocSheet";
 import { DocViewer } from "./DocViewer";
-import { AddButton, TabBody, TripHeader, useStopIndex } from "./parts";
+import { AddButton, TabBody, TripHeader } from "./parts";
 import { parsePick } from "./StopPicker";
-import { AddSheet } from "./todo/AddSheet";
-import { BookingRow } from "./todo/BookingRow";
+import { AddSheet, type AddMore } from "./todo/AddSheet";
+import { useSteady } from "./todo/bits";
+import { BookingRow, bookingPlace } from "./todo/BookingRow";
 import { BookingForm, BookingSheet, type BookingDraft } from "./todo/BookingSheets";
 import { GroupCard } from "./todo/GroupCard";
-import { ListCard } from "./todo/ListCard";
+import { ItemSheet, ListCard, ListSheet, useItemLink } from "./todo/ListCard";
 import { PunchTicket, StartTicket } from "./todo/PunchTicket";
 import "./todo/todo.css";
 import { UrgentCard } from "./todo/UrgentCard";
+import { helpersOf, whoOf } from "./todo/Who";
 import { useTripData } from "./TripContext";
+import { useShownStops } from "./useShownStops";
 
-/** One tap to start the usual bookings; each opens the booking form filled in. */
-const BOOKING_STARTERS: { label: string; title: string; category: VaultCategory }[] = [
-  { label: "Place to stay", title: "Hotel stay", category: "Hotels & Stays" },
-  { label: "Travel tickets", title: "Train or flight tickets", category: "Tickets & Darshan" },
-  { label: "Timed entry", title: "Timed entry tickets", category: "Tickets & Darshan" },
-  { label: "Ferry or cab", title: "Ferry or cab", category: "Car & Road" },
-];
-
-/** One tap to start a checklist with a couple of common items, which the group can edit or remove. */
-const LIST_STARTERS: { label: string; list: string; items: string[] }[] = [
-  { label: "ID and papers", list: "Documents", items: ["Photo ID for everyone", "Tickets saved offline"] },
-  { label: "Packing", list: "Packing", items: ["Phone chargers and power bank", "Comfortable walking shoes"] },
-  { label: "Medicines", list: "Medicines", items: ["Basic first-aid kit", "Everyone's regular medicines"] },
+/** What most trips need, one tap and one thing each: a booking opens its form filled in, the others go straight on a list. */
+const IDEAS: { label: string; booking?: { title: string; category: VaultCategory }; list?: string }[] = [
+  { label: "Place to stay", booking: { title: "Hotel stay", category: "Hotels & Stays" } },
+  { label: "Travel tickets", booking: { title: "Train or flight tickets", category: "Tickets & Darshan" } },
+  { label: "ID cards", list: "Documents" },
+  { label: "Power bank", list: "Packing" },
+  { label: "Medicines", list: "Packing" },
+  { label: "Travel insurance", list: "Documents" },
 ];
 
 /** The group of the bookings among the lists; no list can have this name, as theirs are trimmed */
 const BOOKINGS = " bookings";
+const NONE_MINE = "Nothing here for you.";
 
 /** Bookings to make and lists to tick, shared with the whole group. */
 export function TodoTab() {
   // canEdit is false only for an agency's clients: bookings are the agency's, so they get the checklists alone
-  const { trip, user, bookings: saved, checklist, docs, canEdit } = useTripData();
-  const stops = useStopIndex();
+  const { trip, me, user, bookings: saved, checklist: savedLines, docs, canEdit } = useTripData();
+  const stops = useShownStops();
   const now = useNow(60_000);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [itemId, setItemId] = useState<string | null>(null);
+  const [listOpen, setListOpen] = useState<string | null>(null);
+  /** "Just me": only what this person is on */
+  const [justMe, setJustMe] = useState(false);
   const [form, setForm] = useState<{ booking: Booking | null; draft?: BookingDraft } | null>(null);
   const [attach, setAttach] = useState<DocPreset | null>(null);
   const [viewDoc, setViewDoc] = useState<TripDoc | null>(null);
   const [editDoc, setEditDoc] = useState<TripDoc | null>(null);
-  /** An urgent booking that was just booked: its red card stays for the stamp, and only then does everything else count it */
+  /** Something urgent that was just booked or done: its red card stays for the stamp, and only then does everything else count it */
   const [stamp, setStamp] = useState<{ id: string; undone?: boolean } | null>(null);
   const stamped = stamp?.id;
   // Undone during the stamp: the card stays red, without it, until the booking itself is open again
   useEffect(() => {
     if (!stamp?.undone) return;
     const b = saved.find((x) => x.id === stamp.id);
-    if (!b || bookingStatus(b) !== "booked") setStamp(null);
-  }, [stamp, saved]);
+    const done = b ? bookingStatus(b) === "booked" : savedLines.some((x) => x.id === stamp.id && x.done);
+    if (!done) setStamp(null);
+  }, [stamp, saved, savedLines]);
   /** The group something was just added to: it opens if it is folded */
   const [unfold, setUnfold] = useState<{ group: string; n: number }>({ group: "", n: 0 });
   const show = (group: string) => setUnfold((u) => ({ group, n: u.n + 1 }));
@@ -74,12 +80,18 @@ export function TodoTab() {
   const mine = useRef(false);
 
   const bookings = useMemo(() => (stamped ? saved.map((b): Booking => (b.id === stamped ? { ...b, tag: "Urgent", ...statusPatch("open") } : b)) : saved), [saved, stamped]);
+  const checklist = useMemo(() => (stamped ? savedLines.map((i): ChecklistItem => (i.id === stamped ? { ...i, urgent: true, done: false } : i)) : savedLines), [savedLines, stamped]);
   // Once the trip is over nothing can still be urgent: what was left open stays in the list, without a red card (nor a number on the tab)
   const over = tripPhase(trip, now).phase === "done";
   // In the order of the trip, so a booking takes its place by day as soon as it is added; what is booked goes to the end
   const sorted = useMemo(() => sortBookings(bookings, stops), [bookings, stops]);
+  const people = helpersOf(trip);
+  const forMe = (x: { who?: string | null }) => !justMe || whoOf(trip, x.who)?.id === me.id;
   const urgent = over ? [] : sorted.filter(isUrgent);
-  const rows = sorted.filter((b) => over || !isUrgent(b)).sort((a, b) => Number(bookingStatus(a) === "booked") - Number(bookingStatus(b) === "booked"));
+  const urgentLines = over ? [] : checklist.filter(isUrgentItem).sort((a, b) => a.createdAt - b.createdAt);
+  const inOrder = useMemo(() => sorted.filter((b) => over || !isUrgent(b)).sort((a, b) => Number(bookingStatus(a) === "booked") - Number(bookingStatus(b) === "booked")), [sorted, over]);
+  const [steady, hold] = useSteady(inOrder);
+  const rows = steady.filter(forMe);
   const lists = useMemo(() => {
     const g = new Map<string, ChecklistItem[]>();
     for (const item of [...checklist].sort((a, b) => a.createdAt - b.createdAt)) g.set(item.group, [...(g.get(item.group) ?? []), item]);
@@ -87,7 +99,8 @@ export function TodoTab() {
   }, [checklist]);
   const count = todoCount(bookings, checklist);
   const around = aroundOf(trip);
-  const artOf = (b: Booking) => filedArt(b, b.stopId ? stops.get(b.stopId)?.stop : null, around);
+  const atOf = (b: Booking) => bookingAt(b, stops);
+  const artOf = (b: Booking) => bookingArt(b, b.stopId ? stops.get(b.stopId)?.stop : undefined, around);
 
   const list = useRef<HTMLUListElement>(null);
   useFlip(list, [rows.map((b) => b.id).join("|")]);
@@ -99,7 +112,7 @@ export function TodoTab() {
     const h = room.current;
     room.current = 0;
     if (h && !reducedMotion()) below.current?.animate?.([{ transform: `translateY(${h}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
-  }, [urgent.length]);
+  }, [urgent.length, urgentLines.length]);
 
   function setStatus(b: Booking, status: BookingStatus) {
     const was = bookingStatus(b);
@@ -107,101 +120,167 @@ export function TodoTab() {
     if (status === "booked") {
       mine.current = true;
       if (isUrgent(b) && !over && !reducedMotion()) setStamp({ id: b.id });
-    } else unstamp(b);
+    } else unstamp(b.id);
     void repo().update(trip.id, "bookings", b.id, statusPatch(status));
     // Only a booking that becomes booked, or stops being it, is worth a word; "In progress" shows on the row
     if (status === "booked" || was === "booked") toast(`${b.title}: ${STATUS_LABEL[status].toLowerCase()}`, {
         label: "Undo",
         run: () => {
-          if (was !== "booked") unstamp(b);
+          if (was !== "booked") unstamp(b.id);
           void repo().update(trip.id, "bookings", b.id, statusPatch(was));
         },
       });
   }
-  function unstamp(b: Booking) {
+  function unstamp(id: string) {
     mine.current = false;
-    setStamp((s) => (s?.id === b.id ? { ...s, undone: true } : s));
+    setStamp((s) => (s?.id === id ? { ...s, undone: true } : s));
   }
-  function setDone(id: string, done: boolean) {
+  function setDone(item: ChecklistItem, done: boolean) {
     mine.current = done;
-    void repo().update(trip.id, "checklist", id, { done });
+    if (!done) unstamp(item.id);
+    void tickLine(trip, item, user.id, done);
   }
   function tick(item: ChecklistItem, done: boolean) {
-    setDone(item.id, done);
-    toast(`${item.text}: ${done ? "done" : "not done yet"}`, { label: "Undo", run: () => setDone(item.id, !done) });
+    if (done && isUrgentItem(item) && !over && !reducedMotion()) setStamp({ id: item.id });
+    setDone(item, done);
+    toast(`${item.text}: ${done ? "done" : "not done yet"}`, { label: "Undo", run: () => setDone(item, !done) });
   }
-  /** Gives the new item's id. `after`: its place among several added at once. */
-  function addItem(group: string, text: string, pick = "", after = 0): string {
-    const { stopId, day } = parsePick(trip, pick);
-    const item = { id: newId(), tripId: trip.id, group: group.trim().slice(0, 40), text: text.trim().slice(0, 120), done: false, ...(day ? { stopId, day } : {}), createdAt: Date.now() + after, createdBy: user.id };
+  /** What was just added is seen, also under "Just me" */
+  const seen = (who: string | null | undefined) => whoOf(trip, who)?.id !== me.id && setJustMe(false);
+  function addToList(group: string, text: string, more?: AddMore) {
+    if (!text.trim()) return;
+    const { stopId, day } = parsePick(trip, more?.pick ?? "");
+    // Added under "Just me", it is for this person
+    const who = more?.who ?? (justMe && !more ? me.id : null);
+    const item: ChecklistItem = {
+      id: newId(),
+      tripId: trip.id,
+      group: group.trim().slice(0, 40),
+      text: text.trim().slice(0, 120),
+      done: false,
+      ...(day ? { stopId, day } : {}),
+      createdAt: Date.now(),
+      createdBy: user.id,
+      ...(more?.urgent ? { urgent: true } : {}),
+      ...(who ? { who } : {}),
+      ...(more?.staff ? { staff: true } : {}),
+    };
     void repo().add(trip.id, "checklist", item);
     show(item.group);
-    return item.id;
+    seen(who);
+    toast(`${item.text} added`, { label: "Undo", run: () => void repo().remove(trip.id, "checklist", item.id) });
   }
-  const takeOff = (ids: string[]) => ids.forEach((id) => void repo().remove(trip.id, "checklist", id));
-  function addToList(group: string, text: string, pick?: string) {
-    if (!text.trim()) return;
-    const id = addItem(group, text, pick);
-    toast(`${text.trim()} added`, { label: "Undo", run: () => takeOff([id]) });
-  }
-  async function addBooking(b: { title: string; tag: Booking["tag"]; stopId: string }) {
+  async function addBooking(title: string, { pick, urgent: red, who }: AddMore) {
     const id = newId();
-    await repo().add(trip.id, "bookings", { id, tripId: trip.id, title: b.title, tag: b.tag, category: guessCategory(b.title), stopId: b.stopId || null, ...statusPatch("open"), docId: null, createdAt: Date.now(), createdBy: user.id });
+    await repo().add(trip.id, "bookings", { id, tripId: trip.id, title, tag: red ? "Urgent" : "Book Early", category: guessCategory(title), ...parsePick(trip, pick), ...statusPatch("open"), docId: null, createdAt: Date.now(), createdBy: user.id, ...(who ? { who } : {}) });
     show(BOOKINGS);
-    toast(`${b.title} added`, { label: "Undo", run: () => void repo().remove(trip.id, "bookings", id) });
+    seen(who);
+    toast(`${title} added`, { label: "Undo", run: () => void repo().remove(trip.id, "bookings", id) });
   }
-  function startList(st: (typeof LIST_STARTERS)[number]) {
-    const ids = st.items.map((it, i) => addItem(st.list, it, "", i));
-    toast(`Started a ${st.list} list`, { label: "Undo", run: () => takeOff(ids) });
-  }
-  const attachTo = (b: Booking) => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id });
+  const attachTo = (b: Booking) => setAttach({ title: b.title, category: b.category, stopId: b.stopId && stops.has(b.stopId) ? b.stopId : null, day: b.day, bookingId: b.id });
 
-  // One tap to start what is still missing: the usual bookings while there are none, the usual lists while there are none
-  const ideas = [
-    ...(canEdit && !bookings.length ? BOOKING_STARTERS.map((st) => ({ label: st.label, run: () => setForm({ booking: null, draft: { title: st.title, category: st.category } }) })) : []),
-    ...(!lists.length ? LIST_STARTERS.map((st) => ({ label: st.label, run: () => startList(st) })) : []),
-  ];
+  // One tap to start what is still missing: the usual bookings while there are none, the usual lists while there are none. Not once the trip is over.
+  const ideas = over ? [] : IDEAS.filter((x) => (x.booking ? canEdit && !bookings.length : !lists.length));
   const open = saved.find((b) => b.id === openId);
+  const openItem = savedLines.find((i) => i.id === itemId);
+  const link = useItemLink();
+  // The red cards have what is urgent; under "Just me" the rest is what this person is on
+  const inList = (i: ChecklistItem) => (over || !isUrgentItem(i)) && forMe(i);
+  const gone = (h: number) => {
+    room.current = h;
+    setStamp(null);
+  };
 
   return (
     <>
       <TabBody>
         <TripHeader title="To-do" bar={count.total ? (count.left ? `${count.left} left to do` : "All set") : undefined} pill={trip.name} heading={<span className="td-big">{todoHeading(count)}</span>} action={<AddButton onClick={() => setAdding(true)} label={canEdit ? "Add a booking or a checklist" : "Add to a checklist"} />} />
-        {count.total ? <PunchTicket total={count.total} done={count.done} urgent={urgent.length} mine={mine} /> : <StartTicket note={canEdit ? "Bookings, packing and papers, shared with everyone on the trip." : "Packing and papers, shared with everyone on the trip."} onAdd={() => setAdding(true)} />}
+        {count.total ? <PunchTicket total={count.total} done={count.done} urgent={urgent.length + urgentLines.length} mine={mine} listOnly={!canEdit} /> : <StartTicket over={over} note={canEdit ? "Bookings, packing and papers, shared with everyone on the trip." : "Packing and papers, shared with everyone on the trip."} onAdd={() => setAdding(true)} />}
 
-        {urgent.map((b) => (
+        {urgent.filter(forMe).map((b) => {
+          const at = atOf(b);
+          return (
+            <UrgentCard
+              key={b.id}
+              title={b.title}
+              due={neededBy(trip, at, now)}
+              sub={[bookingPlace(b, at), bookingStatus(b) === "progress" ? "in progress" : ""].filter(Boolean).join(", ").replace(/^i/, "I")}
+              art={artOf(b)}
+              who={b.who}
+              done="booked"
+              stamped={b.id === stamped && !stamp?.undone}
+              onOpen={() => setOpenId(b.id)}
+              onDone={() => setStatus(b, "booked")}
+              onAttach={() => attachTo(b)}
+              onGone={gone}
+            />
+          );
+        })}
+        {urgentLines.filter(forMe).map((i) => (
           <UrgentCard
-            key={b.id}
-            booking={b}
-            at={b.stopId ? stops.get(b.stopId) : undefined}
-            art={artOf(b)}
-            stamped={b.id === stamped && !stamp?.undone}
-            onOpen={() => setOpenId(b.id)}
-            onBooked={() => setStatus(b, "booked")}
-            onAttach={() => attachTo(b)}
-            onGone={(h) => {
-              room.current = h;
-              setStamp(null);
-            }}
+            key={i.id}
+            title={i.text}
+            due={neededBy(trip, bookingAt({ stopId: i.stopId ?? null, day: i.day }, stops), now)}
+            sub={[i.group, link(i)].filter(Boolean).join(", ")}
+            art={null}
+            who={i.who}
+            done="done"
+            stamped={i.id === stamped && !stamp?.undone}
+            onOpen={() => setItemId(i.id)}
+            onDone={() => tick(i, true)}
+            onGone={gone}
           />
         ))}
 
         <div ref={below} className={count.total ? "td-lists" : undefined}>
+          {people.length > 0 && count.total > 0 && canEdit && (
+            <div className="pp-tabs td-whose" role="group" aria-label="Whose tasks">
+              <button type="button" aria-pressed={!justMe} onClick={() => setJustMe(false)}>
+                Everyone
+              </button>
+              <button type="button" aria-pressed={justMe} onClick={() => setJustMe(true)}>
+                Just me
+              </button>
+            </div>
+          )}
           {bookings.length > 0 && (
             <GroupCard title="Bookings" done={bookings.filter((b) => bookingStatus(b) === "booked").length} total={bookings.length} unfold={unfoldOf(BOOKINGS)}>
               {rows.length ? (
                 <ul ref={list}>
                   {rows.map((b) => (
-                    <BookingRow key={b.id} booking={b} at={b.stopId ? stops.get(b.stopId) : undefined} tickets={ticketsOf(b, docs).length} art={artOf(b)} now={now} onOpen={() => setOpenId(b.id)} onStatus={(s) => setStatus(b, s)} />
+                    <BookingRow
+                      key={b.id}
+                      booking={b}
+                      at={atOf(b)}
+                      tickets={ticketsOf(b, docs).length}
+                      art={artOf(b)}
+                      now={now}
+                      onOpen={() => setOpenId(b.id)}
+                      onStatus={(s) => {
+                        hold();
+                        setStatus(b, s);
+                      }}
+                    />
                   ))}
                 </ul>
               ) : (
-                <p className="td-none">{urgent.length === 1 ? "The urgent one is at the top." : "The urgent ones are at the top."}</p>
+                <p className="td-none">{!urgent.filter(forMe).length ? NONE_MINE : urgent.length === 1 ? "The urgent one is at the top." : "The urgent ones are at the top."}</p>
               )}
             </GroupCard>
           )}
           {lists.map(([name, items]) => (
-            <ListCard key={name} name={name} items={items} unfold={unfoldOf(name)} onTick={tick} onAdd={(t) => addToList(name, t)} />
+            <ListCard
+              key={name}
+              name={name}
+              items={items}
+              only={inList}
+              none={items.some((i) => !over && isUrgentItem(i) && forMe(i)) ? "What is urgent is at the top." : NONE_MINE}
+              unfold={unfoldOf(name)}
+              onTick={tick}
+              onAdd={(t) => addToList(name, t)}
+              onOpen={(i) => setItemId(i.id)}
+              onManage={items.every((i) => mayChangeLine(trip, i, user.id, canEdit)) ? () => setListOpen(name) : undefined}
+            />
           ))}
 
           {ideas.length > 0 && (
@@ -211,7 +290,7 @@ export function TodoTab() {
               </div>
               <div className="td-sug">
                 {ideas.map((x) => (
-                  <button key={x.label} type="button" onClick={x.run}>
+                  <button key={x.label} type="button" onClick={() => (x.booking ? setForm({ booking: null, draft: { ...x.booking, ready: true } }) : addToList(x.list!, x.label))}>
                     <Icon name="plus" className="w-[17px] h-[17px]" strokeWidth={1.9} />
                     {x.label}
                   </button>
@@ -225,7 +304,7 @@ export function TodoTab() {
       {adding && (
         <AddSheet
           lists={lists.map(([name]) => name)}
-          onBooking={(b) => void addBooking(b)}
+          onBooking={(title, more) => void addBooking(title, more)}
           onMore={(draft) => {
             setAdding(false);
             setForm({ booking: null, draft });
@@ -237,7 +316,7 @@ export function TodoTab() {
       {open && (
         <BookingSheet
           booking={open}
-          at={open.stopId ? stops.get(open.stopId) : undefined}
+          at={atOf(open)}
           art={artOf(open)}
           onClose={() => setOpenId(null)}
           onStatus={(s) => setStatus(open, s)}
@@ -255,6 +334,8 @@ export function TodoTab() {
           }}
         />
       )}
+      {openItem && <ItemSheet item={openItem} onTick={tick} onClose={() => setItemId(null)} />}
+      {listOpen !== null && <ListSheet name={listOpen} items={savedLines.filter((i) => i.group === listOpen)} others={lists.map(([n]) => n).filter((n) => n !== listOpen)} onClose={() => setListOpen(null)} />}
       {form && <BookingForm booking={form.booking} draft={form.draft} onAdded={() => show(BOOKINGS)} onClose={() => setForm(null)} />}
       {attach && <DocSheet doc={null} preset={attach} onClose={() => setAttach(null)} />}
       {viewDoc && (

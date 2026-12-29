@@ -132,7 +132,7 @@ export function prepLines(bookings: Booking[], checklist: ChecklistItem[]): Prep
   const rank = { Urgent: 0, "Book Early": 1, Optional: 3 } as const;
   const lines = [
     ...bookings.map((b) => ({ id: b.id, kind: "booking" as const, text: b.title, done: bookingStatus(b) === "booked", urgent: b.tag === "Urgent", rank: rank[b.tag] ?? 1, at: b.createdAt })),
-    ...checklist.map((c) => ({ id: c.id, kind: "checklist" as const, text: c.text, done: c.done, urgent: false, rank: 2, at: c.createdAt })),
+    ...checklist.map((c) => ({ id: c.id, kind: "checklist" as const, text: c.text, done: c.done, urgent: !!c.urgent, rank: c.urgent ? 0 : 2, at: c.createdAt })),
   ];
   return lines.sort((a, b) => Number(a.done) - Number(b.done) || a.rank - b.rank || a.at - b.at).map(({ id, kind, text, done, urgent }) => ({ id, kind, text, done, urgent }));
 }

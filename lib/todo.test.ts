@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { forgetDateStyle } from "./dates";
-import { guessCategory, isUrgent, neededBy, percentDone, punchMarks, todoCount, todoHeading } from "./todo";
+import { guessCategory, hotelIn, isUrgent, neededBy, percentDone, punchMarks, todoCount, todoHeading } from "./todo";
 import type { Stop, Trip } from "./types";
 
 const stop = (id: string, time: string, extra: Partial<Stop> = {}): Stop => ({ id, time, place: id, note: "", ...extra });
@@ -27,6 +27,16 @@ describe("to-do list", () => {
       { tag: "Urgent", booked: true, status: "booked" },
     ] as never;
     expect(todoCount(bookings, [{ done: true }, { done: false }])).toEqual({ total: 5, done: 2, left: 3, urgent: 1 });
+  });
+
+  it("counts an urgent checklist item until it is ticked (TOD-26)", () => {
+    expect(todoCount([], [{ done: false, urgent: true }, { done: true, urgent: true }, { done: false }]).urgent).toBe(1);
+  });
+
+  it("never gives a guessed time as a deadline (TOD-17)", () => {
+    const guess = { ...train, said: "Afternoon" };
+    expect(neededBy(trip, { stop: guess, day: 4 }, now)).toBe("Needed by Wed 30");
+    expect(neededBy(trip, { stop: { ...temple, said: "Morning" }, day: 2 }, now)).toBe("Needed today");
   });
 
   it("is urgent until it is booked, in progress too", () => {
@@ -62,6 +72,10 @@ describe("to-do list", () => {
 
 describe("a quick add", () => {
   it("guesses the kind of booking from its words", () => {
+    for (const t of ["Apartment in Rome", "Motel in Reno", "B&B in York", "Cottage, Lake District", "Houseboat stay"]) expect([t, guessCategory(t)]).toEqual([t, "Hotels & Stays"]);
+    for (const t of ["Escape room tickets", "Cable car tickets", "Car ferry to Bute", "Innsbruck museum", "Special entry darshan"]) expect([t, guessCategory(t)]).toEqual([t, "Tickets & Darshan"]);
+    for (const t of ["Travel insurance", "Dinner at Osteria", "Walking tour of Hanoi"]) expect([t, guessCategory(t)]).toEqual([t, "Other"]);
+    expect(guessCategory("Car hire in Split")).toBe("Car & Road");
     expect(guessCategory("Hotel for day 3")).toBe("Hotels & Stays");
     expect(guessCategory("Airport taxi")).toBe("Car & Road");
     expect(guessCategory("Sunrise boat")).toBe("Tickets & Darshan");
@@ -85,5 +99,16 @@ describe("the punch card", () => {
     expect(m.urgent).toBe(1);
     expect(count(punchMarks({ total: 300, done: 300, urgent: 0 }, 60)).hole).toBe(60);
     expect(count(punchMarks({ total: 300, done: 1, urgent: 0 }, 60)).hole).toBe(1);
+  });
+});
+
+describe("hotelIn", () => {
+  it("names a hotel booking after its stop", () => {
+    expect(hotelIn("Madurai", "Madurai — check-in")).toBe("Hotel in Madurai");
+    expect(hotelIn("Tirupati")).toBe("Hotel in Tirupati");
+    expect(hotelIn("Eiffel Tower")).toBe("Hotel near Eiffel Tower");
+    expect(hotelIn("Haritha Hotel", "Haritha Hotel check-in")).toBe("Haritha Hotel");
+    expect(hotelIn("Lunch on the way")).toBe("Hotel stay");
+    expect(hotelIn("")).toBe("Hotel stay");
   });
 });

@@ -39,13 +39,17 @@
   flex: none;
   isolation: isolate;
 }
-/* It grows when a long name or large text needs the room, and the words stay under the bar with the back button */
+/* As tall as its words need: at a larger text size a long name went up under Back and Add, and the dates behind the ticket */
 .pp-hero-sm {
   height: auto;
   min-height: clamp(236px, 37dvh, 268px);
 }
-.pp-hero-sm > .pp-hero-text {
+.pp-hero-sm .pp-hero-text {
   padding-top: 64px;
+}
+/* Two or three lines reach the light part of the picture */
+.pp-hero-sm .pp-hero-title {
+  text-shadow: 0 1px 10px rgba(var(--pp-shade), 0.75);
 }
 .pp-hero-img {
   position: absolute;
