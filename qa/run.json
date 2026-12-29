@@ -1,1 +1,1 @@
-{"phone": "", "jobs": [{"name": "vid-after", "cmd": "CHROME=1 node qa/probe.mjs; CHROME=1 TAG=after node qa/repro.mjs videofix"}, {"name": "vl-after", "cmd": "CHROME=1 node qa/videolook.mjs after"}]}
+{"phone": "", "jobs": [{"name": "vid-after", "cmd": "CHROME=1 TAG=after node qa/repro.mjs videofix"}, {"name": "vl-after", "cmd": "CHROME=1 node qa/videolook.mjs after"}]}
