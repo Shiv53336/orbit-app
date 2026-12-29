@@ -166,6 +166,7 @@
   font-weight: 600;
 }
 .tk-in li > span {
+  text-wrap: pretty;
   min-width: 0;
 }
 .tk-in li svg {
@@ -321,7 +322,11 @@
   line-height: 1.4;
   color: #c9d4ea;
 }
-.tk-page :focus-visible {
+/* The heading takes focus for screen readers; it isn't something to press. */
+.tk-page h2:focus-visible {
+  outline: none;
+}
+.tk-page :not(h2):focus-visible {
   outline: 2px solid var(--color-gold-400);
   outline-offset: 2px;
 }

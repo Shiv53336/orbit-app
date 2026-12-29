@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { track } from "@/lib/analytics";
 import { readEntitlement, unlockTrip, unlockWithPro } from "@/lib/billing";
 import { useMyTrips } from "@/lib/hooks";
@@ -16,6 +16,7 @@ import { Icon } from "../ui/Icon";
 import { RollingNumber } from "../ui/SlidingTabs";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
+import { reducedMotion } from "../ui/motion";
 import { PassReceipt } from "./PassReceipt";
 import { FullScreen, Perks, radioKeys, TICKET_NAME, TicketBar } from "./paywall/parts";
 import { formatLike, readPrice, yearlySaving } from "./priceText";
@@ -53,10 +54,6 @@ function whoPays(kind: PurchaseKind): string {
   return "One person pays once, and everyone on the trip gets it.";
 }
 
-function reducedMotion() {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-}
-
 export function PaywallSheet({
   user,
   reason,
@@ -92,6 +89,14 @@ export function PaywallSheet({
   const [busy, setBusy] = useState<"buy" | "use" | "restore" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [restored, setRestored] = useState<string | null>(null);
+  const answer = useRef<HTMLDivElement>(null);
+  // The answer sits under the tickets: it is brought up above the button that stays at the bottom
+  useEffect(() => {
+    const box = restored ? answer.current?.closest('[role="dialog"]') : null;
+    if (!box || !answer.current) return;
+    const under = answer.current.getBoundingClientRect().bottom - (box.querySelector(".tk-dock")?.getBoundingClientRect().top ?? innerHeight) + 12;
+    if (under > 0) box.scrollBy({ top: under, behavior: reducedMotion() ? "auto" : "smooth" });
+  }, [restored]);
   /** A purchase went through: the button ticks, then the receipt shows */
   const [paid, setPaid] = useState<{ kind: PurchaseKind; at: number; others: number } | null>(null);
   const [showReceipt, setShowReceipt] = useState(false);
@@ -288,7 +293,7 @@ export function PaywallSheet({
             )}
             <div role="status">
               {restored && (
-                <div className="tk-say">
+                <div className="tk-say" ref={answer}>
                   {restored}
                   <button type="button" onClick={() => setRestored(null)}>
                     OK

@@ -154,7 +154,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
               <Icon name="help" strokeWidth={1.9} />
               <span>
                 <b>Help and feedback</b>
-                <small>Write to {CONTACT_EMAIL}</small>
+                <small>Write to {CONTACT_EMAIL.split("@")[0]}<wbr />@{CONTACT_EMAIL.split("@")[1]}</small>
               </span>
               <Icon name="chevronRight" strokeWidth={1.9} />
             </a>
