@@ -138,6 +138,12 @@ export function formKey(form: Pick<SafetyForm, "title" | "parts">): string {
   return (h >>> 0).toString(36) + s.length.toString(36);
 }
 
+/** Whether closing the editor would lose something: any letter typed, or a part added, moved or taken away. Tidying doesn't count here, an unfinished part does. */
+export function formEdited(before: Pick<SafetyForm, "title" | "parts">, now: Pick<SafetyForm, "title" | "parts">): boolean {
+  const key = (f: Pick<SafetyForm, "title" | "parts">) => JSON.stringify([f.title, f.parts.map((p) => [p.id, p.kind, p.title ?? "", p.text, !!p.optional])]);
+  return key(before) !== key(now);
+}
+
 // ---------------------------------------------------------------------------
 // The traveller's side: steps, and what is still missing
 // ---------------------------------------------------------------------------
@@ -160,6 +166,19 @@ export function stepsOf(form: Pick<SafetyForm, "parts">): FormStep[] {
   const you = form.parts.filter((p) => p.kind === "yesno" || p.kind === "short" || p.kind === "contact");
   return [...(read.length ? [{ key: "read" as const, title: "Read and agree", parts: read }] : []), ...(you.length ? [{ key: "you" as const, title: "About you", parts: you }] : []), { key: "sign" as const, title: "Sign", parts: [] }];
 }
+
+/** Seconds a part takes: a tick, a yes or no, a line to type, a contact to look up */
+const PART_SECONDS: Record<PartKind, number> = { text: 0, agree: 10, yesno: 10, short: 15, contact: 30 };
+
+/** How long the form takes to read, fill in and sign, in whole minutes: never less than 1. */
+export function minutesFor(form: Pick<SafetyForm, "parts">): number {
+  const words = form.parts.filter((p) => p.kind === "text").reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0);
+  const seconds = form.parts.reduce((n, p) => n + PART_SECONDS[p.kind], 20) + (words / 200) * 60;
+  return Math.max(1, Math.round(seconds / 60));
+}
+
+/** "Takes 1 minute", "Takes about 3 minutes" */
+export const takes = (form: Pick<SafetyForm, "parts">) => (minutesFor(form) === 1 ? "Takes 1 minute" : `Takes about ${minutesFor(form)} minutes`);
 
 const digits = (s: string | undefined) => (s ?? "").replace(/\D/g, "").length;
 
@@ -222,7 +241,7 @@ export interface Flag {
   details: string;
 }
 
-/** The health questions answered "yes": what the leader should look at. It is the traveller's own answer, nothing more. */
+/** The questions answered "yes", about health or anything else the operator asks: what the leader should look at. It is the traveller's own answer, nothing more. */
 export function flagsOf(form: Pick<SafetyForm, "parts">, answers: Answers): Flag[] {
   return form.parts.filter((p) => p.kind === "yesno" && answers[p.id]?.yes === true).map((p) => ({ question: p.text, details: answers[p.id]?.text?.trim() ?? "" }));
 }

@@ -26,7 +26,7 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
       role="radiogroup"
       aria-label={label}
       onKeyDown={onKey}
-      className={cn("relative grid bg-well p-1 rounded-2xl border border-line", options.length > 2 ? "t-label" : "t-body", className)}
+      className={cn("relative isolate grid bg-well p-1 rounded-2xl border border-line", options.length > 2 ? "t-label" : "t-body", className)}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       {/* The raised card slides from one option to the next */}
@@ -45,7 +45,7 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
           aria-checked={o.key === value}
           tabIndex={o.key === value ? 0 : -1}
           onClick={() => onChange(o.key)}
-          className={cn("relative z-[1] min-h-11 py-1.5 rounded-xl transition-colors duration-200 truncate px-1 font-semibold", o.key === value ? "text-ink" : "text-muted")}
+          className={cn("relative z-[1] min-h-11 py-1.5 rounded-xl transition-colors duration-200 leading-snug [overflow-wrap:anywhere] px-1 font-semibold", o.key === value ? "text-ink" : "text-muted")}
         >
           {o.label}
         </button>

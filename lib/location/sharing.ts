@@ -26,6 +26,8 @@ export interface ShareState {
   /** start() is working */
   busy?: boolean;
   paused?: SharePause;
+  /** With paused "permission": the phone won't ask again, so only its own settings can allow it */
+  blocked?: boolean;
   ended?: ShareEnd;
   /** The phone gives only an approximate place: the leader sees an area, not a point */
   rough?: boolean;
@@ -166,16 +168,23 @@ export class Sharer {
     await (await this.deps.store).stop(this.key);
   }
 
-  /** The person tapped "Allow" on a paused marker: the only other place the phone's question may show. */
+  /**
+   * The person tapped "Allow" on a paused marker: the only other place the phone's question may show. When the answer
+   * is no, or the phone won't ask any more, the state says `blocked` and the marker says where to change it.
+   */
   async allow(): Promise<void> {
     if (!this.state.on || this.asking) return;
     this.asking = true;
+    let answer: LocationAccess | null = null;
     try {
-      if ((await this.deps.provider.access()) === "ask") await this.deps.provider.ask();
+      answer = await this.deps.provider.access();
+      if (answer === "ask") answer = await this.deps.provider.ask();
     } finally {
       this.asking = false;
     }
     await this.run();
+    // Some browsers go on saying "ask" after a no, and never show the question again
+    if (answer === "denied" && this.state.paused === "permission" && !this.state.blocked) this.set({ ...this.state, blocked: true });
   }
 
   private watching(): boolean {
@@ -212,7 +221,8 @@ export class Sharer {
     const access = await this.deps.provider.access();
     if (!this.state.on || this.holders === 0 || !this.visible() || this.stopWatch) return;
     // Permission went away ("only this time", or changed in settings): wait for the person, never ask unprompted
-    if (!usable(access)) return this.set({ ...this.state, paused: access === "off" ? "location-off" : "permission" });
+    // "denied": the phone will not ask again, only its settings can change it (`blocked`)
+    if (!usable(access)) return this.set({ ...this.state, paused: access === "off" ? "location-off" : "permission", blocked: access === "denied" || undefined });
     this.set({ on: true, rough: access === "rough", lastSentAt: this.state.lastSentAt });
     this.stopWatch = this.deps.provider.watch(
       "share",

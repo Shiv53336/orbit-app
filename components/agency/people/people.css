@@ -451,7 +451,7 @@
   width: 100%;
   min-height: 54px;
   padding: 0 16px;
-  border: 1.5px solid var(--pp-edge);
+  border: 1.5px solid var(--color-control);
   border-radius: 16px;
   background: var(--color-card);
   color: var(--color-ink);
@@ -471,7 +471,7 @@
   width: 100%;
   min-height: 128px;
   padding: 14px 16px;
-  border: 0;
+  border: 1.5px solid var(--color-control);
   border-radius: 20px;
   background: var(--color-card);
   color: var(--color-ink);
@@ -486,9 +486,6 @@
 }
 .tv-area:focus {
   outline: 2px solid var(--color-orbit-600);
-}
-.dark .tv-area {
-  border: 1px solid var(--color-line);
 }
 /* Something to look at before going on */
 .tv-tint {
