@@ -19,6 +19,8 @@ export interface TripInMaking {
   /** The name as it was typed; null: it follows the places */
   typed: string | null;
   range: DayRange;
+  /** There are no dates yet: only how many days, which `range` keeps */
+  unsure: boolean;
   /** The dates have been seen, so the ticket shows them */
   dated: boolean;
   picked: Record<string, Sight[]>;
@@ -50,6 +52,7 @@ export function blankTrip(draft?: TripDraft): TripInMaking {
     daysByHand: false,
     typed: draft?.name || null,
     range,
+    unsure: false,
     dated: false,
     picked: {},
     mode: "spread",
@@ -71,6 +74,7 @@ export function hasWork(t: TripInMaking, start: TripInMaking): boolean {
     t.typed !== start.typed ||
     t.range.from !== start.range.from ||
     t.range.to !== start.range.to ||
+    t.unsure !== start.unsure ||
     Object.values(t.picked).some((l) => l.length > 0) ||
     t.approve !== null ||
     t.coming.length !== start.coming.length ||

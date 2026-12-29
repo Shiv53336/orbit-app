@@ -99,15 +99,27 @@ export function WaitingCards({ label }: { label: string }) {
   );
 }
 
+/** The place search broke off: said as it is, with a way to search again. */
+export function SearchFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="nt-box nt-failed" role="alert">
+      <p>The search didn&apos;t work. Check your connection.</p>
+      <button type="button" onClick={onRetry}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
 /** "− 2 +" for the days in a place. */
-export function DaysStepper({ value, name, less, more, onChange }: { value: number; name: string; less: boolean; more: boolean; onChange: (by: 1 | -1) => void }) {
+export function DaysStepper({ value, name, less, more, onChange }: { value: number; /** The place they are in; left out for the whole trip */ name?: string; less: boolean; more: boolean; onChange: (by: 1 | -1) => void }) {
   return (
     <span className="nt-num">
-      <button type="button" className="nt-icon" disabled={!less} aria-label={`One day less in ${name}`} onClick={() => onChange(-1)}>
+      <button type="button" className="nt-icon" disabled={!less} aria-label={`One day less${name ? ` in ${name}` : ""}`} onClick={() => onChange(-1)}>
         <Icon name="minus" className="w-5 h-5" strokeWidth={1.9} />
       </button>
       <b aria-live="polite">{value}</b>
-      <button type="button" className="nt-icon" disabled={!more} aria-label={`One day more in ${name}`} onClick={() => onChange(1)}>
+      <button type="button" className="nt-icon" disabled={!more} aria-label={`One day more${name ? ` in ${name}` : ""}`} onClick={() => onChange(1)}>
         <Icon name="plus" className="w-5 h-5" strokeWidth={1.9} />
       </button>
     </span>

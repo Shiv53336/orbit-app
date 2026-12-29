@@ -26,7 +26,11 @@ describe("autoTripName", () => {
 describe("placeCase", () => {
   it("gives a place typed in small letters its capitals, and changes nothing else", () => {
     expect(placeCase("new delhi")).toBe("New Delhi");
-    expect(placeCase("aix-en-provence")).toBe("Aix-En-Provence");
+    expect(placeCase("aix-en-provence")).toBe("Aix-en-Provence");
+    expect(placeCase("rio de janeiro")).toBe("Rio de Janeiro");
+    expect(placeCase("isle of man")).toBe("Isle of Man");
+    expect(placeCase("la paz")).toBe("La Paz");
+    expect(placeCase("são paulo")).toBe("São Paulo");
     expect(placeCase("São Paulo")).toBe("São Paulo");
     expect(placeCase("Rio de Janeiro")).toBe("Rio de Janeiro");
     expect(placeCase("वाराणसी")).toBe("वाराणसी");
@@ -171,4 +175,8 @@ describe("ideas", () => {
     expect(countryOf("Kyoto Prefecture, Japan")).toBe("Japan");
     expect(countryOf(undefined)).toBe("");
   });
+});
+
+it("names a round trip after the places on it, each once", () => {
+  expect(autoTripName([{ name: "Jaipur", detail: "India" }, { name: "Agra", detail: "India" }, { name: "Jaipur", detail: "India" }])).toBe("Jaipur and Agra");
 });

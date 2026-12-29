@@ -9,8 +9,7 @@ import { Img, isDrawnCover, PaperButton, useTripPicture } from "../../paper";
 import { coverChanged } from "../../trip/photos/cover";
 import { Sheet } from "../../ui/Sheet";
 import { toastError } from "../../ui/Toast";
-import { BadgeTile } from "../../ui/TripBadge";
-import { CoverFields, CoverPreview, themeOf, useBadgeDraft } from "./badge";
+import { CoverFields, CoverPreview, OnTheInvite, themeOf, useBadgeDraft } from "./badge";
 import "./newtrip.css";
 
 /** The cover of a trip that exists: its place, a photo, or an icon that picks one of Orbit's drawings. */
@@ -74,15 +73,7 @@ function IconCover({ trip, badge }: { trip: Trip; badge: TripBadge }) {
       <p className="t-label text-muted px-1">
         {drawn ? "Everyone on the trip sees this drawing, on Home and in the trip." : "Everyone on the trip sees Orbit's drawing of the place, on Home and in the trip."}
       </p>
-      {badge.kind === "icon" && (
-        <div className="pp-card flex items-center gap-3 p-3">
-          <BadgeTile badge={badge} className="w-12 h-12 rounded-2xl" />
-          <p className="min-w-0 flex-1 t-label text-muted">
-            <b className="block t-body font-bold text-ink">On the invite</b>
-            The icon and its colour show to people as they join.
-          </p>
-        </div>
-      )}
+      <OnTheInvite badge={badge} />
     </>
   );
 }

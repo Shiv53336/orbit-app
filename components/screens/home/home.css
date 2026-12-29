@@ -29,7 +29,7 @@
 }
 /* Names people typed stand from the side their own language starts on */
 .hm-scroll [dir="auto"],
-.hm-covers [dir="auto"] {
+.in-covers [dir="auto"] {
   text-align: start;
 }
 
@@ -363,6 +363,20 @@
   margin-left: auto;
   text-align: right;
 }
+/* A trip without dates has one thing to say here, and a way to pick them */
+.hm-leg > span:only-of-type {
+  margin-left: 0;
+  text-align: left;
+}
+.hm-leg em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.dark .hm-leg em {
+  color: var(--color-orbit-300);
+}
 .hm-leg small {
   display: block;
   font-size: 0.8125rem;
@@ -565,12 +579,6 @@
 }
 
 /* ---------- Choosing a cover ---------- */
-.hm-sub {
-  margin: 4px 0 10px;
-  font-size: 1rem;
-  font-weight: 800;
-  color: var(--color-ink);
-}
 
 /* ---------- The trips lower on the page ---------- */
 .hm-mini-open {

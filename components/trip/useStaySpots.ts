@@ -29,17 +29,30 @@ function known(s: Stay): WikiPlace | null | undefined {
   return named && haversineKm(named.at, s.coords) <= within(s) ? named : hit;
 }
 
+export interface StaySpots {
+  /** Where each place is; null while that isn't known */
+  spots: (WikiPlace | null)[];
+  /** Whether that is still being looked up, or couldn't be. Null: there is an answer, or nothing to look up */
+  looks: ("looking" | "failed" | null)[];
+  /** Looks up again what failed */
+  retry: () => void;
+}
+
 /**
  * Where each of a trip's places is, in the same order, for the ones added by their name or as wide as a country: null
  * while it isn't known. The place's pin decides between two of the same name. Each answer is also kept under the name
  * alone, which is how the plan looks up where a trip goes.
  */
-export function useStaySpots(stays: Stay[], online: boolean): (WikiPlace | null)[] {
+export function useStaySpots(stays: Stay[], online: boolean): StaySpots {
   const [, redraw] = useState(0);
+  /** Places whose look-up broke off (no signal, or Wikipedia is busy), until it is tried again */
+  const [failed, setFailed] = useState<string[]>([]);
+  const [attempt, setAttempt] = useState(0);
   const sig = stays.map(keyOf).join("|");
   useEffect(() => {
     if (!online) return;
     let alive = true;
+    setFailed((f) => (f.length ? [] : f));
     for (const s of stays) {
       if (!needed(s) || known(s) !== undefined) continue;
       findPlace(s.name, s.coords, s.coords ? within(s) : undefined)
@@ -47,13 +60,17 @@ export function useStaySpots(stays: Stay[], online: boolean): (WikiPlace | null)
           if (p && !cachedPlace(placeKey(s.name))) rememberPlace(placeKey(s.name), p);
           if (alive) redraw((n) => n + 1);
         })
-        // No signal, or Wikipedia is busy: the place is put on the map later
-        .catch(() => {});
+        // The place is put on the map later
+        .catch(() => alive && setFailed((f) => [...f, keyOf(s)]));
     }
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig, online]);
-  return stays.map((s) => (needed(s) ? (known(s) ?? null) : null));
+  }, [sig, online, attempt]);
+  return {
+    spots: stays.map((s) => (needed(s) ? (known(s) ?? null) : null)),
+    looks: stays.map((s) => (!needed(s) || known(s) !== undefined || !online ? null : failed.includes(keyOf(s)) ? "failed" : "looking")),
+    retry: () => setAttempt((n) => n + 1),
+  };
 }

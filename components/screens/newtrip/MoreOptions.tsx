@@ -5,7 +5,7 @@ import { PaperButton } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { SwitchRow } from "../../ui/Toggle";
-import { CoverFields, CoverPreview, type BadgeDraft, type CoverOf } from "./badge";
+import { CoverFields, CoverPreview, OnTheInvite, type BadgeDraft, type CoverOf } from "./badge";
 
 /** What most people leave as it is: the cover, who may join, and who from the last trip comes along again. */
 export function MoreOptions({
@@ -46,8 +46,12 @@ export function MoreOptions({
       }
     >
       <h3 className="nt-h !mt-0">Cover</h3>
-      <CoverPreview badge={badge} of={of} />
-      <CoverFields badge={badge} of={of} />
+      <div className="space-y-3.5">
+        <CoverPreview badge={badge} of={of} />
+        {/* The compass, the camera and the colours leave the picture as it is: this is what they change */}
+        {badge.tab === "icon" && !badge.shown && <OnTheInvite badge={badge.badge} />}
+        <CoverFields badge={badge} of={of} />
+      </div>
       {group.length > 0 && (
         <>
           <h3 className="nt-h">Already on the list</h3>

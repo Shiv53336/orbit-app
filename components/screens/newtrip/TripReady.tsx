@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { fmtWeekdayMonthDay, parseISODate, tripEndISO } from "@/lib/dates";
+import { hasDates, parseISODate, ticketDay, tripEndISO } from "@/lib/dates";
 import { sightsLine } from "@/lib/newTrip";
 import { shareLabel } from "@/lib/share";
 import type { Trip } from "@/lib/types";
@@ -26,6 +26,7 @@ export function TripReady({ trip, pictures, spread, onOpen, onHome }: { trip: Tr
   const made = new Date(trip.createdAt);
   // Everything here is read from the trip as it was saved
   const places = (trip.destinations ?? []).map((d) => d.name);
+  const towns = new Set(places).size;
   const sights = trip.days.reduce((n, d) => n + d.stops.length, 0);
   return (
     <div className="nt-ready" ref={box}>
@@ -40,7 +41,7 @@ export function TripReady({ trip, pictures, spread, onOpen, onHome }: { trip: Tr
             <Facts
               items={[
                 { label: "Days", value: trip.days.length },
-                ...(places.length ? [{ label: "Places", value: places.length }] : []),
+                ...(places.length ? [{ label: "Places", value: towns }] : []),
                 { label: "Sights", value: sights },
               ]}
             />
@@ -70,15 +71,24 @@ export function TripReady({ trip, pictures, spread, onOpen, onHome }: { trip: Tr
             </Stamps>
           </div>
           <div className="nt-leg">
-            <div>
-              <span>From</span>
-              <b>{fmtWeekdayMonthDay(parseISODate(trip.startDate))}</b>
-            </div>
-            <hr aria-hidden />
-            <div>
-              <span>To</span>
-              <b>{fmtWeekdayMonthDay(parseISODate(tripEndISO(trip)))}</b>
-            </div>
+            {hasDates(trip) ? (
+              <>
+                <div>
+                  <span>From</span>
+                  <b>{ticketDay(parseISODate(trip.startDate))}</b>
+                </div>
+                <hr aria-hidden />
+                <div>
+                  <span>To</span>
+                  <b>{ticketDay(parseISODate(tripEndISO(trip)))}</b>
+                </div>
+              </>
+            ) : (
+              <div className="!text-left">
+                <span>Dates</span>
+                <b>Not picked yet</b>
+              </div>
+            )}
           </div>
         </Ticket>
         <div className="pp-acts">
