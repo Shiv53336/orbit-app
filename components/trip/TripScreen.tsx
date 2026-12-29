@@ -68,7 +68,7 @@ function TripLoading({ stuck, onRetry }: { stuck: boolean; onRetry: () => void }
         <div className="px-3 pt-2">
           <RoundButton label="Back to Home" icon="chevronLeft" onClick={() => navigate({ name: "hub" }, { replace: true })} />
         </div>
-        <div className="pp-hero-text space-y-2.5">
+        <div className="pp-hero-text space-y-2.5 !pt-0">
           <div className="h-7 w-52 rounded-lg bg-white/15 animate-pulse" />
           <div className="h-4 w-32 rounded-lg bg-white/15 animate-pulse" />
         </div>

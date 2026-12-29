@@ -29,6 +29,8 @@ import { useTripData } from "./TripContext";
 export interface PlanListHandle {
   /** Unfold a day (and the finished days it may be folded into) */
   open: (day: number) => void;
+  /** The day the person opened last and has not folded again, for "+ Add". Null when they opened none. */
+  openDay: () => number | null;
 }
 
 /**
@@ -79,6 +81,10 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
   const [openList, setOpenList] = useState<number[] | null>(null);
   const opened = useMemo(() => openList ?? (today ? [today] : []), [openList, today]);
   const allOpen = total > 0 && trip.days.every((d, i) => !d.stops.length || opened.includes(i + 1));
+  /** The day opened last by hand: "+ Add" adds to it */
+  const lastOpened = useRef<number | null>(null);
+  /** With one day shown, a tap on its name folds it, as it does in the list */
+  const [onlyFolded, setOnlyFolded] = useState<number | null>(null);
   /** The day whose stops wear a grip */
   const [sorting, setSorting] = useState<number | null>(null);
   // Opened from its card on Home: the day cards rise in one after another (lib/router viewMorph)
@@ -87,11 +93,14 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
   useImperativeHandle(ref, () => ({
     open: (day) => {
       if (today && day < today) setPastOpen(true);
+      lastOpened.current = day;
+      setOnlyFolded(null);
       setOpenList((l) => {
         const at = l ?? (today ? [today] : []);
         return at.includes(day) ? at : [...at, day];
       });
     },
+    openDay: () => only ?? lastOpened.current,
   }));
 
   /** The days the group has photos of: "Photos from this day" stands on their cards */
@@ -125,12 +134,18 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
   // The latest handlers behind one stable object, as with `acts`: cards compare it
   const run = {
     toggle: (n: number) => {
+      if (only === n) {
+        setSorting(null);
+        return setOnlyFolded(onlyFolded === n ? null : n);
+      }
       const was = opened.includes(n);
+      lastOpened.current = was ? (lastOpened.current === n ? null : lastOpened.current) : n;
       setOpenList(was ? opened.filter((d) => d !== n) : [...opened, n]);
       if (sorting === n) setSorting(null);
       clearOfBar(n, 340);
     },
     only: (n: number) => {
+      setOnlyFolded(null);
       setUI({ day: only === n ? "all" : n });
       setTimeout(() => list.current?.scrollIntoView({ block: "nearest", behavior: smooth() }), 30);
     },
@@ -188,6 +203,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
       type="button"
       className="pl-link"
       onClick={() => {
+        lastOpened.current = null;
         setOpenList(allOpen ? [] : trip.days.map((_, i) => i + 1));
         setSorting(null);
         if (!allOpen) setPastOpen(true);
@@ -256,7 +272,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
               date={fmtWeekdayMonthDay(date)}
               state={phase.phase === "done" || (today !== null && n < today) ? "done" : isToday ? "live" : "upcoming"}
               last={n === total}
-              open={only !== null || opened.includes(n)}
+              open={only !== null ? onlyFolded !== n : opened.includes(n)}
               only={only !== null}
               sorting={sorting === n}
               en={en}

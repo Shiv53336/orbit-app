@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { latestSafeExit } from "@/lib/cutoff";
 import { dayDate, fmtMinutes, sortStops, tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
-import { dayStay, dayTitle, editedDay, stopPlace, usePlanEnglish } from "@/lib/planText";
+import { autoTitle, dayStay, dayTitle, editedDay, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayDay } from "@/lib/planWords";
 import { currentTrip } from "@/lib/ops";
 import { repo } from "@/lib/repo";
@@ -16,7 +16,7 @@ import { Icon, type IconName } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { toastError } from "../../ui/Toast";
 import { useTripData } from "../TripContext";
-import { DEFAULT_TITLE, type PlanActs } from "./acts";
+import type { PlanActs } from "./acts";
 
 /** Everything about a day that is not on its card: its name and night stay, the map, a late start, moving stops away. */
 export function DayMenu({ day, acts, onMoveMany, onClose }: { day: number; acts: PlanActs; onMoveMany: () => void; onClose: () => void }) {
@@ -48,7 +48,7 @@ export function DayMenu({ day, acts, onMoveMany, onClose }: { day: number; acts:
       title={
         <span className="pl-sht">
           {sayDay(dayDate(trip, day))}
-          <small>{[`Day ${day}`, title && !DEFAULT_TITLE.test(title) ? title : ""].filter(Boolean).join(", ")}</small>
+          <small>{[`Day ${day}`, title].filter(Boolean).join(", ")}</small>
         </span>
       }
     >
@@ -66,9 +66,9 @@ export function DayMenu({ day, acts, onMoveMany, onClose }: { day: number; acts:
             </div>
           )
         )}
-        {canEdit && <Row icon="pencil" label="Name this day" sub={title && !DEFAULT_TITLE.test(title) ? title : "Not named yet"} onClick={() => setEditing(true)} />}
+        {canEdit && <Row icon="pencil" label="Name this day" sub={title || "Not named yet"} onClick={() => setEditing(true)} />}
         {(d.notes?.length || d.late || canEdit) && <Row icon="alert" label="Notes for the day" sub={d.notes?.join(" ") || (d.late ? "If you leave late" : "None yet")} onClick={d.notes?.length || d.late ? go(() => acts.dayNotes(day)) : () => setEditing(true)} />}
-        <Row icon="map" label="See it on the map" onClick={go(() => acts.map(day))} />
+        {stops.length > 0 && <Row icon="map" label="See it on the map" onClick={go(() => acts.map(day))} />}
         {over && <Row icon="image" label="Photos from this day" onClick={go(() => acts.photos(day))} />}
         {canEdit && over && <Row icon="plus" label="Add a stop" onClick={go(() => acts.addStop(day))} />}
         {canEdit && stops.length > 0 && <Row icon="reorder" label="Move several stops" sub={trip.days.length > 1 ? "Change their order, or put them on another day" : "Change their order"} onClick={go(onMoveMany)} />}
@@ -139,7 +139,7 @@ export function DayNotesSheet({ day, onClose }: { day: number; onClose: () => vo
 }
 
 /** The day's name as typed; "Day 2 Highlights" was nobody's choice */
-const titleOf = (d: Day | undefined) => (!d || DEFAULT_TITLE.test(d.title) ? "" : d.title);
+const titleOf = (d: Day | undefined) => (d ? dayTitle(d, false) : "");
 
 /** The day's own name and where the group sleeps that night */
 function DaySheet({ day, onClose }: { day: number; onClose: () => void }) {
@@ -169,7 +169,7 @@ function DaySheet({ day, onClose }: { day: number; onClose: () => void }) {
     try {
       // Only what was changed here, on the day as it is now: someone else may have named it, or added a stop, meanwhile
       const now = (await currentTrip(trip.id)) ?? trip;
-      const titled = (d: Day) => (title === began.title ? d.title : title.trim() || (DEFAULT_TITLE.test(d.title) ? d.title : `Day ${day}`));
+      const titled = (d: Day) => (title === began.title ? d.title : title.trim() || autoTitle(day));
       const slept = (d: Day) => (stay === began.stay ? d.stay : stay.trim() || undefined);
       await repo().updateTrip(trip.id, { days: now.days.map((d, i) => (i === day - 1 ? noted(editedDay(d, titled(d), slept(d))) : d)) }, now);
       onClose();
@@ -186,13 +186,13 @@ function DaySheet({ day, onClose }: { day: number; onClose: () => void }) {
           <label className="pl-lab" htmlFor="day-title">
             Name of the day
           </label>
-          <input id="day-title" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Old town and the harbour" className="pl-wf" />
+          <input id="day-title" maxLength={LIMITS.dayTitle} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Old town and the harbour" className="pl-wf" />
         </div>
         <div>
           <label className="pl-lab" htmlFor="day-stay">
             Night stay
           </label>
-          <input id="day-stay" maxLength={60} value={stay} onChange={(e) => setStay(e.target.value)} placeholder="Harbour hotel" className="pl-wf" />
+          <input id="day-stay" maxLength={LIMITS.stay} value={stay} onChange={(e) => setStay(e.target.value)} placeholder="Harbour hotel" className="pl-wf" />
         </div>
         <Words id="day-stay-note" label="About the stay" placeholder="Book ahead, parking" value={facts.stayNote} max={500} onChange={(stayNote) => setFacts({ ...facts, stayNote })} />
         <Words id="day-notes" label="Notes for the day, one to a line" placeholder="What everyone should know" value={facts.notes} max={6000} onChange={(notes) => setFacts({ ...facts, notes })} />
