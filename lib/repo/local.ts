@@ -172,6 +172,10 @@ export class LocalRepository implements Repository {
     return trip;
   }
 
+  unsent(): boolean {
+    return typeof navigator !== "undefined" && navigator.onLine === false;
+  }
+
   async updateTrip(tripId: string, patch: TripPatch): Promise<void> {
     const uid = readJSON<{ id?: string } | null>("orbit.v1.session", null)?.id ?? null;
     this.patchTrip(tripId, (t) => {

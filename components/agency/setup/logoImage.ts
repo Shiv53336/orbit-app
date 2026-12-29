@@ -1,4 +1,5 @@
 import { LOGO_COLOURS, LOGO_MARKS, logoInitials, needsNoPicture, noteLogo, readLogo, type LogoPick } from "@/lib/agencySetup";
+import { edgeColour, placeLogo, type LogoPlace } from "@/lib/logoPlace";
 
 /** Each logo is saved at this size: small enough to travel with every trip */
 const SIZE = 128;
@@ -56,21 +57,50 @@ export async function logoToSave(pick: LogoPick, name: string): Promise<string |
   return noteLogo(draw(pick.kind, pick.colour, name), pick);
 }
 
-/** A photo of the agency's own logo, cut to a small square from its middle. White behind it: many logos have no background. */
-export async function photoLogo(file: Blob): Promise<string> {
+/** A photo of the agency's own logo, open and ready to be placed on its tile */
+export interface LogoPhoto {
+  picture: HTMLCanvasElement;
+  /** What stands around it when it does not fill the tile */
+  back: string;
+}
+
+/** Large enough to go in close on, small enough to redraw while a slider moves */
+const OPEN = 640;
+
+export async function openPhoto(file: Blob): Promise<LogoPhoto> {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const w = img.naturalWidth || SIZE;
-    const h = img.naturalHeight || SIZE;
-    const side = Math.min(w, h);
-    const { canvas, ctx } = square("#ffffff");
+    // A drawing without a size of its own (some SVG files) is taken as a square
+    const [w, h] = img.naturalWidth && img.naturalHeight ? [img.naturalWidth, img.naturalHeight] : [OPEN, OPEN];
+    const scale = Math.min(1, OPEN / Math.max(w, h));
+    const picture = document.createElement("canvas");
+    picture.width = Math.max(1, Math.round(w * scale));
+    picture.height = Math.max(1, Math.round(h * scale));
+    const ctx = picture.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, SIZE, SIZE);
-    return canvas.toDataURL("image/jpeg", 0.88);
+    ctx.drawImage(img, 0, 0, picture.width, picture.height);
+    const [right, bottom] = [picture.width - 1, picture.height - 1];
+    const corners = [
+      [0, 0],
+      [right, 0],
+      [0, bottom],
+      [right, bottom],
+    ].flatMap(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data));
+    return { picture, back: edgeColour(corners) };
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** The photo as it is placed, as the small square that is saved. */
+export function placedPhoto({ picture, back }: LogoPhoto, place: LogoPlace): string {
+  const { canvas, ctx } = square(back);
+  const at = placeLogo(picture.width, picture.height, place, SIZE);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(picture, at.x, at.y, at.w, at.h);
+  return canvas.toDataURL("image/jpeg", 0.88);
 }

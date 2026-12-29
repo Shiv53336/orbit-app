@@ -6,6 +6,7 @@ import { firstWeekday, weekdayNames } from "@/lib/week";
 import { MAX_TRIP_DAYS, fmtSpan, parseISODate, toISODate, tripEndISO } from "@/lib/dates";
 import type { Trip } from "@/lib/types";
 import { Icon } from "../../ui/Icon";
+import { SwitchRow } from "../../ui/Toggle";
 import { cn } from "../../ui/cn";
 
 const say = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", o);
@@ -29,6 +30,8 @@ export function Stepper({ value, min, max, onChange, less, more }: { value: numb
 export function WhenStep({
   now,
   start,
+  unsure,
+  onUnsure,
   days,
   askDays,
   hint,
@@ -40,6 +43,9 @@ export function WhenStep({
 }: {
   now: Date;
   start: string | null;
+  /** "I don't have dates yet": the calendar goes, and only the length is asked */
+  unsure: boolean;
+  onUnsure: (on: boolean) => void;
   days: number;
   askDays: boolean;
   /** What the itinerary itself says about its dates */
@@ -66,56 +72,60 @@ export function WhenStep({
     const el = strip.current;
     const on = el?.querySelector<HTMLElement>("[aria-pressed=true]");
     if (el && on) el.scrollLeft = on.offsetLeft - el.offsetLeft - 16;
-  }, [view.year, view.month]);
+  }, [view.year, view.month, unsure]);
 
   const end = start ? lastDay(start, days) : null;
-  const clash = useMemo(() => (start ? clashes(trips, start, days, now) : []), [trips, start, days, now]);
+  const clash = useMemo(() => (start && !unsure ? clashes(trips, start, days, now) : []), [trips, start, unsure, days, now]);
   const thisYear = now.getFullYear();
   return (
     <>
-      <div ref={strip} className="ah-months" role="group" aria-label="Month">
-        {months.map((m) => {
-          const d = new Date(m.year, m.month, 1);
-          // Months more than a year away say which year they are in
-          const far = m.year > thisYear + 1 || (m.year === thisYear + 1 && m.month >= now.getMonth());
-          return (
-            <button key={`${m.year}-${m.month}`} type="button" aria-label={say(d, { month: "long", year: "numeric" })} aria-pressed={m.year === view.year && m.month === view.month} onClick={() => onView(m)} className={cn(m.year === thisYear && m.month === now.getMonth() && "ah-this")}>
-              {say(d, { month: "short" })}
-              {far && ` ${m.year}`}
-            </button>
-          );
-        })}
-      </div>
-      <div className="ah-cal">
-        <h3 aria-live="polite">{say(new Date(view.year, view.month, 1), { month: "long", year: "numeric" })}</h3>
-        <div className="ah-days">
-          {weekdayNames(week).map((d) => (
-            <span key={d} aria-hidden>
-              {d}
-            </span>
-          ))}
-          {monthGrid(view.year, view.month, week).map((iso, i) => {
-            if (!iso) return <span key={i} aria-hidden />;
-            const first = iso === start;
-            const last = iso === end;
-            const many = !!end && end !== start;
-            const d = parseISODate(iso);
-            return (
-              <button
-                key={iso}
-                type="button"
-                onClick={() => onStart(iso)}
-                aria-pressed={first}
-                aria-current={iso === today ? "date" : undefined}
-                aria-label={`${say(d, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}${first ? ", first day" : ""}${last ? ", last day" : ""}`}
-                className={cn(iso < today && "ah-gone", start && end && iso > start && iso < end && "ah-in", (first || last) && "ah-end-day", first && many && "ah-first", last && many && "ah-last")}
-              >
-                {d.getDate()}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {!unsure && (
+        <>
+          <div ref={strip} className="ah-months" role="group" aria-label="Month">
+            {months.map((m) => {
+              const d = new Date(m.year, m.month, 1);
+              // Months more than a year away say which year they are in
+              const far = m.year > thisYear + 1 || (m.year === thisYear + 1 && m.month >= now.getMonth());
+              return (
+                <button key={`${m.year}-${m.month}`} type="button" aria-label={say(d, { month: "long", year: "numeric" })} aria-pressed={m.year === view.year && m.month === view.month} onClick={() => onView(m)} className={cn(m.year === thisYear && m.month === now.getMonth() && "ah-this")}>
+                  {say(d, { month: "short" })}
+                  {far && ` ${m.year}`}
+                </button>
+              );
+            })}
+          </div>
+          <div className="ah-cal">
+            <h3 aria-live="polite">{say(new Date(view.year, view.month, 1), { month: "long", year: "numeric" })}</h3>
+            <div className="ah-days">
+              {weekdayNames(week).map((d) => (
+                <span key={d} aria-hidden>
+                  {d}
+                </span>
+              ))}
+              {monthGrid(view.year, view.month, week).map((iso, i) => {
+                if (!iso) return <span key={i} aria-hidden />;
+                const first = iso === start;
+                const last = iso === end;
+                const many = !!end && end !== start;
+                const d = parseISODate(iso);
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    onClick={() => onStart(iso)}
+                    aria-pressed={first}
+                    aria-current={iso === today ? "date" : undefined}
+                    aria-label={`${say(d, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}${first ? ", first day" : ""}${last ? ", last day" : ""}`}
+                    className={cn(iso < today && "ah-gone", start && end && iso > start && iso < end && "ah-in", (first || last) && "ah-end-day", first && many && "ah-first", last && many && "ah-last")}
+                  >
+                    {d.getDate()}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
       {clash.length > 0 ? (
         <div className="ah-clash" role="status">
           <Icon name="calendar" strokeWidth={1.9} />
@@ -128,10 +138,13 @@ export function WhenStep({
           </span>
         </div>
       ) : (
-        <p className="ah-hint">{[hint, !start ? "Tap the first day. Orbit fills in the last one." : start < today ? "This trip starts in the past." : "You can change the dates later."].filter(Boolean).join(" ")}</p>
+        <p className="ah-hint">{[unsure ? "" : hint, unsure ? "You can pick the dates later, on the trip." : !start ? "Tap the first day. Orbit fills in the last one." : start < today ? "This trip starts in the past." : "You can change the dates later."].filter(Boolean).join(" ")}</p>
       )}
-      {askDays && (
-        <div className="ah-box ah-apart">
+      <div className="ah-box ah-apart">
+        <div className="ah-switch">
+          <SwitchRow id="ah-unsure" title="I don't have dates yet" checked={unsure} onChange={onUnsure} />
+        </div>
+        {askDays && (
           <div className="ah-line">
             <span>
               <b>How many days?</b>
@@ -139,8 +152,8 @@ export function WhenStep({
             </span>
             <Stepper value={days} min={1} max={MAX_TRIP_DAYS} onChange={onDays} less="One day less" more="One day more" />
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </>
   );
 }

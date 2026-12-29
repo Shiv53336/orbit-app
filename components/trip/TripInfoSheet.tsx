@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { tripPhase, tripSpanYear } from "@/lib/dates";
+import { tripPhase, tripWhen } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { clearShared, stopSharingOn } from "@/lib/location/leaving";
 import { greetName } from "@/lib/names";
@@ -91,7 +91,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
         picture={picture}
         pill={isOwner ? "You run this trip" : `${runs} runs this trip`}
         heading={trip.name}
-        sub={tripSpanYear(trip, now)}
+        sub={tripWhen(trip, now)}
         side={<People trip={trip} />}
         action={
           isOwner ? (

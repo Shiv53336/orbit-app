@@ -10,9 +10,14 @@ import { THEME_CHANGED } from "@/lib/storage";
  */
 const isDarkTheme = () => typeof document !== "undefined" && document.documentElement.classList.contains("dark");
 let page: "photo" | "page" | null = null;
-const overlays: ("light" | "dark")[] = [];
+/** "page": a full screen in the page's own colour, so dark icons on the light theme and white on the dark one */
+export type OverlayIcons = "light" | "dark" | "page";
+const overlays: OverlayIcons[] = [];
+export function iconsFor(top: OverlayIcons | null, darkTheme: boolean): "light" | "dark" {
+  return top && top !== "page" ? top : darkTheme ? "light" : "dark";
+}
 function applyIcons() {
-  setStatusIcons(overlays[overlays.length - 1] ?? (page === "photo" || isDarkTheme() ? "light" : "dark"));
+  setStatusIcons(iconsFor(overlays[overlays.length - 1] ?? (page === "photo" ? "light" : page), isDarkTheme()));
 }
 // Orbit turned light or dark: by hand, or with the phone
 if (typeof window !== "undefined") window.addEventListener(THEME_CHANGED, applyIcons);
@@ -28,7 +33,7 @@ export function resetTripStatusIcons() {
   applyIcons();
 }
 /** A full-screen viewer over the trip: its own icons while it's open, the page's again after */
-export function useOverlayStatusIcons(icons: "light" | "dark") {
+export function useOverlayStatusIcons(icons: OverlayIcons) {
   useEffect(() => {
     overlays.push(icons);
     applyIcons();

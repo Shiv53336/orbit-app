@@ -21,7 +21,7 @@ export interface TripUI {
   /** Plan: the day pill. null or "all" = every day card, number = only that day */
   day: number | "all" | null;
   /** Agency home's "Do today": the Manage tab opens this tool once, then clears it */
-  manageOpen: "roll" | "pay" | "people" | "ids" | null;
+  manageOpen: "roll" | "pay" | "people" | "ids" | "feedback" | null;
   /** The trip menu's "Import a plan": the Plan tab opens the import, then clears this */
   importOpen: boolean;
   /** "Read it now" on the itinerary that waits for this trip (lib/waitingPlan.ts): the Plan tab opens the import on it, then clears this */

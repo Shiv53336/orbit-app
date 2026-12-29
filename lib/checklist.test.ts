@@ -3,7 +3,7 @@ import type { ChecklistItem, Trip } from "./types";
 
 const saved = vi.hoisted(() => [] as unknown[]);
 vi.mock("./repo", () => ({ repo: () => ({ setTick: async (...x: unknown[]) => void saved.push(["tick", ...x]), update: async (...x: unknown[]) => void saved.push(["update", ...x]) }) }));
-const { doneByWords, linesFor, mayChangeLine, tickLine } = await import("./checklist");
+const { doneByWords, linesFor, lineToSave, mayChangeLine, tickLine } = await import("./checklist");
 
 const member = (id: string) => ({ id: `m-${id}`, name: id, userId: id });
 const friends = { id: "t", ownerId: "asha", members: [member("asha"), member("ravi")] } as unknown as Trip;
@@ -28,4 +28,20 @@ it("gives each traveller on an agency trip their own tick, and keeps the agency'
   await tickLine(bus, items[0], "omar", true);
   expect(saved.pop()).toEqual(["tick", "t", "passport", "omar", true]);
   expect([mayChangeLine(bus, items[0], "omar", false), mayChangeLine(bus, items[2], "priya", false), mayChangeLine(bus, items[0], "lead", true)]).toEqual([false, true, true]);
+});
+
+it("keeps the agency's tick from before when a traveller ticks the same line, and lets the agency take it off", async () => {
+  const old = item("old one", "boss", { done: true, doneBy: ["priya"] });
+  const seen = (uid: string, runs: boolean) => linesFor(bus, [old], uid, runs)[0].done;
+  expect([seen("boss", true), seen("lead", true), seen("priya", false), seen("omar", false)]).toEqual([true, true, true, false]);
+  saved.length = 0;
+  await tickLine(bus, old, "boss", false);
+  expect(saved).toEqual([["tick", "t", "old one", "boss", false], ["update", "t", "checklist", "old one", { done: false }]]);
+  // A traveller takes off only their own
+  saved.length = 0;
+  await tickLine(bus, old, "priya", false);
+  expect(saved).toEqual([["tick", "t", "old one", "priya", false]]);
+  // Removed and put back with Undo: the agency's tick is still the agency's, a person's own is not everyone's
+  expect(lineToSave(bus, linesFor(bus, [old], "boss", true)[0], "boss").done).toBe(true);
+  expect(lineToSave(bus, linesFor(bus, [item("new", "boss", { doneBy: ["boss"] })], "boss", true)[0], "boss").done).toBe(false);
 });

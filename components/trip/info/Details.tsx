@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { hasDates, fmtDateRange, tripEndISO, tripSpanYear } from "@/lib/dates";
+import { hasDates, fmtDateRange, tripEndISO, tripWhen } from "@/lib/dates";
 import { fitDays, spanLabel, toDestinations, type PlaceStay } from "@/lib/destinations";
 import { useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -31,7 +31,7 @@ function staysOf(trip: Pick<Trip, "destinations" | "days">): PlaceStay[] {
 export function Details() {
   const { trip, isOwner, photos, expenses, docs } = useTripData();
   const online = useOnline();
-  const span = tripSpanYear(trip, useNow(60_000));
+  const span = tripWhen(trip, useNow(60_000));
   const [edit, setEdit] = useState<"name" | "dates" | "places" | null>(null);
   const days = trip.days.length;
   const saved = trip.destinations ?? [];

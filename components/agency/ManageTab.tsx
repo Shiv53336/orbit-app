@@ -4,11 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { agencyTrips, feedbackSummary, latestUpdate, tripAgency, useAgencyState } from "@/lib/agency";
 import { bookingStatus, sortBookings } from "@/lib/bookings";
 import { guestsJoined, leadsOf } from "@/lib/crew";
-import { fmtTime, toISODate, tripPhase } from "@/lib/dates";
-import { useMyTrips, useNow } from "@/lib/hooks";
+import { fmtTime, hasDates, toISODate, tripPhase } from "@/lib/dates";
+import { useMyTrips, useNow, useOnline } from "@/lib/hooks";
 import { liveStop } from "@/lib/liveStop";
-import { driverOf, idStand, leadStand, payStand, roomStand, ticketStand, tonight } from "@/lib/manage";
-import { formatMoney } from "@/lib/money";
+import { afterwards, driverOf, idStand, leadStand, nightStand, payStand, roomStand, ticketStand, tonight } from "@/lib/manage";
+import { formatMoney, phoneCurrency } from "@/lib/money";
+import { paperOf } from "@/lib/paperAsked";
+import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
 import type { AppUser, Trip, UpdateKind } from "@/lib/types";
 import { patchTripUI, useTripUI } from "@/lib/ui-state";
@@ -31,6 +33,7 @@ import { WaitingCard } from "./newtrip/WaitingCard";
 import { DoneTicket, JoinTicket, LiveTicket } from "./manage/Tickets";
 import { TodayRoute } from "./manage/Today";
 import { UrgentCard } from "./manage/UrgentCard";
+import { MethodPic } from "./pay/MethodPic";
 import { firstName } from "./kit";
 import { SafetyEntry } from "./safety/SafetyEntry";
 import { TicketsSheet } from "./TicketsSheet";
@@ -53,7 +56,7 @@ function useStamp(user: AppUser, trip: Trip) {
   }, [agency, user.id, trip.agency]);
 }
 
-/** "Copy as template": the agency's own trips, this one first. Mounted only while open, so Manage doesn't follow every trip. */
+/** "Copy this trip": the agency's own trips, this one first. Mounted only while open, so Manage doesn't follow every trip. */
 function CopyAsTemplate({ onClose }: { onClose: () => void }) {
   const { trip, user } = useTripData();
   const all = useMyTrips(user.id);
@@ -94,7 +97,7 @@ function Manage({ crew }: { crew: Crew | null }) {
   // Agency home's "Do today" says which tool to open
   useEffect(() => {
     if (!ui.manageOpen) return;
-    if (ui.manageOpen === "roll" || ui.manageOpen === "pay") setTool(ui.manageOpen);
+    if (ui.manageOpen === "roll" || ui.manageOpen === "pay" || ui.manageOpen === "feedback") setTool(ui.manageOpen);
     else setPeople(ui.manageOpen === "ids" ? "ids" : "out");
     setUI({ manageOpen: null });
   }, [ui.manageOpen, setUI]);
@@ -125,8 +128,15 @@ function Manage({ crew }: { crew: Crew | null }) {
 
   const pay = payStand(trip, toISODate(now), fmt);
   const ids = idStand(trip);
-  const tickets = ticketStand(trip, docs, phase.phase === "upcoming" && phase.inDays <= TICKETS_SOON);
-  const rooms = roomStand(trip);
+  const paper = paperOf(trip);
+  // Once the trip is over, rooms and tickets are for looking back, and nothing of them is left to do
+  const over = (s: ReturnType<typeof roomStand>) => (done ? afterwards(s) : s);
+  const tickets = over(ticketStand(trip, docs, phase.phase === "upcoming" && phase.inDays <= TICKETS_SOON));
+  const rooms = over(roomStand(trip));
+  // Drawn when the signal comes back too, and then the message is no longer only here
+  useOnline();
+  const lastWaits = !!last && last.by === user.id && joined > 0 && repo().unsent(trip.id);
+  const notes = <MethodPic kind="cash" currency={trip.pay?.currency ?? phoneCurrency()} />;
 
   return (
     <>
@@ -134,7 +144,7 @@ function Manage({ crew }: { crew: Crew | null }) {
         <TripHeader
           title="Manage"
           bars={!!day}
-          pill={phase.phase === "upcoming" ? (phase.inDays === 1 ? "Tomorrow" : `In ${phase.inDays} days`) : undefined}
+          pill={phase.phase !== "upcoming" ? undefined : !hasDates(trip) ? "No dates yet" : phase.inDays === 1 ? "Tomorrow" : `In ${phase.inDays} days`}
           action={
             <PageAction icon="send" label="Send an update" onClick={() => setUpdating({})}>
               Update
@@ -153,7 +163,7 @@ function Manage({ crew }: { crew: Crew | null }) {
         {last && !done && now.getTime() - last.at < LAST_SENT_MS && (
           <section className="mg-last" aria-label="Last update">
             <small>
-              {sentBy} sent this at {fmtTime(clockOf(last.at))}
+              {lastWaits ? "Waits for a signal. Not sent yet" : `${sentBy} sent this at ${fmtTime(clockOf(last.at))}`}
             </small>
             <p>{last.text}</p>
           </section>
@@ -190,7 +200,7 @@ function Manage({ crew }: { crew: Crew | null }) {
                 <PicRow
                   pic="m-room"
                   title="Rooms tonight"
-                  stand={{ text: `${night.hotel}${night.rooms ? `, ${many(night.rooms, "room")}` : ""}`, ...(rooms.tone === "warn" ? { pill: rooms.pill, tone: rooms.tone } : {}) }}
+                  stand={{ text: `${night.hotel}${night.rooms ? `, ${many(night.rooms, "room")}` : ""}`, ...nightStand(trip, night.stay) }}
                   onClick={() => setTool("rooms")}
                 />
               )}
@@ -219,11 +229,12 @@ function Manage({ crew }: { crew: Crew | null }) {
               <h2>The group</h2>
               <span>{total ? many(total, "traveller") : "No names yet"}</span>
             </div>
-            <PicRow pic="m-pay" title="Payments" stand={pay} onClick={() => setTool("pay")} />
-            <PicRow pic="m-id" title="Photo IDs" stand={ids} onClick={() => setPeople("ids")} />
-            <PicRow pic="m-room" title="Rooms" stand={rooms} onClick={() => setTool("rooms")} />
-            <PicRow pic="m-tkt" title="Tickets" stand={tickets} onClick={() => setTool("tickets")} />
-            <PicRow pic="m-lead" title={lead.title} stand={lead} onClick={() => setTool("leads")} />
+            {/* Money can still be owed after the trip. A paper that never came in no longer matters: Travellers has who */}
+            <PicRow picture={notes} title="Payments" stand={pay} onClick={() => setTool("pay")} />
+            {!done && <PicRow pic="m-id" title={paper.More} stand={ids} onClick={() => setPeople("ids")} />}
+            {(!done || !!trip.stays?.length) && <PicRow pic="m-room" title="Rooms" stand={rooms} onClick={() => setTool("rooms")} />}
+            {(!done || docs.length > 0) && <PicRow pic="m-tkt" title="Tickets" stand={tickets} onClick={() => setTool("tickets")} />}
+            {(!done || lead.text !== "Nobody yet") && <PicRow pic="m-lead" title={lead.title} stand={over(lead)} onClick={() => setTool("leads")} />}
           </section>
         )}
 
@@ -236,7 +247,7 @@ function Manage({ crew }: { crew: Crew | null }) {
             {day > 0 && (
               <>
                 <Line icon="wallet" title="Payments" stand={pay} onClick={() => setTool("pay")} />
-                <Line icon="idCard" title="Photo IDs" stand={ids} onClick={() => setPeople("ids")} />
+                <Line icon="idCard" title={paper.More} stand={ids} onClick={() => setPeople("ids")} />
                 <Line icon="ticket" title="Tickets" stand={tickets} onClick={() => setTool("tickets")} />
                 <Line glyph="flag" title={lead.title} stand={lead} onClick={() => setTool("leads")} />
               </>

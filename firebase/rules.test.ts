@@ -11,6 +11,7 @@ import { newIncident } from "../lib/safetyFile/incidents";
 import { keepRoll } from "../lib/safetyFile/rolls";
 import { signForm } from "../lib/safetyFile/signed";
 import { PEOPLE_LIMIT } from "../lib/plans";
+import { staffLineId } from "../lib/repo/staffLines";
 import type { SafetyData } from "../lib/safetyFile/types";
 import { sharedView } from "../lib/shareLink";
 import { fetchShared, sharedUrl } from "../lib/shareView";
@@ -124,6 +125,24 @@ describe("a trip", () => {
   });
 });
 
+describe("someone who may only look at a friends' trip", () => {
+  it("is named by the organiser alone", async () => {
+    await assertFails(updateDoc(T("asha"), { lookers: ["ravi"], updatedAt: 2 }));
+    await assertSucceeds(updateDoc(T("owner"), { lookers: ["asha"], updatedAt: 2 }));
+    // and can't take themselves off
+    await assertFails(updateDoc(T("asha"), { lookers: [], updatedAt: 3 }));
+  });
+  it("can't change the plan, can change their own row and leave, and the others go on as before", async () => {
+    await updateDoc(T("owner"), { lookers: ["asha"], updatedAt: 2 });
+    await assertSucceeds(getDoc(T("asha")));
+    await assertFails(updateDoc(T("asha"), { days: [{ title: "Mine", stops: [] }], updatedAt: 3 }));
+    await assertFails(updateDoc(T("asha"), { name: "Mine", updatedAt: 3 }));
+    await assertSucceeds(updateDoc(T("ravi"), { days: [{ title: "One", stops: [] }], updatedAt: 3 }));
+    await assertSucceeds(setDoc(doc(db("asha"), "trips/t/expenses/e1"), { id: "e1" }));
+    await assertSucceeds(updateDoc(T("asha"), { members: [{ id: "m1", userId: "owner" }, { id: "m2", userId: null }, { id: "m3", userId: "ravi" }], memberUserIds: ["owner", "ravi"], updatedAt: 4 }));
+  });
+});
+
 describe("an agency trip", () => {
   const A = (uid: string) => doc(db(uid), "trips/a");
   it("payments, messages and contacts belong to the people who run it", async () => {
@@ -205,6 +224,18 @@ describe("an agency trip", () => {
     await assertFails(getDocs(collection(db("asha"), "trips/a/private")));
     await assertFails(setDoc(pay("asha"), { price: 1 }));
     await assertFails(getDoc(pay("stranger")));
+  });
+  it("a list line for the agency's own people is kept where travellers can't read it", async () => {
+    const line = { id: "x1", tripId: "a", group: "Before leaving", text: "Print rooming list", done: false, staff: true, createdAt: 1, createdBy: "ravi" };
+    const own = (uid: string) => doc(db(uid), "trips/a/private", staffLineId("x1"));
+    const lines = (uid: string) => getDocs(query(collection(db(uid), "trips/a/private"), where("staff", "==", true)));
+    await assertSucceeds(setDoc(own("ravi"), line));
+    expect((await assertSucceeds(lines("owner"))).docs.map((d) => d.data().text)).toEqual(["Print rooming list"]);
+    await assertSucceeds(updateDoc(own("owner"), { done: true }));
+    await assertFails(getDoc(own("asha")));
+    await assertFails(lines("asha"));
+    await assertFails(setDoc(own("asha"), line));
+    await assertFails(lines("stranger"));
   });
   it("a traveller reads their own part of the payments and nobody else's; only the people who run the trip write it", async () => {
     const own = (uid: string, whose = "asha") => doc(db(uid), `trips/a/statements/${whose}`);

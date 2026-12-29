@@ -8,6 +8,7 @@
  * traveller (and the people who run the trip) read. Pure: the repository does the reading and writing.
  */
 import { guests } from "../agency";
+import type { OwnCopy } from "../agencyPrivate";
 import { same } from "../merge";
 import type { PayRecord, Trip, TripPay, UserId } from "../types";
 import { ownOf, paidOf, priceOf, recordsOf } from "./plan";
@@ -30,18 +31,29 @@ export function ownPay(pay: TripPay, memberId: string): TripPay {
   };
 }
 
-/** User id → the copy that traveller should have. Only the paying travellers who have joined get one. */
-export function ownCopies(trip: Pick<Trip, "members" | "agency" | "ownerId" | "pay">): Record<UserId, TripPay> {
-  const out: Record<UserId, TripPay> = {};
-  if (!trip.pay) return out;
-  for (const m of guests(trip)) if (m.userId) out[m.userId] = ownPay(trip.pay, m.id);
+type Kept = Pick<Trip, "members" | "agency" | "ownerId" | "pay"> & { /** undefined: not here yet, so nothing is said about papers */ people?: Trip["people"] };
+
+/**
+ * User id → the copy that traveller should have. Only the paying travellers who have joined get one. It also says
+ * whether the paper the agency waits for came in, once the agency keeps such a list: they are told to send it, or that
+ * it arrived.
+ */
+export function ownCopies(trip: Kept): Record<UserId, OwnCopy> {
+  const out: Record<UserId, OwnCopy> = {};
+  const lists = !!trip.people && Object.keys(trip.people).length > 0;
+  if (!trip.pay && !lists) return out;
+  for (const m of guests(trip)) {
+    if (!m.userId) continue;
+    const base: OwnCopy = trip.pay ? ownPay(trip.pay, m.id) : { price: 0, currency: "INR", paid: {}, noPrice: true };
+    out[m.userId] = lists ? { ...base, paperIn: !!trip.people![m.id]?.idReceived } : base;
+  }
   return out;
 }
 
 /** What to write so the copies match the record: `set` the new and changed ones, `drop` those of people no longer on the list. */
-export function copiesToSend(trip: Pick<Trip, "members" | "agency" | "ownerId" | "pay">, existing: Record<UserId, TripPay | undefined>): { set: Record<UserId, TripPay>; drop: UserId[] } {
+export function copiesToSend(trip: Kept, existing: Record<UserId, OwnCopy | undefined>): { set: Record<UserId, OwnCopy>; drop: UserId[] } {
   const want = ownCopies(trip);
-  const set: Record<UserId, TripPay> = {};
+  const set: Record<UserId, OwnCopy> = {};
   for (const [uid, copy] of Object.entries(want)) if (!same(existing[uid], copy)) set[uid] = copy;
   return { set, drop: Object.keys(existing).filter((uid) => existing[uid] && !want[uid]) };
 }

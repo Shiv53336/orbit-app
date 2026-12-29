@@ -8,6 +8,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { guests } from "@/lib/agency";
 import { fmtMonthDay, dayDate } from "@/lib/dates";
 import { bedsIn, countsFor, hasSpaceFor, kindForBeds, nextRoom, nextRoomNo, planStay, roomsFrom, stayNames, stayWhen, wantsPeople, type RoomCounts } from "@/lib/groups/hotel";
+import { nameFit } from "@/lib/groups/nameFit";
 import { bedsFree, carryRooms, placeMany, roomCapacity, roomName } from "@/lib/groups/rooming";
 import { shortNames } from "@/lib/groups/twins";
 import { newId } from "@/lib/ids";
@@ -163,7 +164,7 @@ export function FillSheet({ ctx, start, onSave, onDone, onAddRoom }: { ctx: Room
               return (
                 <button key={m.id} type="button" aria-pressed={on} aria-label={[m.name, twins.get(m.id), clients.has(m.id) ? "" : "tour leader"].filter(Boolean).join(", ")} disabled={full && !on} onClick={() => (on ? takeOut(m.id) : put([m.id]))}>
                   <Face name={m.name} />
-                  <span>{label.get(m.id)}</span>
+                  <span style={nameFit(label.get(m.id) ?? "")}>{label.get(m.id)}</span>
                 </button>
               );
             })}
@@ -338,6 +339,9 @@ export function RoomForm({ stay, room, onSave, onClose }: { stay: Stay; room: Ro
   /** The room just added while the sheet stays open: said here, where it covers nothing */
   const [added, setAdded] = useState<{ no: string; undo: () => void } | null>(null);
   const cap = roomCapacity(kind);
+  /** The number offered, or the room as it is: only what was changed from it is asked about when the sheet closes */
+  const [was, setWas] = useState({ no, kind });
+  const changed = no.trim() !== was.no.trim() || kind.trim() !== was.kind.trim();
 
   function save(again: boolean) {
     const n = no.trim();
@@ -350,13 +354,17 @@ export function RoomForm({ stay, room, onSave, onClose }: { stay: Stay; room: Ro
     const undo = onSave({ no: n, kind: kind.trim() }, again);
     if (!again) return;
     setAdded(undo ? { no: n, undo } : null);
-    setNo(nextRoomNo([...stay.rooms, { no: n }]));
+    const offer = nextRoomNo([...stay.rooms, { no: n }]);
+    setNo(offer);
+    setWas({ no: offer, kind });
   }
 
   return (
     <Sheet
       open
       onClose={onClose}
+      guard={changed}
+      dirty={changed}
       title={<SheetTitle>{room ? roomName(room, stay.rooms.indexOf(room)) : "Add a room"}</SheetTitle>}
       footer={
         <div className="pp-acts">
@@ -385,6 +393,7 @@ export function RoomForm({ stay, room, onSave, onClose }: { stay: Stay; room: Ro
                   onClick={() => {
                     added.undo();
                     setNo(added.no);
+                    setWas({ no: added.no, kind });
                     setAdded(null);
                   }}
                 >
@@ -457,6 +466,9 @@ export function HotelForm({ trip, stays, all, onSave, onClose }: { trip: Trip; s
   const [bad, setBad] = useState("");
   const same = !!last && carry;
   const beds = bedsIn(counts);
+  /** What the form opened with: anything else is work, and closing asks before it goes */
+  const [was] = useState(() => JSON.stringify([hotel, day, nights, carry, counts, first]));
+  const changed = JSON.stringify([hotel, day, nights, carry, counts, first]) !== was;
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -470,6 +482,8 @@ export function HotelForm({ trip, stays, all, onSave, onClose }: { trip: Trip; s
     <Sheet
       open
       onClose={onClose}
+      guard={changed}
+      dirty={changed}
       title={<SheetTitle>{stays.length ? "Add another hotel" : "Add the hotel"}</SheetTitle>}
       footer={
         <PaperButton tone="navy" type="submit" form="hotel-form" className="w-full">
@@ -478,7 +492,7 @@ export function HotelForm({ trip, stays, all, onSave, onClose }: { trip: Trip; s
       }
     >
       <form id="hotel-form" onSubmit={submit} className="space-y-3.5">
-        <Field id="st-hotel" label="Hotel name" maxLength={50} value={hotel} onChange={(e) => (setHotel(e.target.value), setBad(""))} placeholder="Hotel Ganges View" error={bad} help={planned && hotel === planned.hotel ? "From your day plan." : undefined} />
+        <Field id="st-hotel" label="Hotel name" maxLength={50} value={hotel} onChange={(e) => (setHotel(e.target.value), setBad(""))} placeholder="Lake View Hotel" error={bad} help={planned && hotel === planned.hotel ? "From your day plan." : undefined} />
         <div className="pp-card tv-in">
           <Step title="Check in" note={fmtMonthDay(dayDate(trip, day))} hidden n={day} min={1} max={lastDay} onChange={(by) => setDay(day + by)} less="One day earlier" more="One day later" />
           <Step title="Nights" n={nights} min={1} max={60} onChange={(by) => setNights(nights + by)} less="One night less" more="One night more" />
@@ -522,10 +536,14 @@ export function HotelForm({ trip, stays, all, onSave, onClose }: { trip: Trip; s
 export function HotelEdit({ stay, onSave, onClose }: { stay: Stay; onSave: (patch: Pick<Stay, "hotel" | "when">) => void; onClose: () => void }) {
   const [hotel, setHotel] = useState(stay.hotel);
   const [when, setWhen] = useState(stay.when);
+  const [was] = useState(stay);
+  const changed = hotel !== was.hotel || when !== was.when;
   return (
     <Sheet
       open
       onClose={onClose}
+      guard={changed}
+      dirty={changed}
       title={<SheetTitle>Name and nights</SheetTitle>}
       footer={
         <PaperButton tone="navy" type="submit" form="hotel-edit" className="w-full" disabled={!hotel.trim()}>

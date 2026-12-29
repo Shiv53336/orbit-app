@@ -8,9 +8,9 @@
  * Every figure in the table comes from what the app already knows about a trip (who joined, what was paid,
  * what "Do today" lists). Nothing is estimated here.
  */
-import { joinedCount, payState, travellers } from "./agency";
+import { joinedCount, payState, travellers, type PayState } from "./agency";
 import { andList } from "./crew";
-import { parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
+import { hasDates, parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
 import { payTotals } from "./pay/view";
 import type { DoToday } from "./people";
 import type { CurrencyCode, Trip } from "./types";
@@ -61,8 +61,14 @@ export type DeparturePhase = "live" | "upcoming" | "done";
 export interface DeparturePay {
   /** Received so far, in hundredths of `currency` */
   received: number;
+  /** Still to come in, added up person by person: what one paid too much never covers what another owes */
+  due: number;
+  /** Came in beyond someone's own price: to give back */
+  over: number;
   /** Everything the travellers on the trip are to pay */
   total: number;
+  /** Travellers with a price, also one of 0 */
+  people: number;
   currency: CurrencyCode;
   /** Travellers who still owe after the due date */
   overdue: number;
@@ -102,6 +108,7 @@ export interface DepartureRow {
 function statusText(trip: Pick<Trip, "startDate" | "days">, now: Date): { phase: DeparturePhase; status: string } {
   const p = tripPhase(trip, now);
   if (p.phase === "live") return { phase: "live", status: `Day ${p.day} of ${trip.days.length}` };
+  if (!hasDates(trip)) return { phase: "upcoming", status: "No dates yet" };
   if (p.phase === "upcoming") return { phase: "upcoming", status: p.inDays === 1 ? "Tomorrow" : `In ${p.inDays} days` };
   return { phase: "done", status: "Finished" };
 }
@@ -131,7 +138,7 @@ export function departureRows(trips: Trip[], now: Date, todo: Pick<DoToday, "key
       days: trip.days.length,
       joined,
       total,
-      pay: trip.pay && state ? { received: state.received, total: payTotals(state).price, currency: trip.pay.currency, overdue: state.overdue.length } : null,
+      pay: trip.pay && state ? payOf(state, trip.pay.currency) : null,
       attention,
       leaders,
       leader: !leaders.length ? null : leaders.length > 2 ? `${leaders[0]} +${leaders.length - 1}` : andList(leaders),
@@ -140,13 +147,19 @@ export function departureRows(trips: Trip[], now: Date, todo: Pick<DoToday, "key
   });
 }
 
+function payOf(state: PayState, currency: CurrencyCode): DeparturePay {
+  const { price, over } = payTotals(state);
+  return { received: state.received, due: state.due, over, total: price, people: state.full.length + state.pending.length + state.overdue.length, currency, overdue: state.overdue.length };
+}
+
 /** The words in the "Paid so far" column. `fmt` writes an amount in the trip's currency. */
 export function paidText(pay: DeparturePay | null, fmt: (minor: number, currency: CurrencyCode) => string): string {
   if (!pay) return "No price set";
-  if (pay.total === 0) return "No one to pay yet";
-  if (pay.received >= pay.total) return "Paid in full";
+  const back = pay.over > 0 ? `${fmt(pay.over, pay.currency)} to give back` : "";
+  if (pay.total === 0) return back || (pay.people ? "Nothing to pay" : "No one to pay yet");
   if (pay.received === 0) return `Nothing of ${fmt(pay.total, pay.currency)}`;
-  return `${fmt(pay.received, pay.currency)} of ${fmt(pay.total, pay.currency)}`;
+  const so = pay.due === 0 ? "Paid in full" : `${fmt(pay.received - pay.over, pay.currency)} of ${fmt(pay.total, pay.currency)}`;
+  return back ? `${so}, ${back}` : so;
 }
 
 /** "3 of 8 joined", or what to say when the list is empty */

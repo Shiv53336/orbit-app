@@ -3,14 +3,16 @@
 /** What travellers said after the trip, for the agency and its tour leaders. The form a traveller fills in is in ./feedback/FeedbackForm. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { feedbackOpen, feedbackSummary, type FeedbackKey } from "@/lib/agency";
-import { fmtSpan, tripEndISO, tripPhase } from "@/lib/dates";
+import { fmtSpan, hasDates, tripEndISO, tripPhase } from "@/lib/dates";
 import { answersOf, bestReview, feedbackCsv, lastAnswerDay, leadersOf, LOW, type Answer } from "@/lib/feedback";
 import { keepReply, readReplies, replied } from "@/lib/feedbackReplies";
 import { useNow } from "@/lib/hooks";
 import { greetName } from "@/lib/names";
 import { saveFile } from "@/lib/native";
+import { fileStem } from "@/lib/pay/export";
 import { PaperButton, PaperPage, Ticket, useTripPicture } from "../paper";
 import { useTripData } from "../trip/TripContext";
+import { sendInvite, useDevice } from "./share";
 import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
@@ -37,6 +39,7 @@ const ROWS: { key: FeedbackKey; label: string; pic: string }[] = [
 export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy?: () => void }) {
   const { trip } = useTripData();
   const now = useNow(60_000);
+  const device = useDevice();
   const picture = useTripPicture(trip);
   const s = useMemo(() => feedbackSummary(trip), [trip]);
   const { list, waiting, noApp } = useMemo(() => answersOf(trip), [trip]);
@@ -72,7 +75,7 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
   async function save() {
     setOpen(null);
     const file = new Blob([feedbackCsv(trip)], { type: "text/csv;charset=utf-8" });
-    const r = await saveFile(file, `${trip.name.replace(/[^\w]+/g, "-").slice(0, 40) || "trip"}-feedback.csv`, `${trip.name}: feedback`);
+    const r = await saveFile(file, `${fileStem(trip.name)}-feedback.csv`, `${trip.name}: feedback`);
     if (r === "failed") toastError("Couldn't save the file");
     else if (r === "downloaded") toast("Answers saved as a file");
   }
@@ -84,6 +87,13 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
       {canAsk ? "See the form" : "See what they fill in"}
     </PaperButton>
   );
+  /** Asked on the last day, but nobody was in the app to be asked */
+  const nobodyIn = waiting.length === 0 && noApp.length > 0 && !list.length;
+  const inviteButton = nobodyIn && taking && (
+    <PaperButton tone="gold" icon="users" onClick={() => void sendInvite(trip, device)}>
+      Invite travellers
+    </PaperButton>
+  );
   const askButton = canAsk && (
     <PaperButton tone="gold" icon="chat" onClick={() => setOpen("ask")}>
       Ask {waiting.length}
@@ -91,12 +101,13 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
   );
   const again = onCopy && !canAsk && (
     <PaperButton tone={best ? "line" : "gold"} icon="copy" onClick={onCopy}>
-      Run it again
+      Copy this trip
     </PaperButton>
   );
 
   return (
     <PaperPage
+      className="ag-page"
       title="Feedback"
       backLabel="Back to Manage"
       onClose={onClose}
@@ -105,17 +116,23 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
       picture={picture}
       pill="Feedback"
       heading={<span className="line-clamp-2">{trip.name}</span>}
-      sub={`${phase === "done" ? "Ended" : "Ends"} ${fmtSpan(end, end)}`}
+      sub={hasDates(trip) ? `${phase === "done" ? "Ended" : "Ends"} ${fmtSpan(end, end)}` : "No dates yet"}
     >
       {list.length === 0 ? (
-        <Ticket label="Answers" live stub={<div className="pp-acts fb-acts">{askButton}{formButton}</div>}>
-          <h2 className="pp-tk-title !mt-0">{over ? "Nobody answered" : "No answers yet"}</h2>
+        <Ticket label="Answers" live stub={<div className="pp-acts fb-acts">{askButton}{inviteButton}{formButton}</div>}>
+          <h2 className="pp-tk-title !mt-0">{over && !nobodyIn ? "Nobody answered" : "No answers yet"}</h2>
           <p className="pp-note">
             {over
-              ? `They could answer until ${fmtSpan(last, last)}.`
+              ? nobodyIn
+                ? "Nobody on this trip was in Orbit, so nobody could answer."
+                : `They could answer until ${fmtSpan(last, last)}.`
+              : nobodyIn
+                ? taking
+                  ? `Nobody was asked: no traveller is in Orbit yet. Whoever joins can answer until ${fmtSpan(last, last)}.`
+                  : `No traveller is in Orbit yet. Whoever has joined by the last day is asked then.`
               : taking
                 ? `They ${phase === "done" ? `were asked on ${fmtSpan(end, end)}` : "are asked from today"}, and can answer until ${fmtSpan(last, last)}.`
-                : `${waiting.length === 0 ? "Travellers are" : noApp.length ? `The ${waiting.length} in the app ${waiting.length === 1 ? "is" : "are"}` : waiting.length === 1 ? "Your traveller is" : `All ${waiting.length} travellers are`} asked on ${fmtSpan(end, end)}, the last day.`}
+                : `${waiting.length === 0 ? "Travellers are" : noApp.length ? `The ${waiting.length} in the app ${waiting.length === 1 ? "is" : "are"}` : waiting.length === 1 ? "Your traveller is" : `All ${waiting.length} travellers are`} asked on ${hasDates(trip) ? `${fmtSpan(end, end)}, ` : ""}the last day.`}
           </p>
         </Ticket>
       ) : (
@@ -142,8 +159,9 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
               <div>
                 <StarRow value={s.avg.overall} size={27} />
                 <p className="pp-note">
-                  {waiting.length ? `${list.length} of ${total} answered` : total === 1 ? "1 answered" : `All ${total} answered`}
+                  {waiting.length ? `${list.length} of ${total} answered` : total === 1 ? "1 answered" : noApp.length ? `All ${total} in Orbit answered` : `All ${total} answered`}
                   {over && waiting.length ? `. Closed on ${fmtSpan(last, last)}` : ""}
+                  {noApp.length > 0 && `. ${noApp.length === 1 ? "1 more is" : `${noApp.length} more are`} not in Orbit, so they were not asked`}
                 </p>
               </div>
             </div>
@@ -231,7 +249,7 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
             )}
             {onCopy && (
               <Option icon="copy" onClick={onCopy}>
-                Run it again with new dates
+                Copy this trip
               </Option>
             )}
           </div>

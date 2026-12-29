@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { agencyNow, patchAgency, useAgencyState } from "@/lib/agency";
 import { andList, confirmLeader, crewOf, dropLeader, makeLeader, mendLeads, notLeader, pickLeader, tripsToLead, withPicks, type CrewLeader, type LeadPatch, type TripLead } from "@/lib/crew";
-import { fmtSpan, tripEndISO } from "@/lib/dates";
+import { fmtSpan, hasDates, tripEndISO } from "@/lib/dates";
 import { useMyTrips, useNow } from "@/lib/hooks";
 import { withoutMember } from "@/lib/members";
 import { greetName } from "@/lib/names";
@@ -93,9 +93,10 @@ export interface Told {
  */
 export async function inviteLeader(trip: Trip, leader: Pick<CrewLeader, "name" | "phone">, device: Device, saved?: Told): Promise<void> {
   const { title, text, code } = await inviteShare(trip);
-  const words = `${firstName(leader.name)}, you are the tour leader for ${trip.name}, ${fmtSpan(trip.startDate, tripEndISO(trip))}. Please join the trip in Orbit first.\n\n${text}`;
+  const words = `${firstName(leader.name)}, you are the tour leader for ${trip.name}${hasDates(trip) ? `, ${fmtSpan(trip.startDate, tripEndISO(trip))}` : ""}. Please join the trip in Orbit first.\n\n${text}`;
   const r = await send(outgoing(leader.phone, words, tripDialCountries(trip), device), { title, text: words });
-  inviteSent(r === "opened" ? "shared" : r, code, saved);
+  // Closed without choosing anyone: there is nothing to say or to count
+  if (r !== "closed") inviteSent(r === "opened" ? "shared" : r, code, saved);
 }
 
 const fail = (e: unknown) => toastError((e as Error)?.message || "Couldn't save the tour leaders");

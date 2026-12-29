@@ -78,3 +78,38 @@ describe("which country a number is from", () => {
     expect(deviceRegion("Etc/UTC", "en")).toBeNull();
   });
 });
+
+describe("countries with numbers as long as American ones (AGT-1)", () => {
+  it("a Colombian or Mexican number is never taken for an American one", () => {
+    const co = dialCountries({ agencyPhone: "+57 1 234 5678", currency: "USD", region: "CO" });
+    expect(co).toEqual(["CO", "US"]);
+    // It may be from either country: the screen asks for the code, and nobody is guessed at
+    expect(intlNumber("310 234 5678", co)).toBeNull();
+    expect(intlNumber("310 234 5678", dialCountries({ agencyPhone: "+57 1 234 5678", region: "CO" }))).toBe("573102345678");
+    expect(intlNumber("+57 310 234 5678", co)).toBe("573102345678");
+    const mx = dialCountries({ agencyPhone: "+52 55 1234 5678", currency: "USD", region: "MX" });
+    expect(intlNumber("55 1234 5678", mx)).toBeNull();
+    expect(intlNumber("55 1234 5678", ["MX"])).toBe("525512345678");
+    expect(intlNumber("310 234 5678", ["US"])).toBe("13102345678");
+  });
+
+  it("an agency from a country Orbit has no rules for: the number is asked for with its code", () => {
+    expect(intlNumber("310 234 5678", dialCountries({ agencyPhone: "+502 2345 6789", currency: "USD" }))).toBeNull();
+  });
+
+  it("a Brazilian number is not a Vietnamese one", () => {
+    expect(intlNumber("(84) 98765-4321")).toBeNull();
+    expect(intlNumber("(84) 98765-4321", ["BR"])).toBe("5584987654321");
+    expect(intlNumber("+84 912 345 678", ["BR"])).toBe("84912345678");
+    expect(intlNumber("010-1234-5678", ["KR"])).toBe("821012345678");
+  });
+
+  it("knows a phone that is set to one of them", () => {
+    expect(deviceRegion("America/Bogota", "es-CO")).toBe("CO");
+    expect(deviceRegion("America/Mexico_City", "en-US")).toBe("MX");
+    expect(deviceRegion("America/Sao_Paulo", "pt-BR")).toBe("BR");
+    expect(deviceRegion("Asia/Seoul", "ko-KR")).toBe("KR");
+    // English of the US on a phone in Ghana says nothing about where it is
+    expect(deviceRegion("Africa/Accra", "en-US")).toBeNull();
+  });
+});

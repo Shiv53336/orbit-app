@@ -20,7 +20,7 @@ function Earlier({ trip, card, on, onPick }: { trip: Trip; card?: { when: string
       <Img sources={picture.sources} />
       <span>
         <b>
-          <em className="line-clamp-2">{trip.name}</em>
+          <em className="line-clamp-4">{trip.name}</em>
         </b>
         <small>{card?.when}</small>
         <small>{card?.what}</small>

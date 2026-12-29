@@ -20,6 +20,7 @@ import "./home.css";
 import { AllTrips } from "./home/AllTrips";
 import { LeadersPage } from "./leaders/LeadersPage";
 import { AgencyBar, PlainHero, TripHero } from "./home/Hero";
+import { FeedbackTrips, feedbackLine } from "./home/FeedbackTrips";
 import { finishedLine, joinedLine, MiniTicket } from "./home/MiniTicket";
 import { Needs, openDoToday, useNeeds } from "./home/Needs";
 import { OneTrip } from "./home/OneTrip";
@@ -84,6 +85,7 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
   const [tripMenu, setTripMenu] = useState(false);
   const [everyTrip, setEveryTrip] = useState(false);
   const [leaders, setLeaders] = useState(false);
+  const [feedback, setFeedback] = useState(false);
 
   const trips = useMemo(() => sortTripsByPhase(agencyTrips(all ?? [], user.id), now), [all, user.id, now]);
   const { needs, watch } = useNeeds(trips, now);
@@ -184,7 +186,7 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
           <section aria-labelledby="ah-past" className="pp-blk">
             <PaperHead id="ah-past" title="Finished" side={`${past.length} trip${past.length === 1 ? "" : "s"}`} />
             {past.slice(0, FINISHED).map((t) => (
-              <MiniTicket key={t.id} trip={t} line={finishedLine(t, now)} act={{ icon: "copy", label: `Copy ${t.name} as a new trip`, onClick: () => newTrip.copy(t.id) }} onOpen={() => manage(t)} />
+              <MiniTicket key={t.id} trip={t} line={finishedLine(t, now)} act={{ icon: "copy", label: `Copy this trip: ${t.name}`, onClick: () => newTrip.copy(t.id) }} onOpen={() => manage(t)} />
             ))}
           </section>
         )}
@@ -214,6 +216,7 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
 
       {watch}
       {news.page}
+      {feedback && <FeedbackTrips trips={trips} now={now} onClose={() => setFeedback(false)} />}
       {leaders && <LeadersPage user={user} onClose={() => setLeaders(false)} />}
       {tripMenu && top && <TripMenu trip={top} onCopy={() => newTrip.copy(top.id)} onClose={() => setTripMenu(false)} />}
       {everyTrip && (
@@ -255,6 +258,15 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
               onClick={() => {
                 setMenu(false);
                 setLeaders(true);
+              }}
+            />
+            <MenuRow
+              icon="star"
+              label="Feedback"
+              sub={feedbackLine(trips)}
+              onClick={() => {
+                setMenu(false);
+                setFeedback(true);
               }}
             />
             <MenuRow

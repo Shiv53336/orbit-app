@@ -5,21 +5,21 @@ import { useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { NAME_MAX } from "@/lib/names";
 import { safetyStore, safetySyncs } from "@/lib/safetyFile/cloud";
-import { ANSWER_MAX, PHONE_MAX, formKey, problemsIn, stepsOf } from "@/lib/safetyFile/form";
+import { ANSWER_MAX, PHONE_MAX, formKey, problemsIn, stepsOf, takes } from "@/lib/safetyFile/form";
 import { clearDraft, readDraft, saveDraft } from "@/lib/safetyFile/phone";
 import { latestOf, mayFillFor, signForm } from "@/lib/safetyFile/signed";
 import { signatureOk } from "@/lib/safetyFile/signature";
 import type { Answer, Answers, FormPart, SafetyData, SafetyForm, Signature, SignedForm } from "@/lib/safetyFile/types";
 import type { Member } from "@/lib/types";
+import { PaperButton } from "../../paper";
 import { useTripData } from "../../trip/TripContext";
-import { Button } from "../../ui/Button";
 import { TextArea, TextField } from "../../ui/Field";
 import { Icon } from "../../ui/Icon";
 import { Segmented } from "../../ui/Segmented";
 import { toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
-import { AgencyPage, CARD, Progress, firstName } from "../kit";
-import { BigTick, Note, YesNo, fmtWhen } from "./parts";
+import { AgencyPage, Progress, firstName } from "../kit";
+import { BigTick, CARD, DrawnCard, Note, YesNo, fmtWhen } from "./parts";
 import { SignaturePad } from "./SignaturePad";
 import { useSafety } from "./useSafety";
 
@@ -139,9 +139,9 @@ function Filling({ form, member, previous, data, onClose }: { form: SafetyForm; 
         onClose={onClose}
         backLabel="Close"
         footer={
-          <Button size="lg" full onClick={onClose}>
+          <PaperButton tone="navy" className="w-full" onClick={onClose}>
             Done
-          </Button>
+          </PaperButton>
         }
       >
         <div className="pt-8 flex flex-col items-center text-center gap-3">
@@ -185,25 +185,25 @@ function Filling({ form, member, previous, data, onClose }: { form: SafetyForm; 
         <div className="space-y-2">
           {last ? (
             <>
-              <Button size="lg" full loading={busy} onClick={() => void sign()} className="py-2">
+              <PaperButton tone="navy" className="py-2 w-full" loading={busy} onClick={() => void sign()}>
                 <span className="min-w-0 [overflow-wrap:anywhere]">{safetySyncs() ? `Sign and send to ${agencyName}` : "Sign"}</span>
-              </Button>
+              </PaperButton>
               {step > 0 && (
-                <Button variant="secondary" size="lg" full onClick={() => go(step - 1)}>
+                <PaperButton className="w-full" onClick={() => go(step - 1)}>
                   Back
-                </Button>
+                </PaperButton>
               )}
             </>
           ) : (
             <div className="flex gap-2.5">
               {step > 0 && (
-                <Button variant="secondary" size="lg" className="shrink-0" onClick={() => go(step - 1)}>
+                <PaperButton onClick={() => go(step - 1)}>
                   Back
-                </Button>
+                </PaperButton>
               )}
-              <Button size="lg" full onClick={next}>
+              <PaperButton tone="navy" className="w-full" onClick={next}>
                 Next
-              </Button>
+              </PaperButton>
             </div>
           )}
           <p className="t-label text-muted text-center">{safetySyncs() ? "Saved on this phone. Sends when you have signal." : "Saved on this phone."}</p>
@@ -217,6 +217,8 @@ function Filling({ form, member, previous, data, onClose }: { form: SafetyForm; 
           </p>
           <Progress value={step + 1} total={steps.length} height="h-1.5" label={`Step ${step + 1} of ${steps.length}`} />
         </div>
+
+        {step === 0 && <DrawnCard pic="form" title={form.title} text={`For ${agencyName}. ${takes(form)}.`} />}
 
         {!self && (
           <Note icon="info" tone="gold">

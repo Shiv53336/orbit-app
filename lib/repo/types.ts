@@ -58,6 +58,8 @@ export interface Repository {
    * only the difference is saved, so other people's edits made meanwhile stay.
    */
   updateTrip(tripId: string, patch: TripPatch, base?: Trip): Promise<void>;
+  /** Whether a change this person made to the trip is still only on this phone: no signal, or a slow one. */
+  unsent(tripId: string): boolean;
   deleteTrip(tripId: string): Promise<void>;
   /**
    * The trip as it is saved now, when nothing was ever added to it (photo, expense, document, booking, to-do);

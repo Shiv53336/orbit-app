@@ -7,15 +7,16 @@ import { recordOf, type SendWay } from "@/lib/people";
 import { inviteLink } from "@/lib/router";
 import { signReminder, type SignRow } from "@/lib/safetyFile/signed";
 import { sharedCode } from "../../trip/actions";
+import { PaperButton } from "../../paper";
 import { useTripData } from "../../trip/TripContext";
-import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
-import { CARD } from "../kit";
 import { useListSearch } from "../People";
+import { SheetTitle } from "../people/parts";
 import { outgoing, send, useDevice, useDialCountries } from "../share";
+import { CARD } from "./parts";
 
 const SEND_ONE: Record<SendWay, string> = { whatsapp: "Send on WhatsApp", share: "Share reminder", copy: "Copy reminder" };
 const SEND_NOTE: Record<SendWay, string> = {
@@ -66,31 +67,31 @@ function One({ row, formTitle, onClose }: { row: SignRow; formTitle: string; onC
     const r = copy ? ((await copyText(text)) ? "copied" : "failed") : await send(out, { title, text });
     if (r === "copied") toast("Reminder copied: paste it in your chat");
     if (r === "failed") toastError("Couldn't copy the reminder");
-    else onClose();
+    else if (r !== "closed") onClose();
   }
 
   return (
     <Sheet
       open
       onClose={onClose}
-      title="Reminder to sign"
+      title={<SheetTitle>Reminder to sign</SheetTitle>}
       footer={
         <div className="space-y-2">
-          <Button size="lg" full onClick={() => void go(false)}>
+          <PaperButton tone="navy" className="w-full" onClick={() => void go(false)}>
             <Icon name={out.way === "copy" ? "copy" : out.way === "whatsapp" ? "send" : "share"} className="w-4 h-4" strokeWidth={2.2} />
             {SEND_ONE[out.way]}
-          </Button>
+          </PaperButton>
           {out.way === "whatsapp" && (
-            <Button variant="secondary" size="lg" full onClick={() => void go(true)}>
+            <PaperButton className="w-full" onClick={() => void go(true)}>
               Copy the message
-            </Button>
+            </PaperButton>
           )}
         </div>
       }
     >
       <div className="space-y-3">
         <p className="t-label font-semibold text-muted break-words">{`For ${row.member.name} · ${row.state === "old" ? "signed an earlier wording" : "not signed yet"}`}</p>
-        <p className="bg-card rounded-2xl border border-line p-3.5 t-label font-semibold font-mono text-ink whitespace-pre-wrap break-words">{text}</p>
+        <p className="pp-card p-3.5 t-label font-semibold font-mono text-ink whitespace-pre-wrap break-words">{text}</p>
         <p className="t-label text-muted">{SEND_NOTE[out.way]}</p>
         {phone && out.way !== "whatsapp" && <p className="t-label text-muted">To open their WhatsApp chat from here, save their number with its country code, like +44.</p>}
         {!row.member.userId && <p className="t-label text-muted">{greetName(row.member.name)} is not in the app yet. They can join with the link and sign, or sign on your phone: open their name and choose “Fill in on this phone”.</p>}
@@ -110,6 +111,8 @@ function Many({ rows, formTitle, onClose }: { rows: SignRow[]; formTitle: string
 
   async function sendTo(r: SignRow) {
     const result = await send(outFor(r), { title, text: textFor(r) });
+    // Closed without choosing anyone: they still have no reminder
+    if (result === "closed") return;
     if (result === "failed") {
       toastError("Couldn't copy the reminder");
       return;
@@ -122,19 +125,19 @@ function Many({ rows, formTitle, onClose }: { rows: SignRow[]; formTitle: string
     <Sheet
       open
       onClose={onClose}
-      title="Reminders to sign"
+      title={<SheetTitle>Reminders to sign</SheetTitle>}
       snapPoints={["half", "full"]}
       initialSnap="full"
       footer={
         next ? (
-          <Button size="lg" full onClick={() => void sendTo(next)}>
+          <PaperButton tone="navy" className="w-full" onClick={() => void sendTo(next)}>
             <Icon name={outFor(next).way === "copy" ? "copy" : "send"} className="w-4 h-4 shrink-0" strokeWidth={2.2} />
             <span className="min-w-0 truncate">{`${outFor(next).way === "copy" ? "Copy for" : "Send to"} ${greetName(next.member.name)}`}</span>
-          </Button>
+          </PaperButton>
         ) : (
-          <Button size="lg" full onClick={onClose}>
+          <PaperButton tone="navy" className="w-full" onClick={onClose}>
             Done
-          </Button>
+          </PaperButton>
         )
       }
     >

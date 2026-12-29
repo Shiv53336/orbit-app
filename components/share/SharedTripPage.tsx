@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { addDays, fmtDateTime, fmtMonthDay, fmtTime, hasDates, parseISODate, tripPhase, tripSpanYear } from "@/lib/dates";
+import { addDays, fmtDateTime, fmtMonthDay, fmtTime, hasDates, parseISODate, tripPhase, tripWhen } from "@/lib/dates";
 import { fmtKm, mapsName } from "@/lib/geo";
 import { APP_ID, PLAY_STORE_URL } from "@/lib/legal";
 import { AUTO_TITLE, languageLabel } from "@/lib/planText";
@@ -158,7 +158,7 @@ function Plan({ trip, saved }: { trip: SharedTrip; saved: boolean }) {
     requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`day-${n}`)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })));
   }
   const dateOf = (n: number) => (dated ? addDays(parseISODate(startDate), n - 1) : null);
-  const span = dated && days.length ? tripSpanYear(at, now) : days.length ? `${days.length} ${days.length === 1 ? "day" : "days"}` : "";
+  const span = dated && days.length ? tripWhen(at, now) : days.length ? `${days.length} ${days.length === 1 ? "day" : "days"}` : "";
 
   return (
     <>
