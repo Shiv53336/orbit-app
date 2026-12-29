@@ -210,7 +210,7 @@ export function LateSheet({ day, onClose }: { day: number; onClose: () => void }
 
         {says && (
           <div className="pl-tip pl-tsay">
-            <p className={cn(!allSaid && "line-clamp-3")}>
+            <p className={cn("whitespace-pre-line", !allSaid && "line-clamp-3")}>
               <b>The plan says:</b> {says}
             </p>
             {says.length > 130 && (

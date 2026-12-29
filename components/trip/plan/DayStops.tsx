@@ -149,7 +149,7 @@ function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsBy
             <span>
               <span className="pl-tm">
                 {fmtTime(stop.time)}
-                {stay && ` to ${fmtTime(clockOf(toMin(stop.time) + stay))}`}
+                {stay > 0 && ` to ${fmtTime(clockOf(toMin(stop.time) + stay))}`}
               </span>
               {stop.closesAt && (!said || tight) && <span className={cn("pl-shut", tight && "pl-shut-bad")}>closes {fmtTime(stop.closesAt)}</span>}
               <b>{place}</b>

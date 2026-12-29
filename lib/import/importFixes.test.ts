@@ -181,6 +181,14 @@ describe("a plan with tables (IMP-4 to 6, 15, 26, 34 to 40, 62)", () => {
   });
 });
 
+describe("a table of leaving times (IMP-2)", () => {
+  const d = read("Day 1 (4 March 2027)", "7:00 AM Leave Aravi", "9:00 AM Belur darshan", "Day 2 (5 March 2027)", "9:00 AM Lake", "What if we leave late?", "Day 1 (4 March)", "Leaving early does not help.", "Aravi departure times", "Reach", "Leave at\tTemple\tEvening\tEffect", "Belur", "7:00 AM\t~9:00\tBefore the crowd;\tFree\tNone", "(planned)\t\tdone by 11", "After 9 AM\tAfter 11 AM\t–\tNot today\tStay at Belur");
+  it("keeps every column under its own name, a line for each time", () => {
+    expect(d.days[0].late?.split("\n")).toEqual(["Leaving early does not help.", "Leaving at 7:00 AM (planned). Reach Belur: ~9:00. Temple: Before the crowd; done by 11. Evening: Free. None.", "Leaving after 9 AM. Reach Belur: After 11 AM. Evening: Not today. Stay at Belur."]);
+    expect(d.unused ?? []).toEqual([]);
+  });
+});
+
 describe("an old plan (IMP-3)", () => {
   const old = read("Day 1 (5 Jan 2024)", "9 am Louvre", "Day 2 (6 Jan 2024)", "10 am Orsay");
   it("moves nothing into the past by itself", () => {

@@ -464,6 +464,14 @@ export function detectMode(text: string): TransportMode {
   return "stop";
 }
 
+/** One row of a table of leaving times, in words: "Leaving at 5:00 AM. Reach Srisailam: ~10:15. …" */
+function leaveLine(cells: string[], names: string[], foot = ""): string {
+  const told = foot.includes(" ") && names.length === cells.length - 1 ? [names[0], foot, ...names.slice(1)] : names.length === cells.length ? names : [];
+  const when = `Leaving ${/^\d/.test(cells[0]) ? "at " : ""}${cells[0].charAt(0).toLowerCase()}${cells[0].slice(1)}`;
+  const parts = cells.slice(1).flatMap((c, i) => (c && !/^[–—-]$/.test(c) ? [`${told[i + 1] && i + 2 < cells.length ? `${told[i + 1]}: ` : ""}${c.replace(/[.;,]$/, "")}`] : []));
+  return `${[when, ...parts].join(". ")}.`;
+}
+
 /** "Assi Ghat Heritage Stay - Pre-booked cab • Check-in" → place + note */
 function splitPlace(rest: string): { place: string; note: string } {
   const optional = rest.match(/^optional(?:ly)?\s*[:–—-]\s*(.+)$/i);
@@ -593,7 +601,11 @@ export function parseItineraryText(text: string, ref: string, opts: { end?: stri
   let inBox = 0;
   let table: TableHead | null = null;
   let rows = 0;
+  /** The table of leaving times under way: its rows, and what the day said about leaving late before it */
+  let leaving: { cells: string[] }[] = [];
+  let lateBefore = "";
   let before = "";
+  let beforeThat = "";
   let now = "";
   /** The whole plan's dates ("14 to 16 June 2027"), from a line above its days */
   let span: { date: string; rest: string; fresh: boolean } | null = null;
@@ -724,14 +736,23 @@ export function parseItineraryText(text: string, ref: string, opts: { end?: stri
       else {
         const then = cells[table.after] ?? "";
         const from = table.from >= 0 && cells[table.from] ? ` ${cells[table.from]}` : "";
-        day.late = [day.late, `Leave${from} by ${cells[table.latest]} at the latest.${then && !/^see\b/i.test(then) ? ` After that: ${then}.` : ""}`].filter(Boolean).join(" ");
+        day.late = [day.late, `Leave${from} by ${cells[table.latest]} at the latest.${then && !/^see\b/i.test(then) ? ` After that: ${then}.` : ""}`].filter(Boolean).join("\n");
       }
       return true;
     }
     if (table?.kind === "leave") {
-      // "7:00 – 8:00 AM … Mahanandi darshan early tomorrow": when the group leaves, and what it changes
-      if (cur && said.length > 1 && /\d/.test(cells[0]) && said[0] === cells[0]) cur.late = [cur.late, `Leaving ${/^\d/.test(cells[0]) ? "at " : ""}${cells[0].charAt(0).toLowerCase()}${cells[0].slice(1)}: ${said[said.length - 1].replace(/\.$/, "")}.`].filter(Boolean).join(" ");
-      if (said.length > 2) unused.push(`${said[0]}: ${said.slice(1, -1).join(", ")}`);
+      // "7:00 – 8:00 AM … Mahanandi darshan early tomorrow": when the group leaves, and what it changes.
+      // Each time is a line of its own, every column under its own name
+      const going = leaving.at(-1);
+      if (going && (!cells[0] || /^\(/.test(cells[0]))) going.cells = going.cells.map((c, i) => [c, cells[i]].filter(Boolean).join(" "));
+      else if (cur && said.length > 1 && /\d/.test(cells[0])) leaving.push({ cells });
+      else {
+        if (said.length) unused.push(said.join(", "));
+        return true;
+      }
+      if (!cur) return true;
+      const { names, foot } = table;
+      cur.late = [lateBefore, ...leaving.map((l) => leaveLine(l.cells, names, foot))].filter(Boolean).join("\n");
       return true;
     }
     if (table?.kind === "other" || section === "skip") {
@@ -756,7 +777,7 @@ export function parseItineraryText(text: string, ref: string, opts: { end?: stri
   };
 
   for (let { raw, line } of lines) {
-    [before, now] = [now, line];
+    [beforeThat, before, now] = [before, now, line];
     if (!line) {
       if (section === "stay" || section === "late") section = null;
       table = null;
@@ -788,14 +809,26 @@ export function parseItineraryText(text: string, ref: string, opts: { end?: stri
         table = head;
         rows = 0;
         // The line over a table is its name, not something the plan says
-        if (unused.at(-1) === before && !/[.!?]$/.test(before)) unused.pop();
+        const named = unused.at(-1) === before && !/[.!?]$/.test(before) ? unused.pop() : "";
+        if (head.kind === "leave") {
+          // "Reach / Leave at … / Srisailam": a narrow column's name is on the lines above and under the others
+          if (named && /^\p{L}+$/u.test(named)) {
+            head.foot = named;
+            if (unused.at(-1) && unused.at(-1) === beforeThat && !/[.!?]$/.test(beforeThat)) unused.pop();
+          }
+          leaving = [];
+          lateBefore = cur?.late ?? "";
+        }
         if (section !== "skip" && head.kind !== "leave") section = null;
         continue;
       }
       if (row(cells)) continue;
     } else if (cells.length <= 1 && table && !(rows === 0 && line.length <= 24 && !/\d/.test(line) && !sectionOf(line) && !dh)) table = null;
     // The rest of a column's name, on a line of its own
-    else if (cells.length <= 1 && table) continue;
+    else if (cells.length <= 1 && table) {
+      if (table.kind === "leave" && table.foot) table.foot = `${table.foot} ${line}`;
+      continue;
+    }
 
     if (dh && !again) {
       section = null;

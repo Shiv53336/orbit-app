@@ -1011,6 +1011,9 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+.pl-nt b.line-clamp-4 {
+  display: -webkit-box;
+}
 .pl-nt small {
   display: block;
   font-size: 0.875rem;

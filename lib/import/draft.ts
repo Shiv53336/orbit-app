@@ -104,7 +104,7 @@ export interface ImportDraft {
 }
 
 /** `title` is the plan's own name; a day's title (`dayTitle`) is kept in full, so it gets more room. */
-export const LIMITS = { days: MAX_TRIP_DAYS, stopsPerDay: 60, place: 80, note: 600, title: 60, dayTitle: 120, stay: 60, stayNote: 500, said: 40, dayNote: 700, dayNotes: 12, late: 2000, list: 40, line: 240, mapQuery: 120 };
+export const LIMITS = { days: MAX_TRIP_DAYS, stopsPerDay: 60, place: 80, note: 600, title: 60, dayTitle: 120, stay: 60, stayNote: 500, said: 40, dayNote: 700, dayNotes: 12, late: 3000, list: 40, line: 240, mapQuery: 120 };
 
 /** Where a day starts when nothing in it has a time: the same 09:00 a new stop on an empty day gets. */
 export const DAY_START = "09:00";
@@ -165,13 +165,15 @@ function str(v: unknown, max: number): string {
   return typeof v === "string" ? shorten(v.replace(/\s+/g, " ").trim(), max) : "";
 }
 
+/** Words told line by line: each line tidied, the lines kept apart */
+const lines = (v: unknown, max: number): string => (typeof v === "string" ? v.split(/\n+/).map((l) => str(l, max)).filter(Boolean).join("\n").slice(0, max).trimEnd() : "");
 const list = (v: unknown, max: number, each: number): string[] => (Array.isArray(v) ? v.map((x) => str(x, each)).filter(Boolean).slice(0, max) : []);
 const num = (v: unknown, max: number): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v * 10) / 10 : null);
 
 /** The day's own facts beside its stops; nothing for the ones the plan doesn't have. */
 function dayFacts(d: Record<string, unknown>): Pick<DraftDay, "stayNote" | "notes" | "late" | "legs" | "places"> {
   const stayNote = str(d.stayNote, LIMITS.stayNote);
-  const late = str(d.late, LIMITS.late);
+  const late = lines(d.late, LIMITS.late);
   const notes = list(d.notes, LIMITS.dayNotes, LIMITS.dayNote);
   const rows = (v: unknown) => (Array.isArray(v) ? v.slice(0, 40).filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : []);
   const legs = rows(d.legs).flatMap((l) => {

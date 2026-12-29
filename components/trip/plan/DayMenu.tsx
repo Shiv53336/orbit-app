@@ -8,6 +8,7 @@ import { dayStay, dayTitle, editedDay, stopPlace, usePlanEnglish } from "@/lib/p
 import { sayDay } from "@/lib/planWords";
 import { currentTrip } from "@/lib/ops";
 import { repo } from "@/lib/repo";
+import { LIMITS } from "@/lib/import/draft";
 import { tripMinutes } from "@/lib/tripClock";
 import type { Day } from "@/lib/types";
 import { PaperButton } from "../../paper";
@@ -130,7 +131,7 @@ export function DayNotesSheet({ day, onClose }: { day: number; onClose: () => vo
     >
       <div>
         {part("alert", "Good to know", d.notes ?? [])}
-        {part("timer", "If you leave late", d.late ? [d.late] : [])}
+        {part("timer", "If you leave late", d.late?.split("\n").filter(Boolean) ?? [])}
         {part("bed", dayStay(d, en) ? `Night stay, ${dayStay(d, en)}` : "Night stay", d.stayNote ? [d.stayNote] : [])}
       </div>
     </Sheet>
@@ -195,7 +196,7 @@ function DaySheet({ day, onClose }: { day: number; onClose: () => void }) {
         </div>
         <Words id="day-stay-note" label="About the stay" placeholder="Book ahead, parking" value={facts.stayNote} max={500} onChange={(stayNote) => setFacts({ ...facts, stayNote })} />
         <Words id="day-notes" label="Notes for the day, one to a line" placeholder="What everyone should know" value={facts.notes} max={6000} onChange={(notes) => setFacts({ ...facts, notes })} />
-        <Words id="day-late" label="If you leave late" placeholder="What to skip, and by when to leave" value={facts.late} max={2000} onChange={(late) => setFacts({ ...facts, late })} />
+        <Words id="day-late" label="If you leave late" placeholder="What to skip, and by when to leave" value={facts.late} max={LIMITS.late} onChange={(late) => setFacts({ ...facts, late })} />
         <PaperButton type="submit" tone="navy" loading={busy}>
           Save
         </PaperButton>

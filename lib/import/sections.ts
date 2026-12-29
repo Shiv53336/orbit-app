@@ -30,7 +30,7 @@ export type TableHead =
   | { kind: "places"; name: number; hours: number }
   | { kind: "latest"; day: number; from: number; latest: number; after: number }
   | { kind: "day"; km: number; time: number; stay: number }
-  | { kind: "leave" }
+  | { kind: "leave"; names: string[]; foot?: string }
   | { kind: "days"; date: number; km: number; stay: number }
   | { kind: "schedule"; time: number; what: number }
   | { kind: "other" };
@@ -49,7 +49,7 @@ export function headOf(cells: string[]): TableHead | null {
   const hours = col(cells, /\b(?:hours|timings?|open(?:ing)?)\b/i);
   const stay = col(cells, /^(?:night|overnight)(?: stay| halt)?$|^stay$|^hotel$/i);
   if (from >= 0 && to >= 0 && (km >= 0 || time >= 0)) return { kind: "legs", from, to, km, time, drive: cells.some((c) => /^driv/i.test(c)) };
-  if (/^(?:leave|leaving|depart|departure|start)(?: at| time)?$/i.test(cells[0]) && cells.length >= 3) return { kind: "leave" };
+  if (/^(?:leave|leaving|depart|departure|start)(?: at| time)?$/i.test(cells[0]) && cells.length >= 3) return { kind: "leave", names: cells };
   if (latest >= 0 && day >= 0) return { kind: "latest", day, from, latest, after: cells.findIndex((c, i) => i > latest && !!c) };
   if (hours > 0 && !/^(?:time|hours?)$/i.test(cells[0])) return { kind: "places", name: 0, hours };
   if (day === 0 && (km >= 0 || stay >= 0) && cells.length >= 3) return { kind: "days", date: 0, km, stay };
