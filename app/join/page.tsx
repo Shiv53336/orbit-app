@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { JoinLanding } from "@/components/join/JoinLanding";
 import { SITE_URL } from "@/lib/legal";
+import { THEME_SCRIPT } from "@/lib/themeScript";
 
 const title = "You're invited to a trip on Orbit";
 const description = "Join a private trip circle on Orbit: the plan, photos, expenses and tickets in one place.";
@@ -21,5 +22,10 @@ export const metadata: Metadata = {
 };
 
 export default function JoinPage() {
-  return <JoinLanding />;
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      <JoinLanding />
+    </>
+  );
 }

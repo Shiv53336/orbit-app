@@ -1,4 +1,4 @@
-import type { ActivityItem } from "./activity";
+import { activityFor, type ActivityItem } from "./activity";
 import { currencyOf, formatMoney } from "./money";
 import { minutesOf } from "./dates";
 import type { Booking, CurrencyCode, Expense, Member, MoneyLogEntry, Photo, Stop, Trip, TripDoc, UserId } from "./types";
@@ -37,22 +37,35 @@ export function withFaces(items: ActivityItem[], trip: Trip, data: { expenses: E
     if (edit) more.set(`exed-${e.id}-${edit.at}`, { who: byUser(edit.by) });
   }
   for (const l of data.moneyLog ?? []) more.set(`rm-${l.id}`, { who: byUser(l.by) });
-  for (const d of data.docs) more.set(`doc-${d.id}`, { who: byUser(d.createdBy) });
-  for (const p of [...data.photos].sort((a, b) => a.uploadedAt - b.uploadedAt)) more.set(`ph-${trip.id}-${p.uploaderMemberId}`, { who: trip.members.find((m) => m.id === p.uploaderMemberId), thumbKey: p.thumbKey });
+  for (const p of [...data.photos].sort((a, b) => a.uploadedAt - b.uploadedAt)) {
+    const photo = { who: trip.members.find((m) => m.id === p.uploaderMemberId), thumbKey: p.thumbKey };
+    // The line with the new ones ("-new") shows the newest; the one with those already seen, the newest of those
+    const id = `ph-${trip.id}-${p.uploaderMemberId}`;
+    const split = items.find((i) => i.id === id)?.at;
+    if (split === undefined || p.uploadedAt <= split) more.set(id, photo);
+    more.set(`${id}-new`, photo);
+  }
   if (trip.lastShift) more.set(`shift-${trip.id}-${trip.lastShift.at}`, { who: byUser(trip.lastShift.by), day: trip.lastShift.day });
   for (const b of data.bookings) {
     const day = b.stopId ? trip.days.findIndex((d) => d.stops.some((s) => s.id === b.stopId)) : -1;
     more.set(`bk-${b.id}`, { booking: b, ...(day >= 0 ? { stop: { stop: trip.days[day].stops.find((s) => s.id === b.stopId)!, day: day + 1 } } : {}) });
   }
   return items.map((it) => {
-    const face = more.get(it.id) ?? {};
+    const face: Partial<ActivityFace> = { ...(it.by ? { who: byUser(it.by) } : {}), ...(it.day ? { day: it.day } : {}), ...more.get(it.id) };
     // The amount and the trip's name have places of their own on this screen
-    let detail = it.sub.endsWith(trip.name) ? it.sub.slice(0, -trip.name.length).replace(/ · $/, "") : it.sub;
+    let detail = it.sub === trip.name ? "" : it.sub.endsWith(trip.name) ? it.sub.slice(0, -trip.name.length).replace(/ · $/, "") : it.sub;
     // It follows a time here ("7:30 AM, days 1–2"); Vault keeps its capital
-    detail = detail.replace(/^(Days?|Expense|Removed)\b/, (w) => w.toLowerCase());
+    detail = detail.replace(/^(Days?|Expense|Removed|Plan|Settled)\b/, (w) => w.toLowerCase());
     if (face.amount && detail.startsWith(face.amount)) detail = detail.slice(face.amount.length).replace(/^ · /, "");
     return { ...it, face: { ...face, detail, tripName: trip.name } };
   });
+}
+
+/** People waiting to be let in on the trips that are not followed in full: nobody's request goes unseen because the trip is far off. */
+export function asksOn(trips: Trip[], followed: Trip[], userId: UserId, now: number): FacedItem[] {
+  const skip = new Set(followed.map((t) => t.id));
+  const none = { expenses: [], docs: [], photos: [], bookings: [] };
+  return trips.filter((t) => !skip.has(t.id) && t.joinRequests?.length).flatMap((t) => withFaces(activityFor(t, userId, none, now), t, none).filter((a) => a.request));
 }
 
 /** What still needs an answer (an urgent booking, then a join request, then money owed) and the news below it. */

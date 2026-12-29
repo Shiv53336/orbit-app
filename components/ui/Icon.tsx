@@ -448,12 +448,12 @@ export function Icon({ name, className = "w-4 h-4", strokeWidth = 2.2 }: { name:
 }
 
 /** Orbit mark: a gold world inside an open orbit, the white moon leading (same drawing as public/icons/icon.svg). */
-export function OrbitMark({ className = "w-9 h-9", moon = true, onPaper = false }: { className?: string; moon?: boolean; /** On a light ground: its moon is navy, as white can't be seen there */ onPaper?: boolean }) {
+export function OrbitMark({ className = "w-9 h-9", moon = true }: { className?: string; moon?: boolean }) {
   return (
     <svg className={className} viewBox="0 0 40 40" fill="none" aria-hidden="true">
       <path d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93" stroke="#E9C46A" strokeWidth="3.84" strokeLinecap="round" />
       <circle cx="20" cy="20" r="10.17" fill="#E9C46A" />
-      {moon && <circle cx="29.04" cy="4.34" r="3.39" fill={onPaper ? "#14213d" : "#fff"} />}
+      {moon && <circle cx="29.04" cy="4.34" r="3.39" fill="#fff" />}
     </svg>
   );
 }

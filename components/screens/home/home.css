@@ -804,16 +804,18 @@
 .hm-news {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 4px 14px;
   width: 100%;
   min-height: 70px;
   padding: 11px 14px;
   text-align: left;
   color: var(--color-ink);
 }
+/* Beside a large amount the words would be a few letters wide: then the amount goes on a line of its own, under them */
 .hm-news > span:nth-of-type(2):not(.pp-thumb) {
-  flex: 1;
+  flex: 1 1 9em;
   min-width: 0;
   font-size: 0.96875rem;
   line-height: 1.35;
@@ -829,6 +831,9 @@
 }
 .hm-news strong {
   flex: none;
+  max-width: calc(100% - 54px);
+  margin-left: auto;
+  overflow-wrap: anywhere;
   font-size: 0.96875rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -906,6 +911,21 @@
   color: #fff;
   font-size: 0.9375rem;
   font-weight: 700;
+}
+.hm-off button:disabled {
+  opacity: 0.7;
+}
+/* Navy would disappear in the dark card */
+.dark .hm-off button {
+  background: var(--color-gold-400);
+  color: var(--color-ongold);
+}
+.hm-alerts {
+  margin-top: 26px;
+}
+/* The last line stands clear of the phone's own buttons */
+.hm-end {
+  height: calc(28px + var(--safe-b));
 }
 .hm-empty {
   padding: 54px 34px 20px;

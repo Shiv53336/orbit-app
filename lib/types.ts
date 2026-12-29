@@ -46,6 +46,8 @@ export interface Member {
   role: "owner" | "member";
   /** Copied from the user's profile so others can pay them via UPI */
   upiId?: string | null;
+  /** When they joined with the invite code. Missing for whoever made the trip, for names without an account, and before Jan 2027. */
+  joinedAt?: number;
   /** Ids this person had on the list before the organiser linked the name to their account: forms signed for the name are theirs */
   was?: string[];
 }
@@ -414,6 +416,22 @@ export interface TripUpdate {
   at: number;
 }
 
+/** One change someone made to the plan, for the others' Notifications (lib/planLog.ts) */
+export interface PlanChange {
+  id: string;
+  by: UserId;
+  at: number;
+  /** many: more than a few stops in one save, `place` holds how many. dates: the trip's first day moved */
+  what: "added" | "removed" | "moved" | "time" | "renamed" | "many" | "dates";
+  /** The stop's id, "" for many and dates */
+  stop: string;
+  place: string;
+  /** 1-based; 0 when it is about more than one day */
+  day: number;
+  /** The new time, "HH:mm" */
+  time?: string;
+}
+
 export interface Trip {
   id: string;
   name: string;
@@ -469,6 +487,8 @@ export interface Trip {
     stops: number;
     at: number;
   } | null;
+  /** What people changed in the plan lately, oldest first (lib/planLog.ts) */
+  planLog?: PlanChange[];
   /** Where the trip goes. One entry for a single place (trips made before Jan 2027 have none); its name finds the trip's picture. */
   destinations?: Destination[];
   /** Set on a trip an agency runs for its clients */
@@ -533,18 +553,16 @@ export interface Photo {
   by?: UserId;
 }
 
-/** An app from before Travel and Shopping shows those two as Misc (lib/migrate.ts) */
-export const EXPENSE_CATEGORIES = ["Fuel & FASTag", "Stay", "Food", "Tickets", "Car/Parking", "Misc", "Travel", "Shopping"] as const;
+export const EXPENSE_CATEGORIES = ["Fuel & FASTag", "Stay", "Food", "Tickets", "Car/Parking", "Misc"] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 
 /** equal: split evenly • exact: typed amounts • shares: weighted (a couple = 2 shares) */
 export type SplitMode = "equal" | "exact" | "shares";
 
 /**
- * Currencies an expense can be logged in: every one in use. Balances are kept per currency — no conversion. The
- * pickers list them by name (lib/money.ts currencyChoices). Amounts are stored ×100, so for the few written with
- * three decimals (the Kuwaiti, Bahraini, Omani, Jordanian, Tunisian and Libyan ones) the last figure is rounded,
- * and the form says so.
+ * Currencies an expense can be logged in. Balances are kept per currency — no conversion. The first twelve are
+ * the ones Orbit began with and stay first in every picker. Amounts are stored ×100, so currencies written with
+ * three decimals (the Kuwaiti, Bahraini, Omani and Jordanian dinar, the Tunisian dinar) are not here yet.
  */
 export const CURRENCIES = [
   "INR", "USD", "EUR", "GBP", "AED", "THB", "SGD", "MYR", "LKR", "NPR", "AUD", "JPY",
@@ -552,14 +570,6 @@ export const CURRENCIES = [
   "MMK", "BDT", "PKR", "BTN", "MVR", "MUR", "SAR", "QAR", "ILS", "TRY", "EGP", "MAD",
   "ZAR", "KES", "TZS", "NGN", "GEL", "SEK", "NOK", "DKK", "ISK", "PLN", "CZK", "HUF",
   "RON", "BRL", "MXN", "ARS", "CLP", "COP", "PEN",
-  "AFN", "ALL", "AMD", "AOA", "AWG", "AZN", "BAM", "BBD", "BHD", "BIF", "BMD", "BND",
-  "BOB", "BSD", "BWP", "BYN", "BZD", "CDF", "CRC", "CUP", "CVE", "DJF", "DOP", "DZD",
-  "ERN", "ETB", "FJD", "GHS", "GMD", "GNF", "GTQ", "GYD", "HNL", "HTG", "IQD", "IRR",
-  "JMD", "JOD", "KGS", "KMF", "KWD", "KYD", "KZT", "LBP", "LRD", "LSL", "LYD", "MDL",
-  "MGA", "MKD", "MNT", "MOP", "MRU", "MWK", "MZN", "NAD", "NIO", "OMR", "PAB", "PGK",
-  "PYG", "RSD", "RUB", "RWF", "SBD", "SCR", "SDG", "SLE", "SOS", "SRD", "STN", "SYP",
-  "SZL", "TJS", "TMT", "TND", "TOP", "TTD", "UAH", "UGX", "UYU", "UZS", "VES", "VUV",
-  "WST", "XAF", "XCD", "XCG", "XOF", "XPF", "YER", "ZMW",
 ] as const;
 export type CurrencyCode = (typeof CURRENCIES)[number];
 
@@ -573,10 +583,6 @@ export interface Expense {
   currency?: CurrencyCode;
   category: ExpenseCategory;
   paidBy: string;
-  /** Their name when it was saved: who is owed the money can still be said if the name was taken off the list meanwhile */
-  paidByName?: string;
-  /** Saved while there was nobody else on the trip: once others join, Orbit asks whether to share it (expenses/SoloBills.tsx) */
-  alone?: boolean;
   /** Member ids sharing this expense equally */
   splitAmong: string[];
   /** Missing = equal */
@@ -619,7 +625,7 @@ export interface MoneyLogEntry {
   kind: "expense_deleted" | "expense_restored" | "payment_deleted" | "payment_restored";
   /** The removed record's id: a later "restored" entry cancels the "deleted" one */
   itemId: string;
-  /** The expense's title; empty for a settle-up, or "85 payments" for many taken back at once */
+  /** The expense's title; empty for a settle-up */
   title: string;
   amountPaise: number;
   currency?: CurrencyCode;

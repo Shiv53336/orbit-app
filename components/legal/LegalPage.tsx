@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { CONTACT_EMAIL } from "@/lib/legal";
+import { THEME_SCRIPT } from "@/lib/themeScript";
 
 /** Plain reading layout for /privacy and /delete-account (public web pages, also inside the app). */
 export function LegalPage({ title, updated, children }: { title: string; updated?: string; children: ReactNode }) {
   return (
     <main className="min-h-dvh bg-warmbg text-ink">
+      <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       <div className="max-w-2xl mx-auto px-5 py-10 sm:py-14">
         <a href="/" className="inline-flex items-center gap-2 t-label font-semibold text-ink no-underline">
           <span className="inline-block w-6 h-6 rounded-full bg-navy ring-2 ring-gold-500" aria-hidden />

@@ -7,7 +7,7 @@ import { formatMoney, type Transfer } from "@/lib/money";
 import { isNative } from "@/lib/native";
 import { qrPath } from "@/lib/qr";
 import { repo } from "@/lib/repo";
-import { NO_UPI_APP, UPI_MOST, isValidUpi, normalizeUpi, openUpi, upiParts, upiPayUrl } from "@/lib/upi";
+import { NO_UPI_APP, isValidUpi, normalizeUpi, openUpi, upiPayUrl } from "@/lib/upi";
 import { PaperButton, paperBtn } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
@@ -15,7 +15,7 @@ import { toast, toastError } from "../../ui/Toast";
 import { useTripData } from "../TripContext";
 import { waitForQuiet } from "./holdTaps";
 import { len } from "./look";
-import { SheetTitle, radioKeys, useNames } from "./parts";
+import { SheetTitle, useNames } from "./parts";
 import { useSettle } from "./useSettle";
 
 export type UpiTarget = { transfer: Transfer; mode: "pay" | "collect" };
@@ -92,10 +92,7 @@ export function UpiSheet({ target, quiet, onClose }: { target: UpiTarget; /** Op
   const [justAdded, setJustAdded] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const vpa = mode === "collect" ? (justAdded ?? me.upiId ?? user.upiId ?? null) : (payee?.upiId ?? null);
-  // More than UPI carries at once: in parts, one after the other
-  const parts = useMemo(() => upiParts(t.amountPaise), [t.amountPaise]);
-  const [part, setPart] = useState(0);
-  const url = vpa && payee ? upiPayUrl({ upiId: vpa, name: payee.name, amountPaise: parts[Math.min(part, parts.length - 1)], note: `Orbit: ${trip.name}` }) : null;
+  const url = vpa && payee ? upiPayUrl({ upiId: vpa, name: payee.name, amountPaise: t.amountPaise, note: `Orbit: ${trip.name}` }) : null;
   const onPhone = isNative() || (typeof navigator !== "undefined" && /Android|iPhone|iPad/i.test(navigator.userAgent));
   const opens = mode === "pay" && onPhone && !!url;
   // "I have paid" comes up where "Pay with UPI" was tapped
@@ -121,31 +118,20 @@ export function UpiSheet({ target, quiet, onClose }: { target: UpiTarget; /** Op
         </PaperButton>
       }
     >
-      <p className="mn-small -mt-1">{!url ? (mode === "collect" ? `Orbit needs your UPI ID once. Then ${payer} can scan a code here.` : `${payeeName} hasn't added a UPI ID, so Orbit can't fill in the payment. Pay any way you like, then tap "I have paid".`) : mode === "collect" ? `Let ${payer} scan this with any UPI app. The amount is filled in.` : opens ? "Opens your UPI app with the amount filled in. You confirm the payment there." : "Scan this with the UPI app on your phone. The amount is filled in."}</p>
+      <p className="mn-small -mt-1">{mode === "collect" ? `Let ${payer} scan this with any UPI app. The amount is filled in.` : "Opens your UPI app with the amount filled in. You confirm the payment there."}</p>
       <div className="mn-due">
         <span>Amount</span>
         <b style={len(formatMoney(t.amountPaise, "INR"))}>{formatMoney(t.amountPaise, "INR")}</b>
       </div>
       {url && vpa ? (
         <>
-          {parts.length > 1 && (
-            <div>
-              <p className="mn-small">{`UPI carries ${formatMoney(UPI_MOST, "INR")} at a time between two people, and many banks stop there for the day. So this goes in ${parts.length} payments.`}</p>
-              <div role="radiogroup" aria-label="Which payment" onKeyDown={radioKeys} className="mn-curs !justify-start">
-                {parts.map((p, i) => (
-                  <button key={i} type="button" role="radio" aria-checked={part === i} tabIndex={part === i ? 0 : -1} onClick={() => setPart(i)}>
-                    {i + 1} of {parts.length}: {formatMoney(p, "INR")}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           {(mode === "collect" || !onPhone) && (
             <div className="flex flex-col items-center gap-2">
               <div className="p-3 bg-paper rounded-card shadow-lift">
                 <QrCode text={url} />
               </div>
-                          </div>
+              {mode === "pay" && <p className="mn-small">Scan with the UPI app on your phone</p>}
+            </div>
           )}
           <div className="flex items-center justify-between gap-3 pp-card pl-4 pr-2 min-h-[54px]">
             <span className="min-w-0">
@@ -173,7 +159,9 @@ export function UpiSheet({ target, quiet, onClose }: { target: UpiTarget; /** Op
         </>
       ) : mode === "collect" ? (
         <AddUpiId onSaved={setJustAdded} />
-      ) : null}
+      ) : (
+        <p className="mn-small">{`${payeeName} hasn't added a UPI ID yet. Pay any way you like, then tap "I have paid".`}</p>
+      )}
     </Sheet>
   );
 }
