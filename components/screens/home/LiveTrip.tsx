@@ -217,19 +217,21 @@ function Route({ today }: { today: TodayView }) {
   const { index, stops, done } = today;
   useEffect(() => {
     const el = box.current;
-    const dot = el?.children[Math.max(0, index)] as HTMLElement | undefined;
+    const dot = el?.firstElementChild?.children[Math.max(0, index)] as HTMLElement | undefined;
     if (el && dot && el.scrollWidth > el.clientWidth + 1) el.scrollLeft = dot.offsetLeft - el.offsetLeft - el.clientWidth / 2 + dot.offsetWidth / 2;
   }, [index, stops.length]);
   return (
     <div ref={box} className="hm-route" role="img" aria-label={`${done} of ${stops.length} ${stops.length === 1 ? "stop" : "stops"} done`}>
-      {stops.map((s, i) => (
-        <span key={s.id} className={s.done ? "hm-d" : i === index ? "hm-n" : undefined}>
-          <i>
-            <Icon name="check" className="w-[13px] h-[13px]" strokeWidth={3} />
-          </i>
-          {shortClock(s.time)}
-        </span>
-      ))}
+      <div>
+        {stops.map((s, i) => (
+          <span key={s.id} className={s.done ? "hm-d" : i === index ? "hm-n" : undefined}>
+            <i>
+              <Icon name="check" className="w-[13px] h-[13px]" strokeWidth={3} />
+            </i>
+            {shortClock(s.time)}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -301,7 +303,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
         <div className="min-w-0 flex-1">
           {stop ? (
             <>
-              <Kick tint={here ? undefined : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{says?.kick}</Kick>
+              <Kick tint={here || earlier ? undefined : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{says?.kick}</Kick>
               <h3 className="pp-tk-title" dir="auto">
                 {stopPlace(stop, en)}
               </h3>

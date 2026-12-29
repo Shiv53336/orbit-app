@@ -86,6 +86,8 @@ export function SampleTrip({ now, onStart, onClose }: { now: Date; onStart: () =
   return (
     <PaperPage
       title="Sample trip"
+      tall
+      className="hm-sample"
       onClose={onClose}
       picture={picture}
       pill="Sample trip"
@@ -102,7 +104,7 @@ export function SampleTrip({ now, onStart, onClose }: { now: Date; onStart: () =
         <h2 className="pp-tk-title hm-first">
           {trip.days.length} days, {stops} stops
         </h2>
-        <p className="pp-note">Every stop has its time, its place on the map and a note. In your own trip the group sees the same plan and splits the costs. This one is only to look at.</p>
+        <p className="pp-note">This is what a finished plan looks like. On your own trip, the whole group sees it and splits the costs.</p>
       </Ticket>
       <div className="pp-blk">
         <PaperHead title="The plan" />

@@ -229,7 +229,6 @@
 
 /* ---------- Today's stops, one dot each ---------- */
 .hm-route {
-  display: flex;
   margin: 14px -20px 0;
   padding: 2px 20px 4px;
   overflow-x: auto;
@@ -238,9 +237,18 @@
 .hm-route::-webkit-scrollbar {
   display: none;
 }
+/* Every dot has the width of the widest time: the times move apart as the phone's text grows, and the row slides */
+.hm-route > div {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: max-content;
+  min-width: 100%;
+}
 .hm-route span {
-  /* In rem: the times move apart as the phone's text grows, and the row slides */
-  flex: 1 0 2.75rem;
+  min-width: 44px;
+  padding-inline: 4px;
+  white-space: nowrap;
   position: relative;
   text-align: center;
   font-size: 0.8125rem;
@@ -487,6 +495,18 @@
 .hm-pick button[aria-pressed="true"] {
   background: var(--color-orbit-600);
   color: #fff;
+}
+
+/* The sample trip's picture grows with its words, as Home's does */
+.hm-sample .pp-hero {
+  height: auto;
+  min-height: clamp(292px, 47dvh, 372px);
+}
+.hm-sample .pp-hero-text {
+  padding-top: 72px;
+}
+.hm-sample .pp-hero-sub {
+  flex-wrap: wrap;
 }
 
 /* ---------- Ways to start: rows with a line between them ---------- */

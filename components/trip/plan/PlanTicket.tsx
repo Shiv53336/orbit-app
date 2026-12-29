@@ -258,7 +258,7 @@ function LiveTicket({ stop, day, here, earlier, nowMin, en, pic, far, docs, acts
       <button type="button" className="pl-tk-open" onClick={() => acts.openStop(stop, day)}>
         {pic}
         <span className="pl-tk-body block">
-          <Kick tint={here ? undefined : `in ${fmtClimbTime(at - nowMin)}`}>{kick}</Kick>
+          <Kick tint={here || earlier ? undefined : `in ${fmtClimbTime(at - nowMin)}`}>{kick}</Kick>
           <span className="pp-tk-title pl-tk-3">{place}</span>
           <span className="pp-note block">
             {[fmtTime(stop.time), far].filter(Boolean).join(", ")}

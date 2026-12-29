@@ -96,10 +96,10 @@
   padding-left: 7px;
 }
 .pp-ppl b {
-  /* Grows with the letter in it when the phone's text is large */
-  min-width: max(28px, 1.5rem);
-  height: max(28px, 1.5rem);
-  padding: 0 3px;
+  /* As large as two letters are wide, so it grows with the phone's text and always holds the one in it */
+  min-width: 28px;
+  aspect-ratio: 1;
+  padding: 0 2px;
   margin-left: -7px;
   border-radius: 9999px;
   border: 2px solid #17264a;
@@ -108,7 +108,13 @@
   font-size: 0.75rem;
   font-weight: 700;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+}
+.pp-ppl b::before {
+  content: "HH";
+  height: 0;
+  visibility: hidden;
 }
 /* "+ Add" on the picture */
 .pp-add {
