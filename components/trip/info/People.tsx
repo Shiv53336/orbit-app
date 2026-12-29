@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { canEditPlan, canManage, fmtAgo, guests } from "@/lib/agency";
 import { leadsOf } from "@/lib/crew";
 import { useNow } from "@/lib/hooks";
@@ -96,6 +96,9 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<Member | null>(null);
   const [report, setReport] = useState<ReportTarget | null>(null);
+  // As it is by the time a question is answered: somebody may have joined meanwhile
+  const latest = useRef(trip);
+  latest.current = trip;
 
   // One count everywhere: on an agency trip its clients, with the leaders beside them and not among them
   const n = trip.agency ? guests(trip).length : trip.members.length;
@@ -115,6 +118,7 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
     if (!m.userId) {
       if (referenced(m.id)) return toast(`${m.name} has expenses, payments or photos here, so they can't be removed`);
       if (!(await confirmAction({ title: `Remove ${m.name}?`, message: "They'll no longer appear in splits for this trip.", confirmLabel: "Remove", danger: true }))) return;
+      if (latest.current.members.some((x) => x.id === m.id && x.userId)) return toast(`${m.name} has just joined, so they are still on the trip`);
       try {
         await repo().updateTrip(trip.id, { members: trip.members.filter((x) => x.id !== m.id) }, trip);
         toast(`${m.name} was removed`);
