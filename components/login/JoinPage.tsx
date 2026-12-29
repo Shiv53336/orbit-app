@@ -29,7 +29,7 @@ export function JoinPage({ trip, pill, title, sub, onBack, backLabel = "Close", 
     <>
       {/* Under the phone's clock once the picture has gone up: paper, so nothing runs through it */}
       <div aria-hidden className={cn("absolute top-0 inset-x-0 z-10 h-[var(--safe-t)] bg-warmbg transition-opacity", gone ? "opacity-100" : "opacity-0")} />
-      <div ref={page} onScroll={() => setGone((page.current?.scrollTop ?? 0) > (head.current?.offsetTop ?? 200))} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar pb-6">
+      <div ref={page} onScroll={() => setGone((page.current?.scrollTop ?? 0) > (head.current?.offsetTop ?? 200))} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar flex flex-col">
         <PlaceHero picture={trip ? own : ROAD} small className="!h-auto min-h-[clamp(236px,37dvh,268px)]">
           <div className="px-3 pt-2 min-h-[52px]">{onBack && <RoundButton label={backLabel} icon={backLabel === "Close" ? "x" : "chevronLeft"} onClick={onBack} />}</div>
           <HeroText className="pt-6">
@@ -48,9 +48,15 @@ export function JoinPage({ trip, pill, title, sub, onBack, backLabel = "Close", 
         <Ticket stub={stub} live={live}>
           {ticket}
         </Ticket>
-        {rest && <div className="px-4 pt-6 space-y-4">{rest}</div>}
+        <div className="px-4 pt-6 pb-6 space-y-4">{rest}</div>
+        {/* With a box to type in, the buttons come after it on the page: beside the keyboard, or with large text, a bar that stays would leave no room for it */}
+        {onSubmit && (
+          <div className="mt-auto">
+            <Dock>{dock}</Dock>
+          </div>
+        )}
       </div>
-      <Dock>{dock}</Dock>
+      {!onSubmit && <Dock>{dock}</Dock>}
     </>
   );
   const cls = "relative flex-1 min-h-0 flex flex-col overflow-hidden bg-warmbg text-ink";

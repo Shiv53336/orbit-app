@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { EXAMPLE_CODE } from "@/lib/ids";
 import { codeFromInput } from "@/lib/router";
 import { cn } from "../ui/cn";
@@ -32,9 +32,11 @@ export function CodeInput({ id, value, onChange, errorId, label }: { id: string;
     return () => ro.disconnect();
   }, [value]);
   return (
-    <span className="relative block overflow-hidden">
-      <span ref={ruler} aria-hidden className="nt-code-ruler">
-        {words ? "" : value || EXAMPLE_CODE}
+    <span className="relative block">
+      <span aria-hidden className="absolute inset-0 overflow-hidden invisible">
+        <span ref={ruler} className="nt-code-ruler">
+          {words ? "" : value || EXAMPLE_CODE}
+        </span>
       </span>
       <input
         ref={box}
@@ -55,7 +57,7 @@ export function CodeInput({ id, value, onChange, errorId, label }: { id: string;
         aria-label={label}
         aria-invalid={!!errorId}
         aria-describedby={errorId}
-        style={words ? undefined : { fontSize: `calc(1.625rem * ${fit.toFixed(3)})` }}
+        style={{ "--fit": fit.toFixed(3) } as CSSProperties}
         className={cn("nt-code", words && "nt-code-text")}
       />
     </span>
@@ -63,4 +65,8 @@ export function CodeInput({ id, value, onChange, errorId, label }: { id: string;
 }
 
 /** What is said when there is no code in what was typed */
-export const NO_CODE = `There's no invite code in that. It looks like ${EXAMPLE_CODE}.`;
+export const NO_CODE = (
+  <>
+    There&apos;s no invite code in that. It looks like <span className="whitespace-nowrap">{EXAMPLE_CODE}</span>.
+  </>
+);

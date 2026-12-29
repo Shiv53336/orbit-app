@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { track } from "@/lib/analytics";
 import { tripSpan } from "@/lib/dates";
 import { slotFor } from "@/lib/members";
@@ -10,7 +10,7 @@ import { repo } from "@/lib/repo";
 import { codeFromInput, navigate } from "@/lib/router";
 import type { AppUser, Trip } from "@/lib/types";
 import { CodeInput, NO_CODE } from "../../join/CodeInput";
-import { freeNames, organiserOf, WhichTraveller } from "../../join/WhichTraveller";
+import { freeNames, organiserOf, PICK_NAME, WhichTraveller } from "../../join/WhichTraveller";
 import { TripThumb, PaperButton } from "../../paper";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
@@ -22,9 +22,10 @@ const mayPaste = () => !isNative() && typeof navigator !== "undefined" && typeof
 /** Join by invite code or a pasted WhatsApp invite link. */
 export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () => void }) {
   const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   const [found, setFound] = useState<Trip | null>(null);
-  const [claim, setClaim] = useState("new");
+  /** The name on the list they are, or "new"; empty until they say so */
+  const [claim, setClaim] = useState("");
   const [busy, setBusy] = useState(false);
   const [canPaste] = useState(mayPaste);
 
@@ -71,8 +72,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
       navigate({ name: "join", code: t.code });
       return;
     }
-    const slot = slotFor(t.members, user.name);
-    setClaim(slot?.id ?? "new");
+    setClaim(slotFor(t.members, user.name)?.id ?? "");
     setFound(t);
   }
 
@@ -90,6 +90,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
 
   async function join() {
     if (!found) return;
+    if (!locked && !claim) return toast(PICK_NAME);
     setBusy(true);
     try {
       if ((found.joinPolicy ?? "open") === "approval") {
