@@ -71,7 +71,8 @@ export function greetName(name: string): string {
 
 /** The one letter in someone's circle: the first letter of the name, or its first sign when there is none ("😀"). */
 export function initialOf(name: string): string {
-  const letter = name.match(/[\p{L}\p{N}]/u)?.[0];
+  // "Dr. Priya" is P: half a group of travellers can be "Mrs" or "Shri"
+  const letter = dropTitles(name).match(/[\p{L}\p{N}]/u)?.[0];
   return (letter ?? firstSign(name.trim()) ?? "?").toUpperCase();
 }
 /** A sign can be several characters long (a flag, a family): cut in half it shows as a box */

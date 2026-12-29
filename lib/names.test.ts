@@ -11,6 +11,8 @@ describe("names", () => {
     expect(["😀", "👨‍👩‍👧 ", "🇮🇳"].map(initialOf)).toEqual(["😀", "👨‍👩‍👧", "🇮🇳"]);
     expect(initialOf("  ")).toBe("?");
     expect(greetName("😀 Priya")).toBe("Priya");
+    // A title says nothing about who it is: "Hi Priya" and a circle with P
+    expect(["Dr. Priya Nair", "Dr.Priya", "Mrs Asha Rao", "Haji Omar", "Dr"].map(initialOf)).toEqual(["P", "P", "A", "O", "D"]);
   });
 
   it("names a small group, and two of a big one", () => {
