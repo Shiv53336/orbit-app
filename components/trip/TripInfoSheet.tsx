@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
-import { tripPhase, tripSpan } from "@/lib/dates";
-import { useNow } from "@/lib/hooks";
+import { useState } from "react";
+import { tripPhase, tripSpanYear } from "@/lib/dates";
+import { useNow, useOnline } from "@/lib/hooks";
 import { clearShared, stopSharingOn } from "@/lib/location/leaving";
 import { greetName } from "@/lib/names";
 import { openUnlock } from "@/lib/paywall";
@@ -13,14 +13,13 @@ import { PageAction, PaperButton, PaperPage, People, Ticket, useTripPicture } fr
 import { ReportSheet } from "../safety/ReportSheet";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
-import { copyInvite, resetInvite } from "./actions";
+import { resetInvite, useCopyCode } from "./actions";
 import { CoverSheet } from "./info/Cover";
 import { Details } from "./info/Details";
 import { JoinRequests, Travellers } from "./info/People";
-import { InfoRow, PersonPlus, SheetTitle, SwitchLine } from "./info/rows";
+import { InfoRow, InviteCode, PersonPlus, SheetTitle, SwitchLine } from "./info/rows";
 import { ViewLink } from "./info/ViewLink";
 import { InviteScreen } from "./InviteScreen";
-import { albumLine } from "./photos/AlbumStatus";
 import { useShareLink } from "./ShareLinkCard";
 import { useTripData } from "./TripContext";
 
@@ -38,6 +37,9 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
   const [cover, setCover] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [ending, setEnding] = useState(false);
+  const online = useOnline();
+  const [gone, setGone] = useState<{ busy: boolean; why: string }>({ busy: false, why: "" });
+  const [copying, copy] = useCopyCode(trip);
   const [reporting, setReporting] = useState(false);
 
   const owner = trip.members.find((m) => m.role === "owner");
@@ -53,23 +55,33 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
     }
   }
 
+  /** Deleting and leaving need the server. Nothing happens, now or later, unless it answers; the page stays until it has. */
   async function end() {
-    onClose();
-    navigate({ name: "hub" }, { replace: true });
+    if (!online) return setGone({ busy: false, why: `Connect to the internet to ${isOwner ? "delete a trip" : "leave a trip"}. Nothing has changed.` });
+    setGone({ busy: true, why: "" });
     try {
       if (isOwner) {
         await clearShared(trip.id, user.id);
         await repo().deleteTrip(trip.id);
-        toast(`Deleted ${trip.name}`);
       } else {
         await stopSharingOn(trip.id, user.id);
         await repo().leaveTrip(trip.id, user);
-        toast(`You left ${trip.name}`);
       }
+      onClose();
+      navigate({ name: "hub" }, { replace: true });
+      toast(isOwner ? `Deleted ${trip.name}` : `You left ${trip.name}`);
     } catch (e) {
-      toastError(`Couldn't ${isOwner ? "delete" : "leave"} ${trip.name}: ${(e as Error).message}`);
+      setGone({ busy: false, why: `Couldn't ${isOwner ? "delete" : "leave"} the trip: ${(e as Error).message}` });
     }
   }
+  const stay = () => {
+    if (gone.busy) return;
+    setEnding(false);
+    setGone({ busy: false, why: "" });
+  };
+  // Only what is there goes away
+  const goes = [photos.length && count(photos.length, "photo"), expenses.length && count(expenses.length, "expense"), docs.length && count(docs.length, "Vault paper")].filter((x): x is string => !!x);
+  const all = ["The plan", ...goes];
 
   return (
     <>
@@ -79,7 +91,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
         picture={picture}
         pill={isOwner ? "You run this trip" : `${runs} runs this trip`}
         heading={trip.name}
-        sub={tripSpan(trip)}
+        sub={tripSpanYear(trip, now)}
         side={<People trip={trip} />}
         action={
           isOwner ? (
@@ -99,7 +111,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
                 <PersonPlus />
                 Invite
               </PaperButton>
-              <PaperButton icon="copy" onClick={() => void copyInvite(trip)}>
+              <PaperButton icon="copy" loading={copying} onClick={copy}>
                 Copy code
               </PaperButton>
             </div>
@@ -108,9 +120,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
           <div className="pp-kick">
             <span>Invite code</span>
           </div>
-          <p className="in-code" style={{ "--n": trip.code.length } as CSSProperties}>
-            {trip.code}
-          </p>
+          <InviteCode code={trip.code} />
           <p className="pp-note">{asks ? `${isOwner ? "You say" : `${runs} says`} yes before anyone gets in` : "Anyone with this code joins right away"}</p>
         </Ticket>
 
@@ -131,16 +141,11 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
           </section>
         )}
 
-        <section aria-labelledby="in-files">
-          <h2 id="in-files" className="in-head">
-            Photos and files
-          </h2>
-          <div className="in-box pp-card">
-            {!tripHasPro(trip) && <InfoRow label={trip.plan === "pro" ? "Pro has ended" : "Free trip"} title="Unlock it for the whole group" sub="More photos, AI import, HD video" onClick={() => openUnlock(trip.id, "menu")} />}
-            <InfoRow label="Photos" title={albumLine(trip, photos.length)} />
-            <InfoRow label="Vault" title={docs.length ? `${docs.filter((d) => d.file).length} of ${docs.length} have a file` : "Nothing kept yet"} />
+        {!tripHasPro(trip) && (
+          <div className="in-box in-own pp-card">
+            <InfoRow label={trip.plan === "pro" ? "Pro has ended" : "Free trip"} title="Unlock it for the whole group" sub="More photos, AI import, HD video" onClick={() => openUnlock(trip.id, "menu")} />
           </div>
-        </section>
+        )}
 
         <button type="button" onClick={() => setEnding(true)} className="in-end pp-card">
           {isOwner ? "Delete trip" : "Leave trip"}
@@ -157,15 +162,22 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
       {cover && <CoverSheet onClose={() => setCover(false)} />}
       {inviting && <InviteScreen trip={trip} onClose={() => setInviting(false)} />}
       {reporting && <ReportSheet target={{ kind: "trip", tripId: trip.id, targetId: "", targetUserId: owner?.userId ?? null, targetName: owner?.name, summary: trip.name, title: "Report this trip" }} onClose={() => setReporting(false)} />}
-      <Sheet open={ending} onClose={() => setEnding(false)} title={<SheetTitle>{isOwner ? "Delete this trip?" : "Leave this trip?"}</SheetTitle>}>
+      <Sheet open={ending} onClose={stay} title={<SheetTitle>{isOwner ? "Delete this trip?" : "Leave this trip?"}</SheetTitle>}>
         <p className="in-ask-p">
           {isOwner
-            ? `The plan, ${count(photos.length, "photo")}, ${count(expenses.length, "expense")} and ${count(docs.length, "Vault paper")} go away for everyone on the trip. It can't be undone.`
+            ? `${all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]} go` : `${all[0]} goes`} away${trip.memberUserIds.length > 1 ? " for everyone on the trip" : ""}. It can't be undone.`
             : "You won't see the plan or photos any more, until someone shares the invite code with you again. What you paid stays in the trip's expenses."}
         </p>
+        {gone.why && (
+          <p role="alert" className="in-err mb-3.5">
+            {gone.why}
+          </p>
+        )}
         <div className="pp-acts">
-          <PaperButton onClick={() => setEnding(false)}>{isOwner ? "Keep it" : "Stay"}</PaperButton>
-          <PaperButton onClick={() => void end()} className="in-btn-red">
+          <PaperButton disabled={gone.busy} onClick={stay}>
+            {isOwner ? "Keep it" : "Stay"}
+          </PaperButton>
+          <PaperButton loading={gone.busy} onClick={() => void end()} className="in-btn-red">
             {isOwner ? "Delete trip" : "Leave trip"}
           </PaperButton>
         </div>

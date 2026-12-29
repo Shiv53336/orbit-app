@@ -1,15 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { guests } from "@/lib/agency";
-import { tripSpan } from "@/lib/dates";
 import { initialPack, packLine } from "@/lib/tripPack/machine";
 import { loadPack } from "@/lib/tripPack/records";
-import { TripThumb } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { useShareLink } from "../ShareLinkCard";
 import { useTripData } from "../TripContext";
+import { MenuHead } from "./MenuHead";
 import { OptRow, PersonPlus, SheetTitle } from "./rows";
 import { ViewLink } from "./ViewLink";
 
@@ -18,12 +16,9 @@ import { ViewLink } from "./ViewLink";
  * below them Trip info, the import and the trek track. Each `on...` runs once the menu has gone.
  */
 export function TripMenu({ open, onClose, onInvite, onVideo, onPack, onInfo, onImport, onTrack }: { open: boolean; onClose: () => void; onInvite: () => void; onVideo: () => void; /** Saving the trip on the phone (TripPackSheet) */ onPack: () => void; onInfo: () => void; onImport: () => void; onTrack: () => void }) {
-  const { trip, canEdit, pendingRequests } = useTripData();
+  const { trip, isOwner, canEdit, pendingRequests } = useTripData();
   const link = useShareLink(trip);
   const [sharing, setSharing] = useState(false);
-  // The same count as the header and Trip info: on an agency trip, its clients
-  const n = trip.agency ? guests(trip).length : trip.members.length;
-  const who = trip.agency ? (n === 1 ? "traveller" : "travellers") : n === 1 ? "person" : "people";
   const pack = loadPack(trip.id)?.state ?? initialPack();
   const saved = pack.phase === "ready";
   const track = trip.days.some((d) => d.track);
@@ -36,17 +31,7 @@ export function TripMenu({ open, onClose, onInvite, onVideo, onPack, onInfo, onI
       <Sheet
         open={open}
         onClose={onClose}
-        title={
-          <span className="in-menu-t">
-            <TripThumb trip={trip} className="in-menu-pic" />
-            <span>
-              <b>{trip.name}</b>
-              <small>
-                {tripSpan(trip)}, {n} {who}
-              </small>
-            </span>
-          </span>
-        }
+        title={<MenuHead trip={trip} />}
       >
         <div className="in-quick">
           <button type="button" onClick={run(onInvite)}>
@@ -73,7 +58,7 @@ export function TripMenu({ open, onClose, onInvite, onVideo, onPack, onInfo, onI
           <OptRow
             icon="pencil"
             title="Trip info"
-            sub={pendingRequests > 0 ? `${pendingRequests} ${pendingRequests === 1 ? "person wants" : "people want"} to join` : "Name, dates, people and sharing"}
+            sub={pendingRequests > 0 ? `${pendingRequests} ${pendingRequests === 1 ? "person wants" : "people want"} to join` : isOwner ? "Name, dates, people and sharing" : link.allowed ? "Dates, places, people and sharing" : "Dates, places and people"}
             tag={pendingRequests || undefined}
             chevron
             onClick={run(onInfo)}

@@ -6,6 +6,7 @@ import { initialOf } from "../../ui/Avatar";
 import { Icon, type IconName } from "../../ui/Icon";
 import { OVERLAY_ROOT_ID } from "../../ui/Sheet";
 import { cn } from "../../ui/cn";
+import { useFit } from "../expenses/parts";
 import "./info.css";
 
 /** The paper look's own shade for each person's colour */
@@ -44,6 +45,16 @@ export function SheetTitle({ children, sub }: { children: ReactNode; sub?: React
       {children}
       {sub && <span className="block in-p font-medium mt-0.5">{sub}</span>}
     </span>
+  );
+}
+
+/** The invite code, as large as the ticket is wide: with the phone's text turned up it shrinks to fit, so no letter of it is lost. */
+export function InviteCode({ code }: { code: string }) {
+  const box = useFit<HTMLParagraphElement>(code);
+  return (
+    <p ref={box} className="in-code" style={{ "--n": code.length } as CSSProperties}>
+      <span data-fit>{code}</span>
+    </p>
   );
 }
 

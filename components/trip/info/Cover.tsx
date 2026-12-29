@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useBlobUrl } from "@/lib/hooks";
+import { useBlobUrlState, useOnline } from "@/lib/hooks";
 import type { Photo } from "@/lib/types";
 import { Img, isDrawnCover, ownCover, paperBtn, useTripPicture } from "../../paper";
 import { OrbitEditorSheet } from "../../screens/NewOrbitSheet";
@@ -13,11 +13,14 @@ import { useTripData } from "../TripContext";
 import { OptRow, SheetTitle } from "./rows";
 
 function Choice({ photo, disabled, onPick }: { photo: Photo; disabled: boolean; onPick: () => void }) {
-  const url = useBlobUrl(photo.thumbKey);
+  const { url, missing } = useBlobUrlState(photo.thumbKey);
+  const online = useOnline();
+  // Not on this phone yet: it says so and can't be picked, until it has arrived
+  const wait = url ? "" : missing || !online ? "Not on this phone yet" : "Loading";
   return (
-    <button type="button" disabled={disabled} onClick={onPick} aria-label={`Use ${photo.caption || "this photo"} as the cover`}>
+    <button type="button" disabled={disabled || !url} onClick={onPick} aria-label={`Use ${photo.caption || "this photo"} as the cover${wait ? `. ${wait}` : ""}`} className={wait ? "in-cover-wait" : undefined}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {url && <img src={url} alt="" draggable={false} />}
+      {url ? <img src={url} alt="" draggable={false} /> : <em>{wait}</em>}
     </button>
   );
 }

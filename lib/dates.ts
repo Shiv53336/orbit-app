@@ -308,6 +308,15 @@ export function tripSpan(trip: Pick<Trip, "startDate" | "days">): string {
   return hasDates(trip) ? fmtSpan(trip.startDate, tripEndISO(trip)) : `${n} ${n === 1 ? "day" : "days"}, dates to pick`;
 }
 
+/** The same, with the year when it isn't this one: "27 to 29 December 2027", "30 Dec 2026 to 2 Jan 2027" */
+export function tripSpanYear(trip: Pick<Trip, "startDate" | "days">, now: Date): string {
+  if (!hasDates(trip)) return tripSpan(trip);
+  const [start, end] = [trip.startDate, tripEndISO(trip)];
+  const year = String(now.getFullYear());
+  if (start.startsWith(year) && end.startsWith(year)) return tripSpan(trip);
+  return start.slice(0, 4) === end.slice(0, 4) ? fmtSpanYear(start, end) : `${fmtDayYear(start)} to ${fmtDayYear(end)}`;
+}
+
 /** "30 Dec 2025", or "Dec 30, 2025" where the month comes first */
 export function fmtDayYear(iso: string): string {
   return parseISODate(iso).toLocaleDateString(fmtStyle().locale, { day: "numeric", month: "short", year: "numeric" });

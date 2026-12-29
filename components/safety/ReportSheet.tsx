@@ -43,7 +43,7 @@ export function ReportSheet({ target, onClose, onSent }: { target: ReportTarget;
     try {
       await sendReport(buildReport(me.id, { kind: target.kind, tripId: target.tripId, targetId: target.targetId, targetUserId: target.targetUserId, summary: target.summary, reason, note }));
       if (alsoBlock && canBlock) blockUser(me.id, target.targetUserId!);
-      toast(alsoBlock && canBlock ? `Report sent. ${target.targetName ?? "Their"} photos and files are hidden for you.` : "Report sent. Thank you, we'll review it.");
+      toast(alsoBlock && canBlock ? `Report sent. ${target.targetName ? `${target.targetName}'s` : "Their"} photos and files are hidden for you.` : "Report sent. Thank you, we'll review it.");
       onSent?.();
       onClose();
     } catch {
@@ -57,6 +57,8 @@ export function ReportSheet({ target, onClose, onSent }: { target: ReportTarget;
     <Sheet
       open
       onClose={onClose}
+      guard
+      dirty={!!reason || alsoBlock}
       title={target.title}
       footer={
         <button type="button" onClick={send} disabled={!reason || busy} className={primaryBtn}>

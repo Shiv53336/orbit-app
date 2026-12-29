@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { hasDates, fmtDateRange, tripEndISO, tripSpan } from "@/lib/dates";
+import { hasDates, fmtDateRange, tripEndISO, tripSpanYear } from "@/lib/dates";
 import { fitDays, spanLabel, toDestinations, type PlaceStay } from "@/lib/destinations";
-import { useOnline } from "@/lib/hooks";
+import { useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { setTripDates } from "@/lib/ops";
 import { repo } from "@/lib/repo";
@@ -31,6 +31,7 @@ function staysOf(trip: Pick<Trip, "destinations" | "days">): PlaceStay[] {
 export function Details() {
   const { trip, isOwner, photos, expenses, docs } = useTripData();
   const online = useOnline();
+  const span = tripSpanYear(trip, useNow(60_000));
   const [edit, setEdit] = useState<"name" | "dates" | "places" | null>(null);
   const days = trip.days.length;
   const saved = trip.destinations ?? [];
@@ -48,7 +49,7 @@ export function Details() {
         ))}
       </span>
     ) : (
-      saved[0]?.name || found?.title || (isOwner ? "Add where you're going" : "One place")
+      saved[0]?.name || found?.title || (isOwner ? "Add where you're going" : "Not set yet")
     );
 
   async function saveDates(start: string, end: string): Promise<boolean> {
@@ -65,7 +66,7 @@ export function Details() {
       </h2>
       <div className="in-box pp-card">
         <InfoRow label="Name" title={trip.name} onClick={on("name")} />
-        <InfoRow label="Dates" title={hasDates(trip) ? `${tripSpan(trip)}, ${days} ${days === 1 ? "day" : "days"}` : tripSpan(trip)} onClick={on("dates")} />
+        <InfoRow label="Dates" title={hasDates(trip) ? `${span}, ${days} ${days === 1 ? "day" : "days"}` : span} onClick={on("dates")} />
         <InfoRow label="Places" title={where} onClick={on("places")} />
       </div>
       {edit === "name" && <NameSheet trip={trip} onClose={() => setEdit(null)} />}
@@ -78,10 +79,12 @@ export function Details() {
 function NameSheet({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const [name, setName] = useState(trip.name);
   const [empty, setEmpty] = useState(false);
+  const [busy, setBusy] = useState(false);
   async function save(e: FormEvent) {
     e.preventDefault();
     const next = name.trim();
     if (!next) return setEmpty(true);
+    setBusy(true);
     try {
       if (next !== trip.name) {
         const was = trip.name;
@@ -92,10 +95,11 @@ function NameSheet({ trip, onClose }: { trip: Trip; onClose: () => void }) {
       onClose();
     } catch (err) {
       toastError(`Couldn't change the name: ${(err as Error).message}`);
+      setBusy(false);
     }
   }
   return (
-    <Sheet open onClose={onClose} title={<SheetTitle>Trip name</SheetTitle>}>
+    <Sheet open onClose={onClose} guard title={<SheetTitle>Trip name</SheetTitle>}>
       <form onSubmit={save} className="space-y-3.5">
         <input
           autoFocus
@@ -116,13 +120,15 @@ function NameSheet({ trip, onClose }: { trip: Trip; onClose: () => void }) {
             Give the trip a name.
           </p>
         )}
-        <PaperButton type="submit" tone="navy" className="in-full">
+        <PaperButton type="submit" tone="navy" loading={busy} className="in-full">
           Save
         </PaperButton>
       </form>
     </Sheet>
   );
 }
+
+const said = (stays: PlaceStay[]) => JSON.stringify(stays.map((s) => [s.name, s.days]));
 
 /** The places and how many days each gets. A draft until Save, so half-made changes don't reach everyone's plan. */
 function PlacesSheet({ trip, online, first, onClose }: { trip: Trip; online: boolean; first: { name: string; coords: PlaceStay["coords"] } | null; onClose: () => void }) {
@@ -131,14 +137,18 @@ function PlacesSheet({ trip, online, first, onClose }: { trip: Trip; online: boo
   const [stays, setStays] = useState<PlaceStay[]>(() => (had.length ? staysOf(trip) : first ? [{ id: newId(), name: first.name, coords: first.coords, days }] : []));
   const [busy, setBusy] = useState(false);
   const ok = staysFit(stays, days);
+  /** As they were when the sheet opened: a place taken off or given another day asks before it is thrown away */
+  const [was] = useState(() => said(stays));
   async function save() {
     if (!ok) return;
+    // Nothing chosen where nothing was: nothing to save, and nothing to say
+    if (!stays.length && !had.length) return onClose();
     setBusy(true);
     try {
       // One place, or none, is a single-place trip again; the stops stay where they are. A place that was already kept stays kept.
       const keep = stays.length > 1 || (had.length > 0 && stays.length === 1);
       await repo().updateTrip(trip.id, { destinations: keep ? toDestinations(stays) : [] }, trip);
-      toast(stays.length > 1 ? `Saved ${stays.length} places` : "This trip goes to one place");
+      toast(stays.length > 1 ? `Saved ${stays.length} places` : stays.length ? `This trip goes to ${stays[0].name}` : "The trip has no place now");
       onClose();
     } catch (e) {
       toastError(`Couldn't save the places: ${(e as Error).message}`);
@@ -150,6 +160,7 @@ function PlacesSheet({ trip, online, first, onClose }: { trip: Trip; online: boo
       open
       onClose={onClose}
       guard
+      dirty={said(stays) !== was}
       title={<SheetTitle>Places</SheetTitle>}
       footer={
         <PaperButton tone="navy" loading={busy} disabled={!ok} onClick={() => void save()} className="in-full">
