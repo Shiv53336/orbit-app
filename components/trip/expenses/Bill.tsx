@@ -279,7 +279,7 @@ export function BillScreen({
         <div ref={out} className="mn-out" tabIndex={printing ? -1 : 0} role="region" aria-label="The bill">
           <div ref={pap} className={cn("mn-pap", bill.dues.length > 3 && "mn-many")}>
             <span className="mn-lg" aria-hidden>
-              <OrbitMark className="w-9 h-9" />
+              <OrbitMark className="w-9 h-9" onPaper />
             </span>
             <h3>{trip.name}</h3>
             <p>
@@ -469,7 +469,7 @@ function DueActions({
       </div>
       <button type="button" className="mn-remind" onClick={onRemind}>
         <Icon name={toShare} className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
-        <span className="min-w-0 truncate">{words}</span>
+        <span className="min-w-0">{words}</span>
       </button>
     </>
   ) : (

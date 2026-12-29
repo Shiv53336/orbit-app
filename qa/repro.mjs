@@ -24,4 +24,4 @@ async function one(b) { const o = { world: "tirth", w: 412, h: 892, z: 1, ...b.o
   } catch (e) { r.err = String(e.message).split("\n")[0].slice(0, 200); }
   if (ph) { r.errs = ph.errs.slice(0, 4); const pic = await ph.page.screenshot({ type: "jpeg", quality: 60, timeout: 15000 }).catch(() => null); if (pic) b64("P", (process.env.TAG ? process.env.TAG + "-" : "fix-") + b.id, pic); await ph.ctx.close().catch(() => {}); } results.push(r); console.log(r.ok ? "ok " : "NO ", b.id, r.err ?? "", (r.note ?? "").slice(0, 160)); }
 const q = [...list]; await Promise.all([0, 1, 2].map(async () => { while (q.length) { const b = q.shift(); await Promise.race([one(b), new Promise((x) => setTimeout(x, 60000))]); } }));
-out((process.env.TAG ?? "") + "repro-" + process.argv.slice(2).join("_"), results); process.exit(0);
+out((process.env.TAG ?? "") + "repro-" + process.argv.slice(2).join("_") + (process.env.PART ? "-" + process.env.PART[0] : ""), results); process.exit(0);

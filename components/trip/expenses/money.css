@@ -40,6 +40,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* With the phone's text set large the total and your share need more height: the picture grows instead of losing them
+   behind the buttons above and the ticket below */
+.pp-hero-sm:has(.mn-total) {
+  height: auto;
+  min-height: clamp(236px, 37dvh, 268px);
+}
+.pp-hero-sm:has(.mn-total) .pp-hero-text {
+  padding-top: 58px;
+}
+
 /* The design's reading weight is 500; anything heavier says so itself */
 :is(.mn-two, .mn-box, .mn-big, .mn-sec, .mn-note, .mn-sh, .mn-lt, .mn-small, .mn-pap, .mn-acts, .mn-sub, .mn-purse) {
   font-weight: 500;
@@ -498,10 +508,18 @@
 }
 
 /* ---------- Balances ---------- */
+/* A payment: its one button stands beside the names, as in the design, and under them where a name would be squeezed */
 .mn-pay {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 11px 12px;
   padding: 13px 14px;
+  font-size: 1rem;
 }
 .mn-pay-row {
+  flex: 999 1 11.5em;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -560,9 +578,9 @@
 }
 .mn-pay-acts {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 11px;
 }
 .mn-pay-acts > .mn-btn {
   flex: 1 1 auto;
@@ -1119,7 +1137,7 @@
 .mn-g4 {
   display: grid;
   font-size: 0.875rem;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(22%, calc(var(--n, 6) * 0.6em + 8px))), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(22%, calc(var(--n, 6) * 0.55em + 6px))), 1fr));
   gap: 8px;
 }
 .mn-g4 button {
@@ -1164,7 +1182,7 @@
 }
 .mn-g4-row button {
   flex: none;
-  width: max(80px, calc(var(--n, 6) * 0.6em + 8px));
+  width: max(80px, calc(var(--n, 6) * 0.55em + 6px));
 }
 /* Find a name, in a group too big to look through */
 .mn-find {
@@ -1505,8 +1523,9 @@
 }
 .mn-ln {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 0 8px;
   padding: 2.5px 0;
   font-size: 0.9375rem;
   line-height: 1.45;
@@ -1520,13 +1539,16 @@
   border-bottom: 2px dotted #cfc8b8;
   transform: translateY(-3px);
 }
+/* A name breaks between its words; the amount goes under it where there is no room beside */
 .mn-ln > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 .mn-ln b {
   order: 2;
   flex: none;
+  margin-left: auto;
   font-weight: 600;
 }
 .mn-ln-t,
