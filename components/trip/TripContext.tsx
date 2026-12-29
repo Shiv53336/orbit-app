@@ -16,8 +16,6 @@ export interface TripData {
   /** How many photos the trip shares: also those of people this person has hidden, which count against its room */
   photoCount: number;
   expenses: Expense[];
-  /** The expenses are still on their way: nothing is known about them yet */
-  expensesLoading?: boolean;
   payments: Payment[];
   /** Shared docs + this user's private ones (others' private docs never reach the UI) */
   docs: TripDoc[];

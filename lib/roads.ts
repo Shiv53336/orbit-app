@@ -4,6 +4,7 @@ import { legKind } from "./routing/kinds";
 import { isRouted, type RoutedKind } from "./routing/types";
 import { arcLine, isRoadMode, legMode, type TravelMode } from "./travel";
 import type { Day, LatLng, RoadLeg, Stop } from "./types";
+import { going } from "./skipped";
 
 /**
  * Routes between stops. A day's stops with map pins are sent to the route server as one
@@ -175,7 +176,7 @@ export function missingChains(days: Day[], router: Router = ROUTER): RoadChain[]
   const out: RoadChain[] = [];
   const most = PROVIDERS[router.kind].maxPoints;
   days.forEach((d, i) => {
-    const stops = sortStops(d.stops);
+    const stops = sortStops(going(d.stops));
     let run: Stop[] = [];
     let kind: RoutedKind = "drive";
     const flush = () => {
@@ -285,7 +286,7 @@ export async function fetchChain(chain: Stop[], signal?: AbortSignal, router: Ro
 export function applyRoads(days: Day[], roads: { stopId: string; road: RoadLeg }[]): Day[] {
   const byId = new Map(roads.map((r) => [r.stopId, r.road]));
   return days.map((d) => {
-    const sorted = sortStops(d.stops);
+    const sorted = sortStops(going(d.stops));
     let changed = false;
     const stops = d.stops.map((s) => {
       const road = byId.get(s.id);
@@ -306,7 +307,7 @@ export function dayLine(stops: Stop[]): LatLng[] {
 
 /** dayLine plus where each pinned stop sits on it (index into line, by stop id). */
 export function dayLineWithStops(stops: Stop[]): { line: LatLng[]; at: Record<string, number> } {
-  const sorted = sortStops(stops).filter((s) => s.coords);
+  const sorted = sortStops(going(stops)).filter((s) => s.coords);
   const line: LatLng[] = [];
   const at: Record<string, number> = {};
   for (let i = 0; i < sorted.length; i++) {
@@ -339,7 +340,7 @@ export interface DayLeg {
  * routed it on foot, else it is straight. Everything but a drive is drawn dashed.
  */
 export function dayLegs(stops: Stop[]): DayLeg[] {
-  const sorted = sortStops(stops).filter((s) => s.coords);
+  const sorted = sortStops(going(stops)).filter((s) => s.coords);
   const out: DayLeg[] = [];
   for (let i = 0; i < sorted.length - 1; i++) {
     const a = sorted[i];

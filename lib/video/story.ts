@@ -8,6 +8,7 @@ import { dayLineWithStops } from "../roads";
 import { MEMBER_HEX } from "../theme";
 import type { TravelMode } from "../travel";
 import type { LatLng, Member, Photo, Stop, Trip, UserId } from "../types";
+import { going } from "../skipped";
 
 /**
  * A trip video's storyboard, worked out from the trip alone (no drawing here):
@@ -183,8 +184,8 @@ interface Draft {
 function draftDay(trip: Trip, photos: Photo[], n: number, opts: StoryOptions, at: (p: Photo) => number): Draft {
   const d = trip.days[n - 1];
   const en = !!opts.en;
-  const sorted = sortStops(d.stops);
-  const plan = sortStops(opts.plan?.days[n - 1]?.stops ?? d.stops);
+  const sorted = sortStops(going(d.stops));
+  const plan = sortStops(going(opts.plan?.days[n - 1]?.stops ?? d.stops));
   const name = (s: Stop) => shortPlace(stopPlace(s, en));
   const r = dayRoute(sorted);
 
@@ -365,7 +366,7 @@ export function buildStory(trip: Trip, photos: Photo[], opts: StoryOptions): Sto
   const { days, segments, duration } = film;
   const first = nums[0];
   const last = nums[nums.length - 1];
-  const routes = nums.map((n) => dayRoute(sortStops(trip.days[n - 1].stops)));
+  const routes = nums.map((n) => dayRoute(sortStops(going(trip.days[n - 1].stops))));
   const time = routes.map((r) => r.aboutMinutes ?? r.travelMinutes);
   return {
     tripName: trip.name.trim(),

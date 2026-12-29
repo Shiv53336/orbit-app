@@ -22,6 +22,7 @@ import { Icon } from "../../ui/Icon";
 import { useTripData } from "../TripContext";
 import type { PlanActs } from "./acts";
 import { StopPic } from "./StopPic";
+import { going } from "@/lib/skipped";
 
 /** "3 days ago", "2 months ago": how long the trip has been over */
 function ago(days: number): string {
@@ -46,8 +47,8 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
   const empty = trip.days.every((d) => !d.stops.length);
   const place = useTripSpot(trip, online && empty);
 
-  const firstDay = trip.days.findIndex((d) => d.stops.length > 0);
-  const first = firstDay >= 0 ? sortStops(trip.days[firstDay].stops)[0] : null;
+  const firstDay = trip.days.findIndex((d) => going(d.stops).length > 0);
+  const first = firstDay >= 0 ? sortStops(going(trip.days[firstDay].stops))[0] : null;
   const stop = live ? (live.stop ?? live.tomorrow) : phase.phase === "done" ? null : first;
   const pic = stop && <StopPic key={stop.id} stop={stop} className="pl-pic-tile pl-pic-big" />;
 
@@ -184,7 +185,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
         {pic}
         <div className="pl-tk-body">
           <Kick tint={next ? fmtTime(next.time) : undefined}>{next ? "Tomorrow" : last ? "Last day" : "Today"}</Kick>
-          <h2 className="pp-tk-title">{live.count ? todayOver(trip.days[day - 1].stops) : "A free day"}</h2>
+          <h2 className="pp-tk-title">{live.count ? todayOver(going(trip.days[day - 1].stops)) : "A free day"}</h2>
           <p className="pp-note">{next ? `You start at ${stopPlace(next, en)}.` : last ? "That was the last stop of the trip." : "Nothing is planned for tomorrow yet."}</p>
         </div>
       </Ticket>
@@ -212,7 +213,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
 
 /** "3 km": how far a stop is from the one before it that day; "" for the first, or when it isn't known */
 function wayTo(dayStops: Stop[], stop: Stop, unit: ReturnType<typeof useDistanceUnit>): string {
-  const stops = sortStops(dayStops);
+  const stops = sortStops(going(dayStops));
   const leg = dayRoute(stops).legs[stops.findIndex((s) => s.id === stop.id) - 1];
   return leg && !leg.suspect ? fmtKm(leg.km, leg.estimated, unit) : "";
 }

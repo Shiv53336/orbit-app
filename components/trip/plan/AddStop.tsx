@@ -25,6 +25,7 @@ import { useTripData } from "../TripContext";
 import { DEFAULT_TITLE } from "./acts";
 import { FindPlace, type FoundPlace } from "./FindPlace";
 import { MoreFields, useMoreFields } from "./MoreFields";
+import { going } from "@/lib/skipped";
 
 export interface AddStopProps {
   /** The stop to change, or null for a new one */
@@ -201,7 +202,7 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
   const today = phase.phase === "live" ? phase.day : null;
   const nowMin = today === toDay ? tripMinutes(trip, new Date()) : null;
   const total = trip.days.length;
-  const onDay = useCallback((n: number) => sortStops(trip.days[n - 1]?.stops ?? []).filter((s) => s.id !== id), [trip.days, id]);
+  const onDay = useCallback((n: number) => sortStops(going(trip.days[n - 1]?.stops ?? [])).filter((s) => s.id !== id), [trip.days, id]);
   const others = useMemo(() => onDay(toDay), [onDay, toDay]);
   const here = { coords: more.coords, stayMin: more.stayMin, closesAt: more.closesAt || null };
   const nameOf = (s: Stop) => stopPlace(s, en);

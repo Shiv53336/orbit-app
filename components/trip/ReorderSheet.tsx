@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { dayDate, fmtTime, sortStops } from "@/lib/dates";
 import { dateOf, sayDay, weekdayOf } from "@/lib/planWords";
 import { moveStopToDay, setTimes, undoAll } from "@/lib/ops";
 import { closingTrouble, fixedStops, movable, movedOrder, newTimes } from "@/lib/planOrder";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
+import { going } from "@/lib/skipped";
 import type { Stop } from "@/lib/types";
+import { edgeScroll } from "../ui/edgeScroll";
 import { Icon } from "../ui/Icon";
 import { PaperButton } from "../paper";
 import { Sheet } from "../ui/Sheet";
@@ -16,9 +18,6 @@ import { ClosingTrouble, LOCKED_SAYS } from "./plan/DayStops";
 import { LineIcon } from "./plan/StopPic";
 import { useTripData } from "./TripContext";
 
-/** Each row is this tall, so a drag can tell which row the finger is over. */
-const ROW = 68;
-
 /**
  * Reorder one day: drag a stop by its handle (or use the arrows). The day keeps its times
  * and the stops move between them; one with a fixed time keeps its own (lib/planOrder.ts). Tick stops to move
@@ -27,7 +26,7 @@ const ROW = 68;
 export function ReorderSheet({ day, onClose }: { day: number; onClose: () => void }) {
   const { trip, docs } = useTripData();
   const [en] = usePlanEnglish(trip);
-  const original = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
+  const original = useMemo(() => sortStops(going(trip.days[day - 1]?.stops ?? [])), [trip.days, day]);
   // Here a finished stop can still change places, as it always could: only a fixed time stays
   const stays = useMemo(() => fixedStops(original), [original]);
   const [order, setOrder] = useState<Stop[]>(original);
@@ -44,17 +43,42 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
   );
   const changed = order.some((s, i) => s.id !== original[i]?.id);
 
+  const list = useRef<HTMLDivElement>(null);
+  const finger = useRef(0);
+  const edge = useRef<ReturnType<typeof edgeScroll> | null>(null);
+  useEffect(() => () => edge.current?.stop(), []);
+  function start(e: ReactPointerEvent, id: string, over: number) {
+    e.preventDefault();
+    list.current?.setPointerCapture(e.pointerId);
+    const box = list.current?.closest<HTMLElement>(".overflow-y-auto");
+    finger.current = e.clientY;
+    edge.current = box ? edgeScroll(box, () => latest.current()) : null;
+    setDrag({ id, over });
+  }
   function onMove(e: ReactPointerEvent<HTMLDivElement>) {
     if (!drag) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const row = (e.clientY - box.top) / ROW - 0.5;
-    // The nearest row whose stop can change places
-    const at = free.map((s) => order.indexOf(s));
-    const over = at.reduce((best, r, k) => (Math.abs(r - row) < Math.abs(at[best] - row) ? k : best), 0);
+    finger.current = e.clientY;
+    edge.current?.drag(e.clientY);
+    follow();
+  }
+  /** Rows are as tall as their words: the dragged one takes the next place once the finger is past the middle of the row there */
+  function follow() {
+    if (!drag || !list.current) return;
+    const open = movable(placed, stays);
+    const middle = (k: number) => {
+      const r = list.current!.children[placed.indexOf(open[k])].getBoundingClientRect();
+      return r.top + r.height / 2;
+    };
+    let over = drag.over;
+    while (over < open.length - 1 && finger.current > middle(over + 1)) over++;
+    if (over === drag.over) while (over > 0 && finger.current < middle(over - 1)) over--;
     if (over !== drag.over) setDrag({ ...drag, over });
   }
+  const latest = useRef(follow);
+  latest.current = follow;
 
   function drop() {
+    edge.current?.stop();
     if (!drag) return;
     setOrder(placed);
     setDrag(null);
@@ -97,6 +121,8 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
     <Sheet
       open
       onClose={onClose}
+      guard
+      dirty={changed}
       title={
         <span className="pl-sht">
           Move several stops
@@ -126,7 +152,7 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
       }
     >
       <p className="pl-p -mt-1">{otherDays.length ? "Tick stops to put them on another day together. " : ""}To change the order, drag a stop by its grip or use the arrows: the day keeps its times.</p>
-      <div onPointerMove={onMove} onPointerUp={drop} onPointerCancel={() => setDrag(null)} className={cn("relative", drag && "touch-none select-none")} role="list" aria-label={`Stops on Day ${day}`}>
+      <div ref={list} onPointerMove={onMove} onPointerUp={drop} onPointerCancel={() => (edge.current?.stop(), setDrag(null))} className={cn("relative", drag && "touch-none select-none")} role="list" aria-label={`Stops on Day ${day}`}>
         {placed.map((s) => {
           const isDragged = drag?.id === s.id;
           const sel = selected.includes(s.id);
@@ -138,8 +164,7 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
             <div
               key={s.id}
               role="listitem"
-              style={{ height: ROW }}
-              className={cn("flex items-center gap-1 rounded-xl px-1 -mx-1 transition-colors", isDragged ? "bg-orbit-50 shadow-lg" : sel ? "bg-gold-50" : "")}
+              className={cn("pl-many", isDragged ? "bg-orbit-50 shadow-lg" : sel ? "bg-gold-50" : "")}
             >
               <button
                 type="button"
@@ -152,18 +177,18 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
                   {sel && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} />}
                 </span>
               </button>
-              <span className="flex-1 min-w-0">
+              <span className="pl-many-n">
                 <span className="pl-tm">{fmtTime(s.time)}</span>
-                <span className="block t-body !leading-tight font-bold text-ink line-clamp-2">{name}</span>
-                {problem && <span className="block t-label truncate font-semibold text-danger">{problem.missed ? "Closed by then" : "Closes too soon"}</span>}
-                {stays.has(s.id) && !problem && <span className="block t-label truncate font-medium text-muted">Fixed time</span>}
+                <span className="block t-body !leading-tight font-bold text-ink [overflow-wrap:anywhere]">{name}</span>
+                {problem && <span className="block t-label font-semibold text-danger">{problem.missed ? "Closed by then" : "Closes too soon"}</span>}
+                {stays.has(s.id) && !problem && <span className="block t-label font-medium text-muted">Fixed time</span>}
               </span>
               {at < 0 ? (
                 <span role="img" aria-label="Fixed time, it stays here" className="w-10 h-12 flex items-center justify-center text-muted shrink-0">
                   <Icon name="lock" className="w-5 h-5" strokeWidth={1.9} />
                 </span>
               ) : (
-                <>
+                <span className="pl-many-go">
                   <button type="button" disabled={at === 0} onClick={() => go(-1)} aria-label={`Move ${name} up`} className="w-11 h-11 -mx-0.5 flex items-center justify-center text-orbit-700 disabled:opacity-45 shrink-0">
                     <Icon name="chevronDown" className="w-[18px] h-[18px] rotate-180" strokeWidth={2.4} />
                   </button>
@@ -171,16 +196,13 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
                     <Icon name="chevronDown" className="w-[18px] h-[18px]" strokeWidth={2.4} />
                   </button>
                   <span
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      setDrag({ id: s.id, over: at });
-                    }}
+                    onPointerDown={(e) => start(e, s.id, at)}
                     aria-hidden
                     className="w-10 h-12 flex items-center justify-center text-muted cursor-grab touch-none shrink-0"
                   >
                     <LineIcon name="grip" className="w-5 h-5" />
                   </span>
-                </>
+                </span>
               )}
             </div>
           );

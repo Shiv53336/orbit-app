@@ -431,6 +431,17 @@
   color: var(--color-muted);
   font-weight: 600;
 }
+/* Left out today: still in the day, with its note, until someone puts it back */
+.pl-out .pl-im {
+  filter: grayscale(1);
+}
+.pl-out .pl-sb b {
+  text-decoration: line-through;
+}
+.pl-ex .pl-back {
+  flex-basis: 100%;
+  font-size: 0.875rem;
+}
 .pl-ex {
   position: relative;
   display: flex;
@@ -609,6 +620,33 @@
   padding: 0 7px;
   border-radius: 16px;
   animation: stop-flash 2.6s ease-out;
+}
+
+/* Move several stops: a row as tall as its words. The name keeps ten letters' room; with large text the arrows go under it. */
+.pl-many {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  min-height: 68px;
+  margin: 0 -4px;
+  padding: 7px 4px;
+  border-radius: 12px;
+  transition: background-color 0.15s;
+}
+.pl-many + .pl-many {
+  border-top: 1px solid var(--color-line);
+}
+.pl-many-n {
+  flex: 1 1 8.6em;
+  min-width: 0;
+  font-size: 0.9375rem;
+}
+.pl-many-go {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: auto;
 }
 
 /* ---------- A line with a red edge and what to do about it ---------- */
@@ -830,10 +868,12 @@
   border-color: var(--color-orbit-600);
   color: #fff;
 }
+/* The name keeps ten letters' room; with large text the times go under it */
 .pl-lt > li {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 0 10px;
   padding: 9px 0;
   border-bottom: 1px solid var(--color-line);
   font-size: 0.875rem;
@@ -843,7 +883,7 @@
   border-bottom: 0;
 }
 .pl-lt > li > span {
-  flex: 1;
+  flex: 1 1 9em;
   min-width: 0;
   font-size: 0.9375rem;
   font-weight: 600;
@@ -859,11 +899,14 @@
   color: var(--pp-warn-ink);
 }
 .pl-lt s {
+  margin-right: 6px;
+  font-weight: 500;
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .pl-lt b {
+  flex: 1 0 auto;
   min-width: 68px;
   text-align: right;
   font-weight: 700;
@@ -1028,7 +1071,7 @@
   flex: none;
   width: 20px;
   height: 20px;
-  color: var(--color-ink);
+  color: var(--color-control);
 }
 
 /* ---------- Map ---------- */

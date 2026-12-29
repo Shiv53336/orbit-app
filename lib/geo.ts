@@ -5,6 +5,7 @@ import { OFF_ROAD, isRoadMode, legMode, type TravelMode } from "./travel";
 import type { Day, LatLng, Leg, Stop, Trip } from "./types";
 import { fmtDistance, getDistanceUnit, type DistanceUnit } from "./units";
 import { haversineKm } from "./haversine";
+import { going } from "./skipped";
 
 export { haversineKm };
 
@@ -261,7 +262,8 @@ export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[])
   let ruled = false;
   let aboutUnknown = false;
   for (const d of trip.days) {
-    const r = dayRoute(sort(d.stops));
+    const day = going(d.stops);
+    const r = dayRoute(sort(day));
     km += r.km;
     minutes += r.minutes;
     travelMinutes += r.travelMinutes;
@@ -270,7 +272,7 @@ export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[])
     about += r.aboutMinutes ?? r.travelMinutes;
     ruled ||= !!r.aboutMinutes;
     if (r.km >= 1 && !(r.aboutMinutes ?? r.travelMinutes)) aboutUnknown = true;
-    stops += d.stops.length;
+    stops += day.length;
     estimated ||= r.estimated;
     known ||= r.known;
   }
@@ -344,7 +346,8 @@ export interface DayLink {
  * has two pinned stops. A day with more stops than Google takes keeps the first, the last and an even pick of
  * the rest.
  */
-export function mapsDayLink(stops: Stop[]): DayLink | null {
+export function mapsDayLink(dayStops: Stop[]): DayLink | null {
+  const stops = going(dayStops);
   const runs: Stop[][] = [[]];
   stops.forEach((s, i) => {
     if (i > 0 && legMode(stops[i - 1], s) === "flight") runs.push([]);

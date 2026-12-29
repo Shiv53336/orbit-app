@@ -1,5 +1,6 @@
 import { tripClock, tripMinutes } from "./tripClock";
 import type { Day, Stop, Trip } from "./types";
+import { going } from "./skipped";
 
 const DAY_MS = 86_400_000;
 
@@ -202,12 +203,11 @@ export function fmtTime(hhmm: string): string {
   return `${h12}:${String(m || 0).padStart(2, "0")} ${suffix}`;
 }
 
-/** Minutes since midnight (may run past 24h after a delay) -> "4:30 PM", "1:15 AM (+1)" */
+/** Minutes since midnight (may run past 24h after a delay) -> "4:30 PM", "1:15 AM". Which night is clear from the rest of the day. */
 export function fmtMinutes(total: number): string {
-  const days = Math.floor(total / 1440);
   const min = ((total % 1440) + 1440) % 1440;
   const hhmm = `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
-  return fmtTime(hhmm) + (days > 0 ? ` (+${days})` : "");
+  return fmtTime(hhmm);
 }
 
 /** "30 min", "1 hour", "2 h 30 min": how Running late says how long, in its buttons, its reasons and its messages. */
@@ -305,5 +305,8 @@ export function dayProgress(trip: Pick<Trip, "startDate" | "days">, now: Date): 
   const phase = tripPhase(trip as Trip, now);
   if (phase.phase === "done") return trip.days.map(() => 1);
   if (phase.phase !== "live") return trip.days.map(() => 0);
-  return trip.days.map((d, i) => (i + 1 < phase.day ? 1 : i + 1 > phase.day || !d.stops.length ? 0 : d.stops.filter((s) => s.done).length / d.stops.length));
+  return trip.days.map((d, i) => {
+    const stops = going(d.stops);
+    return i + 1 < phase.day ? 1 : i + 1 > phase.day || !stops.length ? 0 : stops.filter((s) => s.done).length / stops.length;
+  });
 }
