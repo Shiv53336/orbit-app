@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { activityFor } from "@/lib/activity";
+import { noteWhoIsIn } from "@/lib/joinedSeen";
 import { byDay, splitActivity, stillAhead, withFaces, type FacedItem } from "@/lib/activityFaces";
 import { canEditPlan } from "@/lib/agency";
 import { bookingStatus, statusPatch } from "@/lib/bookings";
@@ -10,10 +11,8 @@ import { fmtKm, navigateUrl } from "@/lib/geo";
 import { oneLine } from "@/lib/homeTrip";
 import { useBlobUrl, useCollection, useLoadedCollection, useNow } from "@/lib/hooks";
 import { WIDE_MIN } from "@/lib/desk";
-import { isNative } from "@/lib/native";
 import { OWE_LATER_MS, oweItems, oweTime } from "@/lib/owe";
 import { usePlanEnglish } from "@/lib/planText";
-import { askPush, pushState } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import { aroundOf, stopArt } from "@/lib/stopArt";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
@@ -32,10 +31,11 @@ import { JoinCard } from "./home/JoinCard";
 import { HomeIcon } from "./home/icons";
 import { leaveCard } from "./home/leave";
 import { openTrip } from "./home/open";
+import { PhoneAlertsRow, useAlerts } from "./PhoneAlertsRow";
 import "./home/home.css";
 
 /** Watches one trip and reports what others did in it. Renders nothing. */
-function TripFeed({ trip, userId, onItems }: { trip: Trip; userId: UserId; onItems: (tripId: string, items: FacedItem[]) => void }) {
+function TripFeed({ trip, userId, seenAt, onItems }: { trip: Trip; userId: UserId; seenAt: number; onItems: (tripId: string, items: FacedItem[]) => void }) {
   const expenses = useCollection(trip.id, "expenses");
   const docs = useCollection(trip.id, "docs");
   const photos = useCollection(trip.id, "photos");
@@ -47,15 +47,15 @@ function TripFeed({ trip, userId, onItems }: { trip: Trip; userId: UserId; onIte
   const later = useSyncExternalStore(subscribePrefs, () => getPrefs().oweLater?.[trip.id] ?? 0, () => 0);
   const settle = oweTime(trip, now) && later <= now.getTime();
   const items = useMemo(() => {
-    const data = { expenses, docs, photos, bookings, moneyLog };
-    return [...withFaces(activityFor(trip, userId, data, Date.now()), trip, data), ...(settle && payments ? oweItems(trip, userId, expenses, payments) : [])];
-  }, [trip, userId, expenses, docs, photos, bookings, moneyLog, payments, settle]);
+    const data = { expenses, docs, photos, bookings, moneyLog, payments: payments ?? [] };
+    return [...withFaces(activityFor(trip, userId, data, Date.now(), seenAt, noteWhoIsIn(trip)), trip, data), ...(settle && payments ? oweItems(trip, userId, expenses, payments) : [])];
+  }, [trip, userId, expenses, docs, photos, bookings, moneyLog, payments, settle, seenAt]);
   useEffect(() => onItems(trip.id, items), [trip.id, items, onItems]);
   return null;
 }
 
-/** Collects activity across the trips that matter right now (live and coming up). */
-export function ActivityFeeds({ trips, userId, onChange }: { trips: Trip[]; userId: UserId; onChange: (items: FacedItem[]) => void }) {
+/** Collects activity across the trips that matter right now (live and coming up). `seenAt`: when the reader last looked, so what is new gets a line of its own. */
+export function ActivityFeeds({ trips, userId, seenAt, onChange }: { trips: Trip[]; userId: UserId; seenAt: number; onChange: (items: FacedItem[]) => void }) {
   const [byTrip, setByTrip] = useState<Record<string, FacedItem[]>>({});
   const [report] = useState(() => (tripId: string, items: FacedItem[]) => setByTrip((m) => (m[tripId] === items ? m : { ...m, [tripId]: items })));
   const ids = trips.map((t) => t.id).join(",");
@@ -71,26 +71,10 @@ export function ActivityFeeds({ trips, userId, onChange }: { trips: Trip[]; user
   return (
     <>
       {trips.map((t) => (
-        <TripFeed key={t.id} trip={t} userId={userId} onItems={report} />
+        <TripFeed key={t.id} trip={t} userId={userId} seenAt={seenAt} onItems={report} />
       ))}
     </>
   );
-}
-
-/**
- * Whether this phone gets alerts. "ask": it can be turned on here. "off": it was refused, so only the phone's own
- * settings can change it. null in a browser, and until the phone has answered: Orbit can't know, so nothing is said.
- */
-function useAlerts(): ["on" | "ask" | "off" | null, (s: "on" | "off") => void] {
-  const [state, setState] = useState<"on" | "ask" | "off" | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void pushState().then((s) => alive && setState(s === "off" && !(isNative() && repo().kind === "firebase") ? null : s));
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return [state, setState];
 }
 
 /**
@@ -223,7 +207,7 @@ function UrgentCard({ item, booking, trip, now, many, userId, go }: { item: Face
   );
 }
 
-const BADGE = { users: "users", card: "wallet", file: "lock", image: "image", check: "check", timer: "clock" } as const;
+const BADGE = { users: "users", card: "wallet", file: "lock", image: "image", check: "check", timer: "clock", map: "map", bell: "bell" } as const;
 
 function PhotoThumb({ blobKey }: { blobKey: string }) {
   const url = useBlobUrl(blobKey);
@@ -274,12 +258,20 @@ function NewsRow({ item, fresh, dated, many, onOpen }: { item: FacedItem; fresh:
   );
 }
 
+/** Where a line leads inside its tab: the day that changed, that expense, that paper */
+const landing = (it: FacedItem) => ({
+  ...(it.face.day ? { day: it.face.day } : {}),
+  ...(it.open && "expense" in it.open ? { openExpense: it.open.expense } : {}),
+  ...(it.open && "doc" in it.open ? { openDoc: it.open.doc } : {}),
+});
+
 /**
  * Everything others did in the trips that matter now, over Home. What needs an answer comes first (when to leave,
  * an urgent booking, someone who wants to join), then the news by day; what is new since last time is marked.
  */
 export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen, onClose }: { items: FacedItem[]; trips: Trip[]; now: Date; seenAt: number; userId: UserId; onSeen: (at: number) => void; onClose: () => void }) {
-  const [alerts, setAlerts] = useAlerts();
+  const { state: alerts, turnOn } = useAlerts(userId);
+  const alertsOff = !!alerts && alerts !== "on";
   const heading = useRef<HTMLHeadingElement>(null);
   useScreen(heading, onClose);
   const { needs, news } = splitActivity(items);
@@ -319,23 +311,16 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
               Notifications
             </h1>
           </header>
-          {(alerts === "ask" || alerts === "off") && (
+          {alertsOff && (
             <section className="hm-off" aria-label="Phone alerts">
               <HomeIcon name="bell" className="w-6 h-6" />
               <span>
                 <b>Phone alerts are off</b>
-                <small>{alerts === "ask" ? "You could miss plan changes" : "Turn them on in your phone's settings"}</small>
+                <small>{alerts === "off" ? "Turn them on in your phone's settings" : alerts === "failed" ? "This phone couldn't be set up" : "You could miss a change of time"}</small>
               </span>
-              {alerts === "ask" && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const on = await askPush(userId);
-                    setAlerts(on ? "on" : "off");
-                    toast(on ? "Phone alerts are on" : "Phone alerts stay off");
-                  }}
-                >
-                  Turn on
+              {alerts !== "off" && (
+                <button type="button" disabled={alerts === "busy"} aria-busy={alerts === "busy" || undefined} onClick={() => void turnOn()}>
+                  {alerts === "busy" ? "Turning on…" : alerts === "failed" ? "Try again" : "Turn on"}
                 </button>
               )}
             </section>
@@ -381,7 +366,7 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
                           fresh={it.at > seenAt}
                           dated={g.title === "Earlier" && toISODate(new Date(it.at)) !== today}
                           many={many}
-                          onOpen={() => go(() => it.tab !== "hub" && openTrip({ id: it.tripId }, it.face.day ? { day: it.face.day } : undefined, it.tab))}
+                          onOpen={() => go(() => it.tab !== "hub" && openTrip({ id: it.tripId }, landing(it), it.tab))}
                         />
                       </li>
                     ))}
@@ -390,7 +375,13 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
               ))}
             </>
           )}
-          <div className="h-7" />
+          {/* On: the way to turn them off again. Off, the card at the top says it */}
+          {alerts === "on" && (
+            <section aria-label="Phone alerts" className="hm-alerts">
+              <PhoneAlertsRow userId={userId} card />
+            </section>
+          )}
+          <div className="hm-end" />
         </div>
       </div>
     </Overlay>

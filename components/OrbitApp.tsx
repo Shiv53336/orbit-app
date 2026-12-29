@@ -131,6 +131,12 @@ function Router() {
     return () => clearTimeout(t);
   }, [signedIn]);
 
+  // Phone alerts, on whichever screen Orbit opens: a tapped alert or an invite doesn't pass Home
+  const ready = user?.profileCompletedAt ? user.id : null;
+  useEffect(() => {
+    if (ready) void startPush(ready, (title, body) => toast(body ? `${title}: ${body}` : title));
+  }, [ready]);
+
   // Login, first-time profile and the welcome / access-requested screens
   if (!user || !user.profileCompletedAt || outcome) {
     return <LoginFlow user={user} inviteCode={route.name === "join" ? route.code : null} />;
@@ -165,7 +171,6 @@ function Home({ user }: { user: AppUser }) {
     });
   }, []);
   useEffect(() => {
-    void startPush(user.id, (title, body) => toast(body ? `${title}: ${body}` : title));
     if (repo().kind !== "firebase") return;
     // A new phone brings the agency back from the account; and details changed on another device reach
     // this one at start and when the app comes back to the front (at most once a minute)

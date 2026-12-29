@@ -46,6 +46,8 @@ export interface Member {
   role: "owner" | "member";
   /** Copied from the user's profile so others can pay them via UPI */
   upiId?: string | null;
+  /** When they joined with the invite code. Missing for whoever made the trip, for names without an account, and before Jan 2027. */
+  joinedAt?: number;
   /** Ids this person had on the list before the organiser linked the name to their account: forms signed for the name are theirs */
   was?: string[];
 }
@@ -416,6 +418,22 @@ export interface TripUpdate {
   at: number;
 }
 
+/** One change someone made to the plan, for the others' Notifications (lib/planLog.ts) */
+export interface PlanChange {
+  id: string;
+  by: UserId;
+  at: number;
+  /** many: more than a few stops in one save, `place` holds how many. dates: the trip's first day moved */
+  what: "added" | "removed" | "moved" | "time" | "renamed" | "many" | "dates";
+  /** The stop's id, "" for many and dates */
+  stop: string;
+  place: string;
+  /** 1-based; 0 when it is about more than one day */
+  day: number;
+  /** The new time, "HH:mm" */
+  time?: string;
+}
+
 export interface Trip {
   id: string;
   name: string;
@@ -473,6 +491,8 @@ export interface Trip {
     stops: number;
     at: number;
   } | null;
+  /** What people changed in the plan lately, oldest first (lib/planLog.ts) */
+  planLog?: PlanChange[];
   /** Where the trip goes. One entry for a single place (trips made before Jan 2027 have none); its name finds the trip's picture. */
   destinations?: Destination[];
   /** Set on a trip an agency runs for its clients */

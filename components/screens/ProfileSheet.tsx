@@ -16,6 +16,7 @@ import { Facts, Img, PaperPage, Ticket, useTripPicture } from "../paper";
 import { InfoRow } from "../trip/info/rows";
 import { Icon } from "../ui/Icon";
 import { DeleteAccountSheet } from "./DeleteAccountSheet";
+import { PhoneAlertsRow } from "./PhoneAlertsRow";
 import { PaywallSheet } from "./PaywallSheet";
 import { PlanStatus } from "./paywall/PlanStatus";
 import { radioKeys } from "./paywall/parts";
@@ -120,7 +121,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
             This phone
           </h2>
           <div className="in-box pp-card">
-            {/* PHONE-ALERTS-ROW: <PhoneAlertsRow /> (components/screens/PhoneAlertsRow.tsx) goes here */}
+            <PhoneAlertsRow userId={user.id} />
             <div className="pf-look">
               <b id="pf-look">Look</b>
               <div className="pp-tabs" role="radiogroup" aria-labelledby="pf-look" onKeyDown={radioKeys}>

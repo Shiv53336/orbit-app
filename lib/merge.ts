@@ -1,6 +1,7 @@
 import { sortStops } from "./dates";
 import { mergeGroups, mergeRollCall } from "./groups/sync";
-import type { Day, Stay, Stop, SubGroup, Trip, TripUpdate } from "./types";
+import { trimLog } from "./planLog";
+import type { Day, PlanChange, Stay, Stop, SubGroup, Trip, TripUpdate } from "./types";
 
 /**
  * Three-way merge for a trip document, so two people (or a phone that was offline for hours) can
@@ -215,6 +216,9 @@ export function mergeField<K extends keyof Trip>(key: K, before: Trip[K], after:
         return mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]);
       case "updates":
         return (mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]) as unknown as TripUpdate[]).sort((x, y) => y.at - x.at);
+      case "planLog":
+        // Two people changing the plan at once: both are told
+        return trimLog(mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]) as unknown as PlanChange[]);
       case "pay": {
         const [b, a, t] = [before, after, theirs] as (Pay | null | undefined)[];
         if (!b || !a || !t) return after;

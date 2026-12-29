@@ -86,6 +86,18 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
     setUI({ infoOpen: false, videoOpen: false, packOpen: false });
   }, [ui.infoOpen, ui.videoOpen, ui.packOpen, setUI]);
 
+  // An alert that someone asked to join: it can be here before the request itself is
+  useEffect(() => {
+    if (!ui.askOpen) return;
+    if (pendingRequests) {
+      setInfo(true);
+      setUI({ askOpen: false });
+      return;
+    }
+    const t = setTimeout(() => setUI({ askOpen: false }), 15_000);
+    return () => clearTimeout(t);
+  }, [ui.askOpen, pendingRequests, setUI]);
+
   const online = useOnline();
   const now = useNow(60_000);
   const phase = tripPhase(trip, now);

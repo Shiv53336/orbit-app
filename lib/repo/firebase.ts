@@ -33,6 +33,7 @@ import { nextColor, withoutMemberAccess } from "../members";
 import { same } from "../merge";
 import { copiesToSend } from "../pay/copies";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
+import { planChanged, planLogAfter } from "../planLog";
 import { FREE_TRIP_RETURN_MS } from "../plans";
 import { readJSON, writeJSON } from "../storage";
 import { forgetSafety } from "../safetyFile/phone";
@@ -571,7 +572,10 @@ export class FirebaseRepository implements Repository {
     if (people && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "people"), { people: clean(peopleChange(from.people, people)) }, { merge: true }));
     if (pay && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "pay"), clean(payChange(from.pay, pay)), { merge: true }));
     else if (pay !== undefined) (rest as TripPatch).pay = pay;
-    if (Object.keys(rest).length) await saved(this.writes.write(tripId, from, rest));
+    // What changed in the plan goes along with it, for the others' Notifications
+    const planLog = planLogAfter(from, rest, currentUid());
+    if (Object.keys(rest).length) await saved(this.writes.write(tripId, from, planLog ? { ...rest, planLog } : rest));
+    if (planLog) planChanged(tripId);
   }
 
   /** The trip as it was last shown. */
@@ -698,7 +702,7 @@ export class FirebaseRepository implements Repository {
     await runTransaction(this.db(), async (tx) => {
       const found = (await tx.get(ref)).data() as Trip | undefined;
       if (!found) return;
-      if (found.ownerId !== currentUid()) throw new Error("Only the trip's admin can remove members");
+      if (found.ownerId !== currentUid()) throw new Error("Only the organiser can remove people");
       // Remembered on the trip, so the old invite link doesn't let them straight back in (the server checks it)
       tx.update(ref, { ...withoutMemberAccess(found, userId), removed: [...new Set([...(found.removed ?? []), userId])], updatedAt: Date.now() });
     });

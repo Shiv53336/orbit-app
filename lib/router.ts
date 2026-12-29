@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { normalizeCode } from "./ids";
+import { findCode, normalizeCode } from "./ids";
 import { SITE_URL } from "./legal";
 import type { TabKey } from "./types";
 
@@ -442,12 +442,9 @@ export function useRoute(): Route {
 }
 
 /**
- * Invite code from whatever was pasted: a bare code ("orb-goa7k", "goa7k") or a
- * WhatsApp message containing an invite link ("…/#join-ORB-GOA7K").
+ * Invite code from whatever was typed or pasted: a bare code ("orb-goa7k", "goa7k") or a whole message with an
+ * invite link or a code in it. "" when there is no code in it.
  */
 export function codeFromInput(input: string): string {
-  const link = codeFromLink(input);
-  if (link) return link;
-  const bare = input.match(/\bORB-?[A-Z0-9]{2,12}\b/i);
-  return normalizeCode(bare ? bare[0] : input);
+  return codeFromLink(input) ?? findCode(input) ?? "";
 }

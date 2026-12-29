@@ -723,7 +723,8 @@
   flex: 1;
   min-width: 0;
 }
-.nt-opt > .nt-face {
+.nt-opt > .nt-face,
+.nt-opt > .in-av {
   flex: none;
 }
 .nt-opt b {
@@ -895,14 +896,14 @@
   display: block;
   width: 100%;
   height: 64px;
-  margin: 12px 0 6px;
+  margin: 14px 0 8px;
   padding: 0 10px;
   border: 1.5px solid var(--color-control);
   border-radius: 16px;
   background: var(--color-card);
   color: var(--color-ink);
   text-align: center;
-  font-size: 1.625rem;
+  font-size: calc(1.625rem * var(--fit, 1));
   font-weight: 800;
   letter-spacing: 0.12em;
   text-indent: 0.12em;
@@ -913,11 +914,14 @@
   font-weight: 600;
   opacity: 1;
 }
-/* A whole code ("ORB-GOA7K2M9QPX") or a pasted link has to fit */
-.nt-code-long {
-  font-size: 1.1875rem;
-  letter-spacing: 0.06em;
-  text-indent: 0.06em;
+/* As wide as the code at full size: the box sets its letters by it (components/join/CodeInput.tsx) */
+.nt-code-ruler {
+  position: absolute;
+  white-space: nowrap;
+  font-size: 1.625rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 .nt-code-text {
   font-size: 1rem;

@@ -106,7 +106,7 @@ export function inviteOps(db: Firestore) {
       const snap = await tx.get(trips().doc(tripId));
       if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
       const t = snap.data() as Trip;
-      if (t.ownerId !== uid) throw new InviteError("permission-denied", "Only the trip admin can reset the invite link");
+      if (t.ownerId !== uid) throw new InviteError("permission-denied", "Only the organiser can reset the invite link");
       const old = await tx.get(codes().doc(t.code));
       let code: string | null = null;
       for (let i = 0; i < 8 && !code; i++) {
@@ -159,9 +159,9 @@ export function inviteOps(db: Firestore) {
       if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
       const t = snap.data() as Trip;
       if (t.memberUserIds.includes(uid)) return;
-      if ((t.joinPolicy ?? "open") === "approval") throw new InviteError("failed-precondition", "This trip needs the admin's approval to join");
+      if ((t.joinPolicy ?? "open") === "approval") throw new InviteError("failed-precondition", "The organiser says yes to each new person on this trip. Ask to join instead");
       // Someone the admin removed still has the old link: it lets them ask, not walk back in
-      if ((t.removed ?? []).includes(uid)) throw new InviteError("failed-precondition", "The admin removed you from this trip. Ask to join again and they can let you back in.");
+      if ((t.removed ?? []).includes(uid)) throw new InviteError("failed-precondition", "The organiser removed you from this trip. Ask to join again and they can let you back in.");
       const next = withoutRequest(addMember(t, me, claim), uid);
       tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], updatedAt: Date.now() });
       joined = true;
@@ -200,7 +200,7 @@ export function inviteOps(db: Firestore) {
       const snap = await tx.get(trips().doc(tripId));
       if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
       const t = snap.data() as Trip;
-      if (t.ownerId !== owner) throw new InviteError("permission-denied", "Only the trip admin can approve requests");
+      if (t.ownerId !== owner) throw new InviteError("permission-denied", "Only the organiser can let people in");
       const req = (t.joinRequests ?? []).find((r) => r.userId === userId);
       if (!req) return;
       const now = Date.now();

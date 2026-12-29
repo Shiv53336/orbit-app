@@ -8,7 +8,7 @@ const trip = {
   name: "Goa",
   code: "GOA4K2",
   startDate: "2026-12-05",
-  days: [],
+  days: [{ title: "", stops: [] }, { title: "", stops: [] }, { title: "", stops: [] }],
   theme: "orbit",
   ownerId: "u-me",
   memberUserIds: ["u-me", "u-asha"],

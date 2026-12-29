@@ -15,6 +15,8 @@ import { pushTo } from "./push";
  *   {tripId, kind: "doc", id, count?}      a new shared file or ticket (count: how many were added together)
  *   {tripId, kind: "payment", id}          a settle-up marked as paid: told to the two people it is between
  *   {tripId, kind: "photos", id, count?}   photos added together (id: the last of them)
+ *   {tripId, kind: "plan"}                 what the caller just changed in the plan (Trip.planLog)
+ *   waited: true                           done with no signal, and told now that there is one
  *
  * The caller must be on the trip, and the words come from what is stored (lib/notify.ts),
  * never from the request. Phones register their address in users/{uid}.pushTokens.
@@ -52,7 +54,7 @@ export const notify = onCall({ region: "asia-south1", memory: "256MiB", timeoutS
     if (!item) console.warn(`notify: nothing sent, ${kind} ${id} of trip ${tripId} never arrived`);
   }
   const count = Math.min(kind === "photos" ? 500 : 10, Math.max(1, Math.floor(Number(data.count) || 1)));
-  const msg = buildPush(kind, trip, uid, Date.now(), item, count);
+  const msg = buildPush(kind, trip, uid, Date.now(), item, count, data.waited === true);
   if (!msg) {
     // Said in the log, so "notifications don't come" can be told apart from "there was nobody to tell"
     console.log(`notify: no message for ${kind} on trip ${tripId} (nobody else to tell, or nothing to say)`);
@@ -60,7 +62,7 @@ export const notify = onCall({ region: "asia-south1", memory: "256MiB", timeoutS
   }
 
   try {
-    const sent = await pushTo(msg.to, { title: msg.title, body: msg.body, data: { tripId, tab: msg.tab }, tag: `${tripId}-${kind}` });
+    const sent = await pushTo(msg.to, { title: msg.title, body: msg.body, data: { tripId, tab: msg.tab, open: msg.open ?? "" }, tag: `${tripId}-${kind}` });
     if (sent === 0) console.warn(`notify: ${kind} on trip ${tripId} reached no phone: none of ${msg.to.length} people has notifications turned on`);
     return { sent, people: msg.to.length };
   } catch (e) {

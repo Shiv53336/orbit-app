@@ -61,6 +61,14 @@ export function ExpensesTab() {
     setUI({ settleOpen: false });
   }, [ui.settleOpen, setUI]);
 
+  // A line in Notifications about one expense opens that one, once the expenses are here
+  useEffect(() => {
+    const e = ui.openExpense && expenses.find((x) => x.id === ui.openExpense);
+    if (!e) return;
+    setDetail(e);
+    setUI({ openExpense: null });
+  }, [ui.openExpense, expenses, setUI]);
+
   const currencies = useMemo(() => tripCurrencies(expenses, payments, phoneCurrency()), [expenses, payments]);
   const many = currencies.length > 1;
   const cur = ui.expCurrency && currencies.includes(ui.expCurrency) ? ui.expCurrency : currencies[0];

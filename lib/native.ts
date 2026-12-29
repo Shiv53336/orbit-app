@@ -268,15 +268,18 @@ export async function installLinkHandler(onLink: (url: string) => void): Promise
 
 /**
  * Android hardware back: close the top sheet/dialog first (they all listen for
- * Escape), then a trip tab -> its Plan -> Home -> leave the app (backStep in lib/router.ts).
+ * Escape), then a step the screen itself knows (lib/backButton.ts), then a trip tab -> its Plan -> Home -> leave the app (backStep in lib/router.ts).
  */
 export async function installBackButton(overlayRootId: string): Promise<() => void> {
   if (!isNative()) return () => {};
   const { App } = await import("@capacitor/app");
   const { backStep, belowHash, navigate, parseHash } = await import("./router");
+  const { runBack } = await import("./backButton");
   const handle = await App.addListener("backButton", () => {
     const overlays = document.getElementById(overlayRootId);
-    const step = backStep(!!overlays && overlays.childElementCount > 0, parseHash(window.location.hash), belowHash());
+    const sheet = !!overlays && overlays.childElementCount > 0;
+    if (!sheet && runBack()) return;
+    const step = backStep(sheet, parseHash(window.location.hash), belowHash());
     if (step === "close") window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     else if (step === "exit") App.exitApp();
     // Stepping back to the entry underneath keeps the history short; anything else takes this screen's place
