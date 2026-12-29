@@ -2,6 +2,7 @@ import { dateStyle, dayDate, dayForTimestamp, diffDays, fmtTime, fmtWeekdayMonth
 import { haversineKm } from "./geo";
 import { tripClock } from "./tripClock";
 import type { LatLng, Photo, Trip } from "./types";
+import { going } from "./skipped";
 
 /**
  * When and where on the trip a photo belongs. A camera writes the time on the wall where the photo was taken,
@@ -78,7 +79,7 @@ const AT_KM = 1.5;
  *    is can't be known, and a hotel that is the day's only pin used to take every photo of the day
  */
 export function stopForPhoto(trip: Pick<Trip, "days"> & { startDate?: string }, day: number, taken: number | Date | null, gps: LatLng | null): string | null {
-  const stops = sortStops(trip.days[day - 1]?.stops ?? []);
+  const stops = sortStops(going(trip.days[day - 1]?.stops ?? []));
   if (!stops.length) return null;
   const d = taken === null ? null : new Date(taken);
   // Past midnight on the page of the evening before: after its last stop

@@ -2,6 +2,7 @@ import { tripMinutes } from "./tripClock";
 import { sortStops, stopStatuses, tripPhase } from "./dates";
 import { closingMin } from "./dayTimes";
 import type { Stop, Trip } from "./types";
+import { going } from "./skipped";
 
 export interface LiveStop {
   /** The stop to act on: where the group is, else the next one. Null when nothing is left today. */
@@ -26,7 +27,7 @@ export function liveStop(trip: Pick<Trip, "startDate" | "days">, now: Date, canE
   const phase = tripPhase(trip as Trip, now);
   if (phase.phase !== "live") return null;
   const day = trip.days[phase.day - 1];
-  const stops = sortStops(day?.stops ?? []);
+  const stops = sortStops(going(day?.stops ?? []));
   const statuses = day ? stopStatuses(trip, phase.day, { ...day, stops }, now) : [];
   const at = statuses.indexOf("now");
   const nowMin = tripMinutes(trip, now);
@@ -41,7 +42,7 @@ export function liveStop(trip: Pick<Trip, "startDate" | "days">, now: Date, canE
     earlier: !!open,
     count: stops.length,
     nowMin,
-    tomorrow: sortStops(trip.days[phase.day]?.stops ?? [])[0] ?? null,
+    tomorrow: sortStops(going(trip.days[phase.day]?.stops ?? []))[0] ?? null,
   };
 }
 
