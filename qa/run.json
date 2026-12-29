@@ -1,1 +1,1 @@
-{"phone": "", "jobs": [{"name": "e", "cmd": "bash qa/joint2.sh"}]}
+{"phone": "", "jobs": [{"name": "pins", "cmd": "node --experimental-transform-types --no-warnings --import ./qa/reg.mjs qa/pins2.mjs"}]}

@@ -9,6 +9,7 @@ import type { Day, LatLng, Leg, Stop, Trip } from "./types";
 import { fmtDistance, getDistanceUnit, type DistanceUnit } from "./units";
 import { haversineKm } from "./haversine";
 import { going } from "./skipped";
+import { askPlaces } from "./placeServer";
 
 export { haversineKm };
 
@@ -464,6 +465,8 @@ export interface PlaceHit {
   coords: LatLng;
   /** OpenStreetMap class, e.g. "place:town" or "amenity:place_of_worship" */
   kind?: string;
+  /** Every part of its address: quarter, town, district, state, country */
+  area?: string;
 }
 
 /** How town-like a result is, for a trip's places: towns and cities first, then villages, regions, the rest. */
@@ -478,17 +481,29 @@ function townRank(h: PlaceHit): number {
 
 /** Answers already fetched this session, so retyping or going back to a word is instant */
 const searchCache = new Map<string, PlaceHit[]>();
-const MAX_CACHED = 80;
+const MAX_CACHED = 300;
 
-function cacheKey(q: string, near: LatLng | null | undefined, towns: boolean): string {
-  return `${towns ? "t" : "a"}|${q.trim().toLowerCase()}|${near ? `${near.lat.toFixed(1)},${near.lng.toFixed(1)}` : ""}`;
+/** Only places inside a square round a point */
+export interface Within {
+  at: LatLng;
+  km: number;
+}
+
+const degrees = ({ at, km }: Within) => {
+  const dLat = km / 111.32;
+  const dLng = km / (111.32 * Math.max(0.1, Math.cos((at.lat * Math.PI) / 180)));
+  return [at.lng - dLng, at.lat - dLat, at.lng + dLng, at.lat + dLat].map((n) => n.toFixed(3)).join(",");
+};
+
+function cacheKey(q: string, near: LatLng | null | undefined, towns: boolean, within?: Within): string {
+  return `${towns ? "t" : "a"}|${q.trim().toLowerCase()}|${within ? degrees(within) : near ? `${near.lat.toFixed(1)},${near.lng.toFixed(1)}` : ""}`;
 }
 
 /** Results for this text that were already fetched (no network), or undefined. */
-export function cachedPlaces(query: string, near?: LatLng | null, opts: { towns?: boolean } = {}): PlaceHit[] | undefined {
+export function cachedPlaces(query: string, near?: LatLng | null, opts: { towns?: boolean; within?: Within } = {}): PlaceHit[] | undefined {
   const direct = parseLatLng(query);
   if (direct) return [{ label: `${direct.lat.toFixed(5)}, ${direct.lng.toFixed(5)}`, detail: "Coordinates", coords: direct }];
-  return searchCache.get(cacheKey(query, near, !!opts.towns));
+  return searchCache.get(cacheKey(query, near, !!opts.towns, opts.within));
 }
 
 /** Turns Photon's answer into hits: duplicates dropped, and for a trip's places, towns first. */
@@ -503,31 +518,31 @@ export function placeHits(json: { features?: { geometry?: { coordinates?: [numbe
     const key = `${p.name}|${detail}`.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    hits.push({ label: p.name, detail, coords: { lat: c[1], lng: c[0] }, kind: p.osm_key ? `${p.osm_key}:${p.osm_value ?? ""}` : undefined });
+    hits.push({ label: p.name, detail, coords: { lat: c[1], lng: c[0] }, kind: p.osm_key ? `${p.osm_key}:${p.osm_value ?? ""}` : undefined, area: [p.locality, p.district, p.city, p.county, p.state, p.country].filter(Boolean).join(", ") });
   }
   if (towns) hits.sort((a, b) => townRank(a) - townRank(b));
   return hits;
 }
 
 /**
- * Place search via Photon (OpenStreetMap data, free, no key). Online only;
- * typing "lat, lng" works offline. `towns` puts towns and cities first (a trip's places).
+ * Place search in OpenStreetMap's data, by the server lib/placeServer.ts names (Photon, free, no key). Online only;
+ * typing "lat, lng" works offline. `towns` puts towns and cities first (a trip's places). `within` looks in one area
+ * only. `own`: Orbit looks by itself, so it waits for what people type.
  */
-export async function searchPlaces(query: string, near?: LatLng | null, signal?: AbortSignal, opts: { towns?: boolean } = {}): Promise<PlaceHit[]> {
+export async function searchPlaces(query: string, near?: LatLng | null, signal?: AbortSignal, opts: { towns?: boolean; within?: Within; own?: boolean } = {}): Promise<PlaceHit[]> {
   const known = cachedPlaces(query, near, opts);
   if (known) return known;
   const q = query.trim();
   if (q.length < 2) return [];
-  const params = new URLSearchParams({ q, limit: opts.towns ? "8" : "6", lang: "en" });
-  if (near) {
-    params.set("lat", String(near.lat));
-    params.set("lon", String(near.lng));
+  const params = new URLSearchParams({ q, limit: opts.towns ? "8" : opts.own ? "10" : "6", lang: "en" });
+  const bias = opts.within?.at ?? near;
+  if (bias) {
+    params.set("lat", String(bias.lat));
+    params.set("lon", String(bias.lng));
   }
-  const res = await fetch(`https://photon.komoot.io/api/?${params}`, { signal });
-  if (!res.ok) throw new Error(`Search failed (${res.status})`);
-  const hits = placeHits(await res.json(), !!opts.towns);
-  const key = cacheKey(query, near, !!opts.towns);
-  searchCache.set(key, hits);
+  if (opts.within) params.set("bbox", degrees(opts.within));
+  const hits = placeHits((await askPlaces(params, { signal, typed: !opts.own })) as Parameters<typeof placeHits>[0], !!opts.towns);
+  searchCache.set(cacheKey(query, near, !!opts.towns, opts.within), hits);
   if (searchCache.size > MAX_CACHED) searchCache.delete(searchCache.keys().next().value!);
   return hits;
 }
