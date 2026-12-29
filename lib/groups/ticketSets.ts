@@ -28,7 +28,7 @@ export interface TicketSet {
 
 type TripLike = Pick<Trip, "members" | "agency" | "ownerId">;
 
-/** "Train tickets 2/4" is the second file of "Train tickets" (lib/bookings.ts ticketTitles) */
+/** "Train tickets 2/4" is the second file of "Train tickets" (lib/paperName.ts) */
 const withoutPart = (title: string) => title.replace(/\s+\d+\/\d+$/, "").trim();
 
 /** "Train tickets for", once the name after it is gone */

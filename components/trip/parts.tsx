@@ -238,7 +238,7 @@ export function DayBadge({ day, children }: { day: number; children?: ReactNode 
 
 /** "1 pin to check": legs whose km can't be right for the times (lib/geo legLooksWrong), left out of a km total */
 export function pinsToCheck(n: number): string {
-  return `${n} pin${n === 1 ? "" : "s"} to check`;
+  return `${n}\u00a0pin${n === 1 ? "" : "s"}\u00a0to\u00a0check`;
 }
 
 /** A stop's rule chips: the group's own tags, plus the closing time when one is set. */

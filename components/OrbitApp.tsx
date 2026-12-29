@@ -5,6 +5,7 @@ import { installErrorReporting } from "@/lib/analytics";
 import { paidPlansEnabled } from "@/lib/billing";
 import { useAuthUser, useMounted } from "@/lib/hooks";
 import { clearShared, installBackButton, installLinkHandler, isNative } from "@/lib/native";
+import { resumePurges } from "@/lib/ops";
 import { resumeAll } from "@/lib/photos";
 import { initPurchases } from "@/lib/purchases";
 import { useOutcome } from "@/lib/onboarding";
@@ -125,6 +126,7 @@ function Router() {
         if (first) toast(`${first.lost} ${first.lost === 1 ? "photo wasn't" : "photos weren't"} added to ${first.trip.name} before Orbit closed`, { label: "See which", run: () => navigate({ name: "trip", tripId: first.trip.id, tab: "photos" }) });
       });
       void clearShared();
+      resumePurges();
     }, 1500);
     return () => clearTimeout(t);
   }, [signedIn]);

@@ -320,6 +320,15 @@ export class LocalRepository implements Repository {
     });
   }
 
+  async setTick(tripId: string, itemId: string, userId: string, on: boolean): Promise<void> {
+    this.writeCollection(tripId, "checklist", (col) => {
+      const c = col[itemId];
+      if (!c) return col;
+      const rest = (c.doneBy ?? []).filter((u) => u !== userId);
+      return { ...col, [itemId]: { ...c, doneBy: on ? [...rest, userId] : rest } };
+    });
+  }
+
   async remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void> {
     this.writeCollection(tripId, name, (col) => {
       const next = { ...col };

@@ -686,6 +686,18 @@ export interface TripDoc {
   forUid?: UserId | null;
   createdAt: number;
   createdBy: UserId;
+  /** What is printed on the ticket itself, each in its own place. Its time beats the time the plan gives its stop. */
+  facts?: TicketFacts | null;
+}
+
+/** All of them as they are printed ("C4", "21 to 24"), apart from the time, which is "HH:mm" */
+export interface TicketFacts {
+  time?: string;
+  coach?: string;
+  seats?: string;
+  gate?: string;
+  room?: string;
+  people?: string;
 }
 
 export const BOOKING_TAGS = ["Urgent", "Book Early", "Optional"] as const;
@@ -711,6 +723,10 @@ export interface Booking {
   docId: string | null;
   createdAt: number;
   createdBy: UserId;
+  /** The day it is for: the stop's day, or a whole day picked on its own. Kept when the stop is deleted. */
+  day?: number | null;
+  /** Who takes care of it: a member's id. Missing or null: anyone. */
+  who?: string | null;
 }
 
 /** Prep → Checklists (Documents, Dress Code, Car & Road Prep…) */
@@ -726,6 +742,17 @@ export interface ChecklistItem {
   day?: number | null;
   createdAt: number;
   createdBy: UserId;
+  /** Marked urgent: it goes on a red card at the top until it is done */
+  urgent?: boolean;
+  /** Who takes care of it: a member's id. Missing or null: anyone. */
+  who?: string | null;
+  /**
+   * On an agency trip each traveller ticks the list for themselves: the accounts that did. `done` is then the
+   * agency's own tick. On any other trip the group shares `done`.
+   */
+  doneBy?: UserId[];
+  /** On an agency trip, an item for the agency's own people: travellers don't see it */
+  staff?: boolean;
 }
 
 export interface CollectionMap {
