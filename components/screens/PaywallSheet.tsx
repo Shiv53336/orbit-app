@@ -1,168 +1,78 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { track } from "@/lib/analytics";
-import { readEntitlement, unlockTrip } from "@/lib/billing";
+import { readEntitlement, unlockTrip, unlockWithPro } from "@/lib/billing";
+import { useMyTrips } from "@/lib/hooks";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { isNative } from "@/lib/native";
 import type { ProFeature } from "@/lib/paywall";
-import { FREE_AI_IMPORTS_PER_TRIP, PEOPLE_LIMIT, isProActive, restoreResult, type Entitlement } from "@/lib/plans";
+import { lockedOwnTrips, offerFor, type PaywallReason, type TicketKind } from "@/lib/paywallOffer";
+import { FREE_AI_IMPORTS_PER_TRIP, PEOPLE_LIMIT, PHOTO_LIMIT, restoreResult, type Entitlement } from "@/lib/plans";
 import { buy, loadPrices, PurchaseCancelled, restorePurchases, type PlanPrices, type PurchaseKind } from "@/lib/purchases";
-import type { AppUser } from "@/lib/types";
-import { IconButton } from "../ui/Button";
+import type { AppUser, Trip } from "@/lib/types";
+import { paperBtn } from "../paper";
 import { Icon } from "../ui/Icon";
-import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { RollingNumber } from "../ui/SlidingTabs";
-import { toast, toastError } from "../ui/Toast";
+import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
+import { reducedMotion } from "../ui/motion";
 import { PassReceipt } from "./PassReceipt";
+import { FullScreen, Perks, radioKeys, TICKET_NAME, TicketBar } from "./paywall/parts";
 import { formatLike, readPrice, yearlySaving } from "./priceText";
 
 /**
- * The paywall. Two reasons to open it:
+ * The paywall: "Pick your ticket", as in the approved design. Three reasons to open it:
  *   - "new-trip": an agency's free client trip is used (`big`)
  *   - "unlock":   someone tapped a paid feature, or the trip is out of room for photos or people (tripId)
- * `big`: only a Big Group Pass helps.
+ *   - "profile":  from Profile, for no trip in particular
+ * Which tickets are offered, and in which order, is decided in lib/paywallOffer.ts; `big`: only a Big Group Pass helps.
  * Prices come from Google Play in the person's own currency; until they arrive, or when a product
  * isn't on sale yet, no price is shown rather than one that might be wrong.
  * After a purchase the server counted, a ticket-style receipt shows; Done hands back (onDone).
  */
 
-const PASS_FEATURES = ["200 photos in original quality", "Photos kept online for 6 months after the trip", "Unlimited AI import of PDFs and screenshots", "AI help when you're running late", "Trip video in full HD, without the Orbit mark"];
-const BIG_FEATURES = [`Up to ${PEOPLE_LIMIT.big} people sharing photos`, ...PASS_FEATURES];
-
 const NO_PRICES: PlanPrices = { pass: null, big: null, monthly: null, yearly: null, yearlyTrial: false };
 
 type Period = "monthly" | "yearly";
 
-const FREE_PLAN_LINE = "One person pays once, and everyone on the trip gets it.";
-
-function copyFor(reason: "new-trip" | "unlock", feature?: ProFeature, big = false): { title: string; line: string } {
-  if (big && reason === "new-trip") return { title: "Your next client trip", line: "Your first client trip was free. Each new one needs a Big Group Pass." };
-  if (feature === "people") return { title: "A bigger group", line: `More than ${PEOPLE_LIMIT.normal} people can join and plan for free. To share more photos, the trip needs a Big Group Pass.` };
-  if (feature === "photos") return { title: "Room for more photos", line: FREE_PLAN_LINE };
+/** Why the page opened, where that says more than "Pick your ticket" does */
+function whyOpen(reason: PaywallReason, feature: ProFeature | undefined, only: TicketKind | null): { title: string; line?: string } {
+  if (only === "big" && reason === "new-trip") return { title: "Your next client trip", line: "Your first client trip was free. Each new one needs a Big Group Pass." };
+  if (only === "big") return { title: "A bigger group", line: `More than ${PEOPLE_LIMIT.normal} people can join and plan for free. To share more photos, the trip needs a Big Group Pass, for up to ${PEOPLE_LIMIT.big} people.` };
   if (reason === "new-trip") return { title: "Your free trip is used", line: "Every new trip after your first needs a Trip Pass or Orbit Pro. Trips you join stay free." };
-  if (feature === "ai_import")
-    return { title: "Your free imports are used", line: `Each free trip gets ${FREE_AI_IMPORTS_PER_TRIP} AI imports. A Trip Pass or Orbit Pro removes the limit, for everyone in the trip.` };
-  if (feature === "late_ai") return { title: "Unlock AI help when you're late", line: FREE_PLAN_LINE };
-  if (feature === "video_hd") return { title: "Unlock the full HD trip video", line: FREE_PLAN_LINE };
-  return { title: "Unlock this trip", line: FREE_PLAN_LINE };
+  if (feature === "ai_import") return { title: "Your free imports are used", line: `Each free trip gets ${FREE_AI_IMPORTS_PER_TRIP} AI imports. A ticket gives everyone on the trip more.` };
+  if (feature === "photos") return { title: "Room for more photos" };
+  if (feature === "late_ai") return { title: "AI help when you're late" };
+  if (feature === "video_hd") return { title: "Your trip video in full HD" };
+  return { title: "Pick your ticket" };
 }
 
-/** Gold globe in an open gold orbit with a white moon, for the navy top */
-function OrbitArt() {
-  return (
-    <svg viewBox="0 0 200 200" aria-hidden className="pointer-events-none absolute -right-14 -top-10 w-[230px] pw-float">
-      <defs>
-        <radialGradient id="pw-globe" cx=".38" cy=".35">
-          <stop offset="0" stopColor="#fbe7b0" />
-          <stop offset=".6" stopColor="#e9c46a" />
-          <stop offset="1" stopColor="#b8892c" />
-        </radialGradient>
-      </defs>
-      <circle cx="100" cy="100" r="46" fill="url(#pw-globe)" />
-      <path d="M100 54a46 46 0 0 0 0 92M56 86h88M56 114h88M100 54c-20 14-20 78 0 92" stroke="#14213d" strokeWidth="3" fill="none" opacity=".45" />
-      <path d="M28 130c18 40 150 18 158-62" stroke="#e9c46a" strokeWidth="7" fill="none" strokeLinecap="round" />
-      <circle cx="182" cy="58" r="11" fill="#fff" />
-    </svg>
-  );
+/** Who pays and how often, for the ticket that is ticked */
+function whoPays(kind: PurchaseKind): string {
+  if (kind === "monthly" || kind === "yearly") return `You pay every ${kind === "yearly" ? "year" : "month"}, and everyone on the trips you make gets it.`;
+  return "One person pays once, and everyone on the trip gets it.";
 }
-
-function reducedMotion() {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-}
-
-function Tick({ className }: { className?: string }) {
-  return (
-    <span className={cn("w-5 h-5 rounded-full bg-success-tint text-success flex items-center justify-center shrink-0", className)} aria-hidden>
-      <Icon name="check" className="w-3 h-3" strokeWidth={3.4} />
-    </span>
-  );
-}
-
-/** Where a price goes: a soft block while Google Play answers, then words if it has none. */
-function PriceGap({ waiting, wide = false }: { waiting: boolean; wide?: boolean }) {
-  if (waiting) return <span role="status" aria-label="Loading the price" className={cn("inline-block rounded-lg bg-well animate-pulse align-middle", wide ? "w-28 h-9" : "w-14 h-6")} />;
-  return <span className="t-label font-semibold text-muted tracking-normal">{isNative() ? "No price from Google Play yet" : "Price in Google Play"}</span>;
-}
-
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/**
- * A full-screen dialog over the phone (the paywall and its receipt fill the screen, like a page).
- * Same behaviour as the kit's sheets: named, focus moves in to the heading, Tab stays inside,
- * the screen behind is inert, Escape / Android Back closes it, and focus goes back on close.
- */
-function FullScreen({ label, onClose, className, children }: { label: string; onClose: () => void; className?: string; children: ReactNode }) {
-  useEscape(true, onClose);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-    // Everything behind: the app screen before the overlay root, and older overlays in it
-    const made: Element[] = [];
-    const mark = (n: Element) => {
-      if (n === el || n.hasAttribute("inert")) return;
-      n.setAttribute("inert", "");
-      made.push(n);
-    };
-    const root = document.getElementById(OVERLAY_ROOT_ID);
-    for (let n = root?.previousElementSibling; n; n = n.previousElementSibling) mark(n);
-    if (root) for (const n of Array.from(root.children)) if (!n.contains(el)) mark(n);
-    const h = el.querySelector<HTMLElement>("h2");
-    (h ?? el).setAttribute("tabindex", "-1");
-    (h ?? el).focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
-      const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((n) => n.getClientRects().length > 0);
-      // Moves focus itself: a sheet under this one (the new-trip form) also listens for Tab
-      e.preventDefault();
-      if (!items.length) return;
-      const i = items.indexOf(document.activeElement as HTMLElement);
-      const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : i < 0 || i === items.length - 1 ? 0 : i + 1;
-      items[next].focus();
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      for (const n of made) n.removeAttribute("inert");
-      requestAnimationFrame(() => {
-        const now = document.activeElement;
-        if ((!now || now === document.body || !now.isConnected) && opener?.isConnected && !opener.closest("[inert]")) opener.focus({ preventScroll: true });
-      });
-    };
-  }, []);
-  return (
-    <Overlay>
-      <div ref={box} role="dialog" aria-modal="true" aria-label={label} className={cn("absolute inset-0 z-[70] overflow-y-auto overscroll-contain no-scrollbar outline-none animate-sheet", className)}>
-        {children}
-      </div>
-    </Overlay>
-  );
-}
-
-const goldCta = "w-full min-h-14 rounded-2xl bg-gold-400 hover:bg-gold-500 text-ongold t-body font-extrabold press pw-gold-shadow flex items-center justify-center gap-2";
 
 export function PaywallSheet({
   user,
   reason,
   tripId,
-  tripName,
+  trip,
   feature,
-  big = feature === "people",
+  big,
   entitlement,
   onClose,
   onDone,
 }: {
   user: AppUser;
-  reason: "new-trip" | "unlock";
+  reason: PaywallReason;
   tripId?: string;
-  /** For the receipt: "Trip Pass for <trip>" */
-  tripName?: string;
+  /** With "unlock": the trip, for its name and how many people are on it */
+  trip?: Trip;
   /** Which Pro feature opened it (unlock), for the headline */
   feature?: ProFeature;
-  /** Only a Big Group Pass helps: a group over the normal people limit, or a client trip */
+  /** Only a Big Group Pass helps: a client trip */
   big?: boolean;
   entitlement: Entitlement | null;
   onClose: () => void;
@@ -171,17 +81,27 @@ export function PaywallSheet({
 }) {
   const [prices, setPrices] = useState<PlanPrices | null>(null);
   const [period, setPeriod] = useState<Period>("yearly");
-  const [passPicked, setPassPicked] = useState(true);
-  const pick: PurchaseKind = big ? "big" : passPicked ? "pass" : period;
-  const [busy, setBusy] = useState<string | null>(null);
+  const { tickets, first } = useMemo(() => offerFor({ reason, feature, big, trip, entitlement }), [reason, feature, big, trip, entitlement]);
+  const [picked, setPicked] = useState<TicketKind | null>(null);
+  const ticket = tickets.find((t) => t.kind === picked) ?? tickets.find((t) => t.kind === first) ?? tickets[0];
+  const on = ticket.kind;
+  const pick: PurchaseKind = on === "pro" ? period : on;
+  const [busy, setBusy] = useState<"buy" | "use" | "restore" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [restored, setRestored] = useState<string | null>(null);
+  const answer = useRef<HTMLDivElement>(null);
+  // The answer sits under the tickets: it is brought up above the button that stays at the bottom
+  useEffect(() => {
+    const box = restored ? answer.current?.closest('[role="dialog"]') : null;
+    if (!box || !answer.current) return;
+    const under = answer.current.getBoundingClientRect().bottom - (box.querySelector(".tk-dock")?.getBoundingClientRect().top ?? innerHeight) + 12;
+    if (under > 0) box.scrollBy({ top: under, behavior: reducedMotion() ? "auto" : "smooth" });
+  }, [restored]);
   /** A purchase went through: the button ticks, then the receipt shows */
-  const [paid, setPaid] = useState<{ kind: PurchaseKind; at: number } | null>(null);
+  const [paid, setPaid] = useState<{ kind: PurchaseKind; at: number; others: number } | null>(null);
   const [showReceipt, setShowReceipt] = useState(false);
   const native = isNative();
-  const credits = Math.max(0, (big ? entitlement?.bigCredits : entitlement?.passCredits) ?? 0);
-  const passName = big ? "Big Group Pass" : "Trip Pass";
-  const pro = !big && isProActive(entitlement);
+  const mine = useMyTrips(user.id);
 
   useEffect(() => {
     track("paywall_shown", { reason });
@@ -201,34 +121,42 @@ export function PaywallSheet({
   }, [paid]);
 
   const shown = prices ?? NO_PRICES;
-  const passPrice = big ? shown.big : shown.pass;
+  const waiting = native && prices === null;
   const monthlyP = readPrice(shown.monthly);
   const yearlyP = readPrice(shown.yearly);
   const save = yearlySaving(monthlyP, yearlyP);
-  const currentText = (period === "yearly" ? shown.yearly : shown.monthly) ?? "";
-  const current = period === "yearly" ? yearlyP : monthlyP;
   const twelve = monthlyP && save !== null ? formatLike(monthlyP, monthlyP.value * 12) : null;
+  const priceOf = (k: TicketKind) => (k === "big" ? shown.big : k === "pass" ? shown.pass : period === "yearly" ? shown.yearly : shown.monthly);
+  const price = priceOf(on);
+  // Only used where a pass can go to a trip right away
+  const use = ticket.have > 0 && reason === "unlock";
 
-  /** Unlocks the trip when the paywall was opened from one */
+  /** Unlocks the trip the page was opened from */
   async function applyToTrip() {
-    if (reason === "unlock" && tripId) {
-      await unlockTrip(tripId, big);
-      track("trip_unlocked", { via: pro || pick === "monthly" || pick === "yearly" ? "pro" : big ? "big" : "pass", feature: feature ?? "menu" });
-      toast("Unlocked for the whole group");
-    }
+    if (reason !== "unlock" || !tripId) return;
+    await unlockTrip(tripId, on === "big");
+    track("trip_unlocked", { via: on, feature: feature ?? "menu" });
   }
 
   async function purchase() {
     const kind = pick;
     setBusy("buy");
     setError(null);
+    setRestored(null);
     try {
       await buy(kind, user.id);
-      toast(kind === "pass" || kind === "big" ? `${passName} added` : "Welcome to Orbit Pro");
-      await applyToTrip();
-      setPaid({ kind, at: Date.now() });
     } catch (e) {
       if (!(e instanceof PurchaseCancelled)) setError((e as Error).message || "The purchase didn't go through");
+      setBusy(null);
+      return;
+    }
+    try {
+      await applyToTrip();
+      // Pro covers every trip this person makes, so the ones they made before are unlocked with it
+      const others = on === "pro" ? await unlockWithPro(lockedOwnTrips(mine ?? [], user.id).flatMap((t) => (t.id === tripId ? [] : [t.id]))) : 0;
+      setPaid({ kind, at: Date.now(), others });
+    } catch (e) {
+      setError(`You have your ${TICKET_NAME[on]}, but this trip couldn't be unlocked yet. Nothing more is charged: try again in a moment. (${(e as Error).message})`);
     } finally {
       setBusy(null);
     }
@@ -239,6 +167,7 @@ export function PaywallSheet({
     setError(null);
     try {
       await applyToTrip();
+      toast("Unlocked for everyone on the trip");
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -249,6 +178,8 @@ export function PaywallSheet({
 
   async function restore() {
     setBusy("restore");
+    setError(null);
+    setRestored(null);
     try {
       const before = entitlement;
       await restorePurchases();
@@ -256,246 +187,162 @@ export function PaywallSheet({
       // what is on the account now is compared with what was there (lib/plans.ts restoreResult)
       await new Promise((r) => setTimeout(r, 2500));
       const after = await readEntitlement(user.id);
-      toast(after ? restoreResult(before, after).text : "Couldn't check your purchases. Check your connection and try again.");
+      setRestored(after ? restoreResult(before, after).text : "Couldn't check your purchases. Check your connection and try again.");
     } catch {
-      toastError("Couldn't reach Google Play. Try again in a moment.");
+      setRestored("Couldn't reach Google Play. Try again in a moment.");
     } finally {
       setBusy(null);
     }
   }
 
-  const canUseExisting = reason === "unlock" && (pro || credits > 0);
-  const copy = copyFor(reason, feature, big);
-
-  const finish = () => onDone(paid ? { kind: paid.kind, price: passPrice } : undefined);
-
-  if (paid && showReceipt) {
-    return (
-      <FullScreen label="Payment successful" onClose={finish} className="rcp-bg">
-        <PassReceipt kind={paid.kind} prices={shown} tripName={tripName} reason={reason} at={paid.at} onDone={finish} />
-      </FullScreen>
-    );
-  }
-
-  const ctaLabel = canUseExisting
-    ? busy === "use"
-      ? "Unlocking…"
-      : pro
-        ? "Unlock with Pro"
-        : `Use a ${passName} (${credits} left)`
-    : busy === "buy"
-      ? "Waiting for Google Play…"
-      : paid
-        ? paid.kind === "pass" || paid.kind === "big"
-          ? "Pass ready"
-          : "You're in"
-        : pick === "pass" || pick === "big"
-          ? passPrice
-            ? `Unlock for ${passPrice}`
-            : `Get the ${passName}`
-          : pick === "yearly"
-            ? shown.yearlyTrial
-              ? "Start 7-day free trial"
-              : `Get Pro${shown.yearly ? ` for ${shown.yearly} a year` : ", billed yearly"}`
-            : `Get Pro${shown.monthly ? ` for ${shown.monthly} a month` : ", billed monthly"}`;
-
-  const working = busy === "buy" || busy === "use";
+  const finish = () => onDone(paid ? { kind: paid.kind, price: paid.kind === "pass" ? shown.pass : paid.kind === "big" ? shown.big : null } : undefined);
+  const receipt = !!paid && showReceipt;
+  const why = whyOpen(reason, feature, tickets.length === 1 && on === "big" ? "big" : null);
   const locked = !!busy || !!paid;
-  const close = locked ? () => undefined : onClose;
+  const close = receipt ? finish : locked ? () => undefined : onClose;
+
+  const cta = busy === "use" ? "Unlocking…" : busy === "buy" ? "Waiting for Google Play…" : paid ? (on === "pro" ? "You're in" : "Pass ready") : use ? (on === "pro" ? "Unlock with Orbit Pro" : `Use a ${TICKET_NAME[on]}`) : on === "pro" ? (period === "yearly" && shown.yearlyTrial ? "Start 7-day free trial" : `Get Orbit Pro${price ? ` for ${price} a ${period === "yearly" ? "year" : "month"}` : ""}`) : `Get the ${TICKET_NAME[on]}${price ? ` for ${price}` : ""}`;
+  const terms = use
+    ? "You have already paid for it. Nothing is charged now."
+    : !native
+      ? "You can buy it in the Orbit app from Google Play."
+      : on !== "pro"
+        ? "Paid once through Google Play. It never renews."
+        : period === "yearly" && shown.yearlyTrial
+          ? `Free for 7 days, then ${shown.yearly ?? "billed"} a year through Google Play until you cancel there.`
+          : `Paid through Google Play. It renews every ${period === "yearly" ? "year" : "month"} until you cancel there.`;
 
   return (
-    <FullScreen label={copy.title} onClose={close} className="bg-warmbg">
-      <div className="min-h-full flex flex-col">
-        <div className="pw-top relative overflow-hidden px-5 pt-[calc(var(--safe-t)+18px)] pb-[70px] text-white">
-          <OrbitArt />
-          <IconButton icon="x" label="Close" tone="onDark" onClick={close} disabled={locked} className="relative border border-white/20 backdrop-blur-md" />
-          {/* Narrow enough to wrap before the globe instead of running under it */}
-          <h2 className="relative mt-4 t-hero text-white max-w-[12ch] text-balance outline-none" style={{ fontSize: 30, lineHeight: 1.08, letterSpacing: "-0.03em" }}>
-            {copy.title}
-          </h2>
-          <p className="relative mt-2 t-body pw-sub max-w-[32ch]" style={{ fontSize: 14, lineHeight: 1.5 }}>
-            {copy.line}
-          </p>
-        </div>
-
-        <div className="relative -mt-12 px-4 pb-[18px] flex flex-col gap-3">
-          {!canUseExisting ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setPassPicked(true)}
-                aria-pressed={passPicked}
-                className={cn("w-full rounded-3xl bg-card p-4 text-left shadow-deep outline-[2.5px] outline transition-[outline-color] duration-200", passPicked ? "outline-orbit-700" : "outline-transparent")}
-              >
-                <span className="flex items-center justify-between gap-2">
-                  <b className="t-title text-ink" style={{ fontSize: 17, fontWeight: 800 }}>
-                    {big ? "Big Group Pass" : "Trip Pass"}
-                  </b>
-                  <span className="px-[9px] py-1 rounded-full bg-gold-50 text-gold-800 t-label font-extrabold" style={{ fontSize: 11, lineHeight: "14px" }}>
-                    One payment, no renewal
-                  </span>
-                </span>
-                <span className="mt-2 flex items-baseline gap-2 text-ink" style={{ fontSize: 40, lineHeight: 1.2, fontWeight: 800, letterSpacing: "-0.03em" }}>
-                  <span className="tabular-nums">{passPrice ?? <PriceGap waiting={native && prices === null} wide />}</span>
-                  {passPrice && <span className="t-label font-bold text-muted tracking-normal">once, for the whole group</span>}
-                </span>
-                <span className="mt-3 flex flex-col gap-[9px]">
-                  {(big ? BIG_FEATURES : PASS_FEATURES).map((f) => (
-                    <span key={f} className="flex items-start gap-2.5 t-body font-semibold text-ink" style={{ fontSize: 14, lineHeight: "21px" }}>
-                      <Tick className="mt-px" />
-                      {f}
+    <FullScreen label={receipt ? "Payment successful" : why.title} page={receipt ? "receipt" : "pick"} onClose={close} className={receipt ? "rcp-bg" : "tk-page"}>
+      {receipt ? (
+        <PassReceipt kind={paid.kind} prices={shown} tripName={trip?.name} reason={reason} others={paid.others} at={paid.at} onDone={finish} />
+      ) : (
+        <>
+          <TicketBar onClose={close} disabled={locked} />
+          <div className="tk-body">
+            <h2 className="tk-h outline-none">{why.title}</h2>
+            <p className="tk-lead" aria-live="polite">
+              {why.line ? `${why.line} ` : ""}
+              {!(why.line && tickets.length === 1) && whoPays(pick)}
+            </p>
+            <div role={tickets.length > 1 ? "radiogroup" : undefined} aria-label={tickets.length > 1 ? "Ticket" : undefined} onKeyDown={radioKeys}>
+              {tickets.map((t) => {
+                const sel = t.kind === on;
+                const head = (
+                  <>
+                    {tickets.length > 1 && <span className="tk-dot" aria-hidden>{sel && <Icon name="check" strokeWidth={3.4} />}</span>}
+                    <span className="tk-name">
+                      <b>{TICKET_NAME[t.kind]}</b>
+                      <small>{t.kind === "pro" ? "Every trip you make" : trip ? `Once, for ${trip.name}` : reason === "new-trip" ? "Once, for this trip" : "Once, for one trip"}</small>
+                      {t.tooMany && <small className="tk-not">No photo sharing for {t.tooMany} people</small>}
                     </span>
-                  ))}
-                </span>
-              </button>
-
-              {!big && (
-              <div
-                role="group"
-                aria-label="Orbit Pro"
-                onClick={(e) => !(e.target as HTMLElement).closest("button") && setPassPicked(false)}
-                className={cn("rounded-3xl bg-card p-4 shadow-deep outline-[2.5px] outline transition-[outline-color] duration-200", passPicked ? "outline-transparent" : "outline-orbit-700")}
-              >
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <h3 className="t-title text-ink" style={{ fontSize: 17, fontWeight: 800 }}>
-                    Orbit Pro
-                  </h3>
-                  <span className="px-[9px] py-1 rounded-full bg-gold-50 text-gold-800 t-label font-extrabold" style={{ fontSize: 11, lineHeight: "14px" }}>
-                    All your trips
-                  </span>
-                </div>
-
-                <div role="group" aria-label="Billing period" className="relative grid grid-cols-2 rounded-2xl bg-well p-1">
-                  <span
-                    aria-hidden
-                    className="slide-pill absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-card pw-knob"
-                    style={{ transform: period === "yearly" ? "translateX(100%)" : "none" }}
-                  />
-                  {(["monthly", "yearly"] as const).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      aria-pressed={period === p}
-                      onClick={() => {
-                        setPeriod(p);
-                        setPassPicked(false);
-                      }}
-                      className={cn("relative z-[1] min-h-11 flex items-center justify-center gap-1.5 t-body font-extrabold transition-colors duration-200", period === p ? "text-orbit-700" : "text-muted")}
-                      style={{ fontSize: 14 }}
-                    >
-                      {p === "monthly" ? "Monthly" : "Yearly"}
-                      {p === "yearly" && save !== null && (
-                        <span key={period} className={cn("px-1.5 py-0.5 rounded-md bg-gold-400 text-ongold t-label font-extrabold", period === "yearly" && "animate-pop")} style={{ fontSize: 10, lineHeight: "12px" }}>
-                          Save {save}%
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <p className="flex items-baseline gap-1.5 min-w-0 text-ink" aria-live="polite" style={{ fontSize: 28, lineHeight: 1.2, fontWeight: 800, letterSpacing: "-0.03em" }}>
-                    {current ? (
-                      <RollingNumber value={current.value} format={(n) => (Math.abs(n - current.value) < 0.005 ? currentText : formatLike(current, n))} />
-                    ) : currentText ? (
-                      <span key={period} className="tabular-nums animate-fade-up">
-                        {currentText}
-                      </span>
+                    <span className="tk-price">{t.have > 0 ? <span className="tk-have">{t.kind === "pro" ? "You have it" : `${t.have} left`}</span> : <Price text={priceOf(t.kind)} waiting={waiting} per={t.kind === "pro" ? period : undefined} />}</span>
+                  </>
+                );
+                return (
+                  <div key={t.kind} className={cn("tk", sel && "tk-on")}>
+                    {tickets.length > 1 ? (
+                      <button type="button" role="radio" aria-checked={sel} disabled={locked} onClick={() => setPicked(t.kind)} className="tk-head">
+                        {head}
+                      </button>
                     ) : (
-                      <PriceGap waiting={native && prices === null} wide />
+                      <div className="tk-head">{head}</div>
                     )}
-                    {currentText && <span className="t-label font-bold text-muted tracking-normal">{period === "yearly" ? "a year" : "a month"}</span>}
-                  </p>
-                  {twelve && (
-                    <s className={cn("t-label text-muted tabular-nums", period !== "yearly" && "invisible")} aria-label={`${twelve} for 12 months`}>
-                      {twelve}
-                    </s>
-                  )}
-                </div>
-                <p className="mt-0.5 t-label font-bold text-success min-h-5">
-                  {period === "yearly" ? (shown.yearlyTrial ? "7 days free, then billed yearly" : "Billed yearly. Cancel any time in Google Play.") : "Cancel any time in Google Play."}
-                </p>
-
-                <p className="mt-3 t-label text-muted" style={{ fontSize: 12 }}>
-                  For people who plan often: every trip you make is unlocked, with 1,500 photos in all. Photos stay online while you subscribe, and 90 days after.
-                </p>
-              </div>
-              )}
-
-              <p className="t-label font-semibold text-muted text-center" style={{ fontSize: 12 }}>
-                {native ? "Trips, planning, expenses, 30 photos and the vault stay free." : "Purchases work in the Orbit app from Google Play."}
-              </p>
-            </>
-          ) : (
-            <div className="rounded-3xl bg-card p-4 shadow-deep space-y-3">
-              <div className="flex items-center gap-3">
-                <span className="w-12 h-12 rounded-2xl bg-gold-50 text-gold-800 flex items-center justify-center shrink-0" aria-hidden>
-                  <Icon name={pro ? "star" : "ticket"} className="w-6 h-6" strokeWidth={2} />
-                </span>
-                <span className="min-w-0">
-                  <b className="block t-body font-bold text-ink">{pro ? "You have Orbit Pro" : `You have ${credits} ${passName}${credits === 1 ? "" : "es"}`}</b>
-                  <span className="block t-label text-muted">{pro ? "Unlock this trip with it, at no extra cost." : "Use one on this trip. It gets every feature, for everyone in it."}</span>
-                </span>
-              </div>
-              <ul className="flex flex-col gap-[9px]">
-                {(big ? BIG_FEATURES : PASS_FEATURES).map((f) => (
-                  <li key={f} className="flex items-start gap-2.5 t-body font-semibold text-ink" style={{ fontSize: 14, lineHeight: "21px" }}>
-                    <Tick className="mt-px" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
-              <p className="t-label text-muted" style={{ fontSize: 12 }}>
-                Trips, invites, planning, expenses, 30 photos and the vault stay free.
-              </p>
+                    {sel && (
+                      <div className="tk-in">
+                        {t.tooMany && (
+                          <p className="tk-warn">
+                            {t.tooMany} people have joined this trip. This ticket shares photos between up to {PEOPLE_LIMIT.normal}, so only a Big Group Pass brings photo sharing back.
+                          </p>
+                        )}
+                        {t.kind === "pro" && !t.have && (
+                          <>
+                            <div role="radiogroup" aria-label="How often you pay" className="tk-per" onKeyDown={radioKeys}>
+                              {(["monthly", "yearly"] as const).map((p) => (
+                                <button key={p} type="button" role="radio" aria-checked={period === p} disabled={locked} onClick={() => setPeriod(p)}>
+                                  {p === "monthly" ? "Monthly" : "Yearly"}
+                                  {p === "yearly" && save !== null && <span className="tk-save">Save {save}%</span>}
+                                </button>
+                              ))}
+                            </div>
+                            <p className="tk-when">
+                              {period === "yearly" && twelve && (
+                                <>
+                                  12 months at the monthly price are {twelve}.{" "}
+                                </>
+                              )}
+                              {period === "yearly" && shown.yearlyTrial ? "The first 7 days are free. " : ""}Cancel any time in Google Play.
+                            </p>
+                          </>
+                        )}
+                        <Perks kind={t.kind} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          )}
-
-          {error && (
-            <p role="alert" className="t-label font-semibold text-danger text-center">
-              {error}
+            {on === "pro" && !ticket.have && !!lockedOwnTrips(mine ?? [], user.id).length && <p className="tk-free">The free trips you already made are unlocked with it too.</p>}
+            <p className="tk-free">
+              <b>Always free:</b> your plan, to-do, expenses, the Vault and {PHOTO_LIMIT.free} photos on each trip.
             </p>
-          )}
-
-          {native && !canUseExisting && (
-            <button type="button" onClick={restore} disabled={locked} className="mx-auto min-h-11 px-4 t-label font-bold text-orbit-600 disabled:opacity-45">
-              {busy === "restore" ? "Checking…" : "Restore purchases"}
-            </button>
-          )}
-          <div className="text-center">
-            <p className="t-label text-muted" style={{ fontSize: 11, lineHeight: "16px" }}>
-              Paid through Google Play. Subscriptions renew until you cancel them in Google Play.
-            </p>
-            <p className="t-label text-muted" style={{ fontSize: 11 }}>
-              <a href={TERMS_URL} target={native ? undefined : "_blank"} rel="noopener" className="min-h-11 px-2 inline-flex items-center underline underline-offset-2 hover:text-ink">
+            {native && !use && (
+              <button type="button" onClick={() => void restore()} disabled={locked} className="tk-link">
+                {busy === "restore" ? "Checking Google Play…" : "Restore purchases"}
+              </button>
+            )}
+            <div role="status">
+              {restored && (
+                <div className="tk-say" ref={answer}>
+                  {restored}
+                  <button type="button" onClick={() => setRestored(null)}>
+                    OK
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="tk-foot">
+              <a href={TERMS_URL} target={native ? undefined : "_blank"} rel="noopener">
                 Terms of use
               </a>
-              <span aria-hidden>·</span>
-              <a href={PRIVACY_URL} target={native ? undefined : "_blank"} rel="noopener" className="min-h-11 px-2 inline-flex items-center underline underline-offset-2 hover:text-ink">
+              <a href={PRIVACY_URL} target={native ? undefined : "_blank"} rel="noopener">
                 Privacy policy
               </a>
-            </p>
+            </div>
           </div>
-        </div>
 
-        <div className="pw-cta-fade sticky bottom-0 mt-auto px-4 pt-3.5 pb-[max(1rem,var(--safe-b))]">
-          <button
-            type="button"
-            onClick={canUseExisting ? useWhatIHave : purchase}
-            disabled={locked || (!canUseExisting && !native)}
-            aria-busy={working || undefined}
-            className={cn(goldCta, !paid && "disabled:opacity-45")}
-          >
-            {working && <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin shrink-0" aria-hidden />}
-            {paid && (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
-                <path pathLength={1} d="m5 12 5 5 9-10" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className="draw-line" style={{ animationDuration: "0.45s" }} />
-              </svg>
+          <div className="tk-dock">
+            {error && (
+              <div role="alert" className="tk-say tk-bad mb-3">
+                {error}
+              </div>
             )}
-            <span aria-live="polite">{ctaLabel}</span>
-          </button>
-        </div>
-      </div>
+            <button type="button" onClick={() => void (use ? useWhatIHave() : purchase())} disabled={locked || (!use && !native)} aria-busy={busy === "buy" || busy === "use" || undefined} className={paperBtn("gold", paid ? "!opacity-100" : undefined)}>
+              {(busy === "buy" || busy === "use") && <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin shrink-0" aria-hidden />}
+              {paid && (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
+                  <path pathLength={1} d="m5 12 5 5 9-10" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className="draw-line" style={{ animationDuration: "0.45s" }} />
+                </svg>
+              )}
+              <span aria-live="polite">{cta}</span>
+            </button>
+            <p>{terms}</p>
+          </div>
+        </>
+      )}
     </FullScreen>
+  );
+}
+
+/** A price as Google Play wrote it, or why there is none yet. Between two prices in one style the figures roll. */
+function Price({ text, waiting, per }: { text: string | null; waiting: boolean; per?: Period }): ReactNode {
+  if (waiting) return <span role="status" aria-label="Loading the price" className="tk-wait animate-pulse" />;
+  if (!text) return isNative() ? "No price from Google Play yet" : "Price in Google Play";
+  const p = readPrice(text);
+  return (
+    <>
+      <strong>{p ? <RollingNumber value={p.value} format={(n) => (Math.abs(n - p.value) < 0.005 ? text : formatLike(p, n))} /> : text}</strong>
+      {per ? (per === "yearly" ? "a year" : "a month") : "once"}
+    </>
   );
 }

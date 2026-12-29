@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipText, isValidUpi, stayedInFront, upiPayUrl } from "./upi";
+import { clipText, isValidUpi, stayedInFront, upiPayUrl, usesUpi } from "./upi";
 
 describe("UPI edges", () => {
   it("an ID that ends in a dot or a dash is not one", () => {
@@ -29,4 +29,12 @@ describe("UPI edges", () => {
     expect(stayedInFront(true, "visible")).toBe(false);
     expect(stayedInFront(false, "hidden")).toBe(false);
   });
+});
+
+it("PRO-3: a UPI ID is asked for only where one can be of use", () => {
+  expect(usesUpi({ locale: "en-US", timeZone: "America/New_York" })).toBe(false);
+  expect(usesUpi({ locale: "en-GB", timeZone: "Europe/London" })).toBe(false);
+  expect(usesUpi({ locale: "hi-IN", timeZone: "Asia/Dubai" })).toBe(true);
+  expect(usesUpi({ locale: "en-US", timeZone: "Asia/Calcutta" })).toBe(true);
+  expect(usesUpi({ locale: "en-US", timeZone: "America/New_York", upiId: "asha@upi" })).toBe(true);
 });

@@ -1031,27 +1031,12 @@
 }
 
 /* ===== Paywall, receipt and plan import (PaywallSheet, PassReceipt, ImportFlow) ===== */
-/* The paywall's navy top and the receipt's navy page stay navy in dark mode too */
-.pw-top {
-  background: linear-gradient(165deg, #1f3a68, #14213d 55%, #0b1220);
-}
+/* The receipt's navy page stays navy in dark mode too; the paywall's own look is in components/screens/paywall */
 .pw-sub {
   color: #c3d1ea;
 }
-.pw-knob {
-  box-shadow: 0 2px 8px rgba(20, 33, 61, 0.16);
-}
 .pw-gold-shadow {
   box-shadow: 0 10px 24px -8px rgba(217, 173, 72, 0.6);
-}
-.pw-cta-fade {
-  background: linear-gradient(transparent, var(--color-warmbg) 35%);
-}
-@keyframes pw-float {
-  to { transform: translateY(10px) rotate(-6deg); }
-}
-.pw-float {
-  animation: pw-float 6s ease-in-out infinite alternate;
 }
 .rcp-bg {
   background: radial-gradient(120% 70% at 50% 0%, #1f3a68, #14213d 50%, #0b1220);
@@ -1104,7 +1089,6 @@
 .imp-drop:hover .imp-d2,
 .imp-drop:focus-visible .imp-d2 { translate: 0 -8px; }
 @media (prefers-reduced-motion: reduce) {
-  .pw-float,
   .imp-skel::after,
   .imp-scan {
     animation: none !important;

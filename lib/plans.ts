@@ -61,6 +61,9 @@ export const KEEP_DAYS = { free: 90, pass: 183, proAfter: 90 } as const;
 /** AI imports a free trip gets before the Pro features are needed. */
 export const FREE_AI_IMPORTS_PER_TRIP = 2;
 
+/** AI imports one person can make in a day on a trip that has the Pro features: the server's own limit (functions/src/index.ts). */
+export const AI_IMPORTS_PER_DAY = 25;
+
 /** A free trip deleted within this time, with nobody else on it, gives the free trip back. */
 export const FREE_TRIP_RETURN_MS = 24 * 60 * 60_000;
 

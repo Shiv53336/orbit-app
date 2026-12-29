@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { restoreResult, PEOPLE_LIMIT, accountTag, decideClaim, decideNewTrip, decideUnlock, isProActive, keepUntilFrom, photosKeptUntil, photoStop, proUntilFrom, tripHasPro, tripLimits } from "./plans";
+import { restoreResult, PEOPLE_LIMIT, accountTag, decideClaim, decideNewTrip, decideUnlock, isProActive, keepUntilFrom, photosKeptUntil, photoStop, proUntilFrom, tripHasPro, tripLimits, AI_IMPORTS_PER_DAY } from "./plans";
 
 const NOW = 1_800_000_000_000;
 
@@ -122,6 +122,10 @@ describe("the people limits are kept in one place", () => {
       expect(src, file).toContain("PEOPLE_LIMIT.big");
       expect(src.match(WRITTEN) ?? [], file).toEqual([]);
     }
+  });
+
+  it("PRO-21: the imports a day named on the tickets are the server's own limit", () => {
+    expect(read("functions/src/index.ts")).toContain(`IMPORT_DAILY_LIMIT) || ${AI_IMPORTS_PER_DAY})`);
   });
 
   it("the billing notes for the store say the same", () => {

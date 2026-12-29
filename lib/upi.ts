@@ -1,9 +1,19 @@
+import { regionCurrency } from "./money";
+
 /** UPI virtual payment address, e.g. yourname@upi or 9876543210@ybl */
 // Neither side ends in a dot or a dash: "name@upi." passed, and no UPI app takes it
 const UPI_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,254}[a-zA-Z0-9]@[a-zA-Z][a-zA-Z0-9.-]{0,62}[a-zA-Z0-9]$/;
 
 export function normalizeUpi(v: string): string {
   return v.trim().toLowerCase();
+}
+
+/**
+ * Whether a UPI ID is of any use to this person: UPI pays rupees between Indian bank accounts only. Someone who has
+ * one saved, whose phone is set to India, or who is in India now.
+ */
+export function usesUpi(o: { upiId?: string | null; locale?: string; timeZone?: string }): boolean {
+  return !!o.upiId || regionCurrency(o.locale) === "INR" || o.timeZone === "Asia/Kolkata" || o.timeZone === "Asia/Calcutta";
 }
 
 export function isValidUpi(v: string): boolean {
