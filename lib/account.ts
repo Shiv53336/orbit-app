@@ -1,3 +1,5 @@
+import { APP_ID } from "./legal";
+import { PRODUCTS } from "./plans";
 import type { Trip, UserId } from "./types";
 
 /**
@@ -52,6 +54,31 @@ export function planDeparture(trip: Trip, uid: UserId): Departure {
   return { kind: "update", patch: { members, memberUserIds: others, ownerId, joinRequests, ...(agencyChanged && nextAgency ? { agency: nextAgency } : {}) } };
 }
 
+/** What deleting the account does to this person's trips, to say before they do it: planDeparture's own answers, by trip. */
+export interface LeavesBehind {
+  /** Gone, and nobody else is on them */
+  alone: Trip[];
+  /** Gone for everyone on them: client trips with no tour leader to take over */
+  forAll: Trip[];
+  /** Someone else runs them afterwards */
+  passed: { trip: Trip; to: string }[];
+  /** They stay as they are, without this person */
+  left: Trip[];
+}
+
+export function leavesBehind(trips: Trip[], uid: UserId): LeavesBehind {
+  const out: LeavesBehind = { alone: [], forAll: [], passed: [], left: [] };
+  for (const trip of trips) {
+    const d = planDeparture(trip, uid);
+    if (d.kind === "delete") (trip.memberUserIds.length > 1 ? out.forAll : out.alone).push(trip);
+    else if (d.kind === "update" && trip.memberUserIds.includes(uid)) {
+      if (d.patch.ownerId === trip.ownerId) out.left.push(trip);
+      else out.passed.push({ trip, to: trip.members.find((m) => m.userId === d.patch.ownerId)?.name ?? "Someone else" });
+    }
+  }
+  return out;
+}
+
 /** The exact text the user types to confirm; the function refuses anything else. */
 export const DELETE_CONFIRMATION = "DELETE";
 
@@ -64,8 +91,8 @@ export function deletionWarnings(ent: { proUntil?: number; passCredits?: number;
   return { pro: !!ent?.proUntil && ent.proUntil > now, passes: Math.max(0, ent?.passCredits ?? 0) + Math.max(0, ent?.bigCredits ?? 0) };
 }
 
-/** Google Play's own page for cancelling a subscription. */
-export const PLAY_SUBSCRIPTIONS_URL = "https://play.google.com/store/account/subscriptions";
+/** Google Play's own page for cancelling a subscription, open at Orbit Pro. */
+export const PLAY_SUBSCRIPTIONS_URL = `https://play.google.com/store/account/subscriptions?sku=${PRODUCTS.pro}&package=${APP_ID}`;
 
 /**
  * Deleting an account asks for a sign-in made in the last few minutes. A phone left unlocked, or a session

@@ -20,20 +20,13 @@ export const metadata: Metadata = {
   openGraph: { title, description, siteName: "Orbit", type: "website", images: [{ url: "/icons/icon-512.png", width: 512, height: 512, alt: "Orbit" }] },
 };
 
-/**
- * Runs before the page paints: dark when this browser's Orbit is set to dark, or when it has no
- * setting and the phone is in dark mode. (The app itself sets this once it has loaded; this page
- * doesn't load the app.)
- */
-const THEME = `try{var t=JSON.parse(localStorage.getItem("orbit.v1.prefs")||"{}").theme;if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.classList.add("dark")}catch(e){}`;
-
 /** With a server, the request for the plan starts here too, while the rest of the page is still downloading. */
-const FIRST = process.env.NEXT_PUBLIC_REPO_PROVIDER === "local" ? THEME : `${THEME};${EARLY_FETCH}`;
+const FIRST = process.env.NEXT_PUBLIC_REPO_PROVIDER === "local" ? "" : EARLY_FETCH;
 
 export default function SharedPlanPage() {
   return (
     <>
-      <script dangerouslySetInnerHTML={{ __html: FIRST }} />
+      {FIRST && <script dangerouslySetInnerHTML={{ __html: FIRST }} />}
       <SharedTripPage />
     </>
   );

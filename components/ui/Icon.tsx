@@ -339,6 +339,14 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m3 21 7-7" />
     </>
   ),
+  /** The office of a travel agency, as on the sign-in screen */
+  agency: <path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M2.5 21h19M8 8h3M8 12h3M8 16h3M18 13v.01M18 17v.01" />,
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M9.4 9.2a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 3.8M12 17.3v.01" />
+    </>
+  ),
   chat: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
   send: (
     <>

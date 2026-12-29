@@ -42,7 +42,7 @@ describe("miles or kilometres", () => {
   it("the choice is kept with the device's other preferences, like the theme", () => {
     setDistanceUnit("mi");
     expect(getPrefs().distanceUnit).toBe("mi");
-    expect(getPrefs().theme).toBe("light");
+    expect(getPrefs().theme).toBe("auto"); // not picked yet: as the phone is set
     expect(getDistanceUnit()).toBe("mi");
     // every distance on screen goes through the one helper
     expect(fmtKm(345)).toBe("214 mi");

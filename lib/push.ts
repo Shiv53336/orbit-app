@@ -85,11 +85,18 @@ export async function startPush(uid: UserId, onForeground: (title: string, body:
   }
 }
 
-/** Signing out: this phone stops getting that person's notifications. */
+/** How long signing out waits for the server to forget this phone. With no signal it never answers. */
+const FORGET_MS = 2500;
+
+/** Signing out: this phone stops getting that person's notifications. Never holds the sign-out up for longer than FORGET_MS. */
 export async function stopPush(uid: UserId): Promise<void> {
   startedFor = null;
-  if (token) await saveToken(uid, token, false);
+  const had = token;
   token = null;
+  if (!had) return;
+  // The phone gives its address up too, where Google can be reached
+  void import("@capacitor/push-notifications").then(({ PushNotifications }) => PushNotifications.unregister()).catch(() => undefined);
+  await Promise.race([saveToken(uid, had, false), new Promise((r) => setTimeout(r, FORGET_MS))]);
 }
 
 /** Tell the others on the trip. Never holds up or fails the action it follows. */

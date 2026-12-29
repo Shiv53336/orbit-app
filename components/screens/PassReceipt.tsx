@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { PRODUCTS, PRO_BASE_PLANS } from "@/lib/plans";
+import type { PaywallReason } from "@/lib/paywallOffer";
 import type { PlanPrices, PurchaseKind } from "@/lib/purchases";
 import { cn } from "../ui/cn";
 import { formatLike, readPrice } from "./priceText";
@@ -10,7 +10,7 @@ import { formatLike, readPrice } from "./priceText";
  * The ticket the paywall shows after a purchase the server counted, on a full navy screen:
  * a gold tick that draws itself, what was bought, the amount and when, and a perforated stub
  * that can be pulled down (or torn off with the button under it).
- * Google Play's order id doesn't reach the app, so the stub carries the plan's product id.
+ * Google Play's order id doesn't reach the app, so the stub names the pass.
  */
 
 /** Bar widths for the stub's barcode-like stripes (dark, gap, dark, gap…) */
@@ -50,20 +50,23 @@ function reduced() {
 /** How far down the stub sits once torn */
 const TORN_Y = 90;
 
-const small = { fontSize: 11, lineHeight: "16px" } as const;
+const small = { fontSize: "0.8125rem", lineHeight: 1.35 } as const;
 
 export function PassReceipt({
   kind,
   prices,
   tripName,
   reason,
+  others = 0,
   at,
   onDone,
 }: {
   kind: PurchaseKind;
   prices: PlanPrices;
   tripName?: string;
-  reason: "new-trip" | "unlock";
+  reason: PaywallReason;
+  /** With Orbit Pro: how many other trips of this person were unlocked with it */
+  others?: number;
   at: number;
   onDone: () => void;
 }) {
@@ -76,22 +79,22 @@ export function PassReceipt({
   const trial = kind === "yearly" && prices.yearlyTrial;
 
   const title = isPass ? (isBig ? "Big Group Pass" : "Trip Pass") : kind === "yearly" ? "Orbit Pro, yearly" : "Orbit Pro, monthly";
-  const forTrip = isPass && reason === "unlock" && tripName ? tripName : null;
-  const sub = isPass ? (forTrip ? "Every feature, for everyone in it" : "For your next trip") : "All your trips";
+  // The trip it was bought from is unlocked by now, with Orbit Pro too
+  const forTrip = reason === "unlock" && tripName ? tripName : null;
+  const sub = isPass ? (forTrip ? "Every feature, for everyone in it" : "For one trip") : "Every trip you make";
   const yearly = readPrice(prices.yearly);
   const paid = isPass ? (isBig ? prices.big : prices.pass) : kind === "monthly" ? prices.monthly : trial ? (yearly ? `${formatLike(yearly, 0, 0)} today` : "Free for 7 days") : prices.yearly;
   const headline = isPass ? (reason === "unlock" ? "Unlocked for everyone" : "Your pass is ready") : trial ? "Your free week has started" : "Welcome to Orbit Pro";
   const line = isPass
     ? reason === "new-trip"
       ? "Your next trip has every feature, for everyone in it."
-      : "This trip has every feature now, for everyone in it."
-    : trial
-      ? `Then ${prices.yearly} a year. Cancel any time in Google Play.`
-      : "Every new trip now has every feature.";
+      : reason === "profile"
+        ? "Open a free trip, then Trip info, and unlock it there."
+        : "This trip has every feature now, for everyone in it."
+    : `${forTrip ? `${forTrip} is unlocked${others ? `, and so ${others === 1 ? "is the other trip" : `are the ${others} other trips`} you made` : ""}. New trips you make are too.` : others ? `${others === 1 ? "The trip" : `The ${others} trips`} you made ${others === 1 ? "is" : "are"} unlocked, and new ones are too.` : "Every new trip you make has every feature."}${trial ? ` After 7 days it is ${prices.yearly} a year, until you cancel in Google Play.` : ""}`;
   const when = new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-  const forWhat = isPass ? (forTrip ?? "Your next trip") : "Every new trip";
-  const code = kind === "pass" ? PRODUCTS.tripPass : kind === "big" ? PRODUCTS.bigGroup : `${PRODUCTS.pro} · ${PRO_BASE_PLANS[kind]}`;
-  const doneLabel = reason === "new-trip" ? "Create my trip" : "Back to the trip";
+  const forWhat = isPass ? (forTrip ?? (reason === "new-trip" ? "Your next trip" : "One trip")) : forTrip ? `${forTrip}, and every trip you make` : "Every trip you make";
+  const doneLabel = reason === "new-trip" ? "Create my trip" : reason === "profile" ? "Done" : "Back to the trip";
 
   // The ticket rises in just after the tick (straight in when motion is reduced)
   const [shown, setShown] = useState(reduced);
@@ -135,12 +138,12 @@ export function PassReceipt({
     },
   };
 
-  const field = (label: string, value: string, right = false) => (
-    <div className={cn("mt-3.5 min-w-0", right && "text-right")}>
+  const field = (label: string, value: string, wide = false) => (
+    <div className={cn("mt-3.5 min-w-0", wide && "col-span-full")}>
       <dt className="t-label font-bold text-paper-muted" style={small}>
         {label}
       </dt>
-      <dd className="t-body font-bold tabular-nums truncate" style={{ fontSize: 14 }}>
+      <dd className="t-body font-bold tabular-nums [overflow-wrap:anywhere]">
         {value}
       </dd>
     </div>
@@ -158,7 +161,7 @@ export function PassReceipt({
         <h2 className="t-hero text-white outline-none" style={{ lineHeight: 1.08, letterSpacing: "-0.03em" }}>
           {headline}
         </h2>
-        <p className="t-body pw-sub max-w-[30ch]" style={{ fontSize: 14, lineHeight: 1.5 }}>
+        <p className="t-body pw-sub max-w-[34ch] [overflow-wrap:anywhere]">
           {line}
         </p>
       </div>
@@ -183,19 +186,19 @@ export function PassReceipt({
               <circle cx="33" cy="12" r="2.6" fill="#fff" />
             </svg>
             <span className="min-w-0">
-              <b className="block t-headline truncate" style={{ fontSize: 18, lineHeight: 1.2, letterSpacing: "-0.02em", fontWeight: 700 }}>
+              <b className="block t-headline" style={{ lineHeight: 1.2, letterSpacing: "-0.02em", fontWeight: 700 }}>
                 {title}
               </b>
-              <span className="block t-label text-paper-muted" style={{ fontSize: 12 }}>
+              <span className="block t-label text-paper-muted">
                 {sub}
               </span>
             </span>
           </div>
-          <dl className="grid grid-cols-2 gap-x-2.5">
-            {field("For", forWhat)}
-            {field("Paid", paid ?? "", true)}
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(8.5em,1fr))] gap-x-4">
+            {field("For", forWhat, true)}
+            {paid && field("Paid", paid)}
             {field("Bought on", when)}
-            {field("Through", "Google Play", true)}
+            {field("Through", "Google Play")}
           </dl>
         </div>
 
@@ -214,7 +217,7 @@ export function PassReceipt({
           <Barcode />
           <div className="mt-1 flex justify-between gap-2 t-label font-bold text-paper-muted tracking-[0.06em]" style={small}>
             <span>ORBIT</span>
-            <span className="truncate uppercase">{code}</span>
+            <span className="uppercase text-right">{title}</span>
           </div>
         </div>
       </div>
@@ -223,7 +226,7 @@ export function PassReceipt({
         {torn ? "Put the stub back" : "Pull the stub down, or tap here to tear it off"}
       </button>
       <div className="w-full max-w-[340px]">
-        <button type="button" onClick={onDone} className="w-full min-h-14 rounded-2xl bg-gold-400 hover:bg-gold-500 text-ongold t-body font-extrabold press pw-gold-shadow" style={{ fontSize: 16 }}>
+        <button type="button" onClick={onDone} className="w-full min-h-14 rounded-2xl bg-gold-400 hover:bg-gold-500 text-ongold t-body font-extrabold press pw-gold-shadow">
           {doneLabel}
         </button>
       </div>

@@ -4,6 +4,7 @@ import "@fontsource-variable/caveat";
 import "./globals.css";
 // The shared paper look, before any screen's own stylesheet, so a screen's rules win over it
 import "@/components/paper/paper.css";
+import { THEME_SCRIPT } from "@/lib/themeScript";
 
 export const metadata: Metadata = {
   title: "Orbit — Every trip, its own private world",
@@ -28,7 +29,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // The script adds "dark" to the page before React looks at it
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="font-sans text-ink bg-warmbg antialiased">{children}</body>
     </html>
   );
