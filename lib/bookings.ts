@@ -38,16 +38,6 @@ export function sortBookings<B extends Pick<Booking, "stopId" | "createdAt">>(bo
   });
 }
 
-/** Titles for several files saved at once under one name: "Train tickets (1 of 3)". One file keeps the name as typed. */
-export function ticketTitles(title: string, count: number): string[] {
-  const t = title.trim();
-  if (count <= 1) return [t];
-  return Array.from({ length: count }, (_, i) => {
-    const tail = ` ${i + 1}/${count}`;
-    return t.slice(0, 80 - tail.length) + tail;
-  });
-}
-
 /** Booked, but its ticket isn't in the Vault yet. Something still to book can't have a ticket, so it isn't asked for one. */
 export function needsTicket(b: Booking, docs: TripDoc[]): boolean {
   return bookingStatus(b) === "booked" && !b.docId && !ticketsOf(b, docs).length;

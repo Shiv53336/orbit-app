@@ -1,6 +1,6 @@
 import { bookingStatus } from "./bookings";
 import { fmtTime, todayIndex } from "./dates";
-import { minutesTo, whenShort, type StopAt } from "./soon";
+import { knownTime, minutesTo, whenShort, type StopAt } from "./soon";
 import type { Booking, ChecklistItem, Trip, VaultCategory } from "./types";
 
 /** A booking marked Urgent that isn't booked yet: a red card on To-do, and the number on its tab. */
@@ -45,7 +45,10 @@ export function punchMarks({ total, done, urgent }: { total: number; done: numbe
 /** The line over an urgent booking: when its stop is, while that is still ahead. */
 export function neededBy(trip: Pick<Trip, "startDate" | "days">, at: StopAt | undefined, now: Date): string {
   if (!at || at.stop.done || minutesTo(trip, at, now) < 0) return "Urgent";
-  if (at.day === todayIndex(trip, now)) return at.stop.time ? `Needed by ${fmtTime(at.stop.time)}` : "Needed today";
+  if (at.day === todayIndex(trip, now)) {
+    const time = knownTime(at.stop);
+    return time ? `Needed by ${fmtTime(time)}` : "Needed today";
+  }
   return `Needed by ${whenShort(trip, at, now)}`;
 }
 

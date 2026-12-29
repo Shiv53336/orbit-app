@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNow } from "@/lib/hooks";
 import { isNative } from "@/lib/native";
-import { nextPaper, walletOrder } from "@/lib/papers";
+import { nextPaper, stopOf, walletOrder } from "@/lib/papers";
 import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
 import { vaultCategoryLabel } from "@/lib/theme";
@@ -15,9 +15,10 @@ import { reducedMotion } from "../ui/motion";
 import { toast } from "../ui/Toast";
 import { DocSheet, type DocPreset } from "./DocSheet";
 import { DocViewer } from "./DocViewer";
-import { AddButton, TabBody, TripHeader, useStopIndex } from "./parts";
+import { AddButton, TabBody, TripHeader } from "./parts";
 import "./todo/todo.css";
 import { useTripData } from "./TripContext";
+import { useShownStops } from "./useShownStops";
 import { FindPapers } from "./vault/FindPapers";
 import { LinkedStopSheet } from "./vault/LinkedStopSheet";
 import { MissingTickets } from "./vault/MissingTickets";
@@ -75,7 +76,7 @@ const MANY = 8;
 export function VaultTab() {
   const { trip, docs, canEdit } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
-  const stops = useStopIndex();
+  const stops = useShownStops();
   const now = useNow(60_000);
   const [query, setQuery] = useState("");
   const filtering = ui.vaultScope !== "all" || ui.vaultCategory !== "All";
@@ -106,7 +107,7 @@ export function VaultTab() {
   const sub = checking ? "Saving to this phone" : missing ? `${missing} not on this phone yet` : "Works with no internet";
 
   const next = useMemo(() => nextPaper(trip, docs, stops, now), [trip, docs, stops, now]);
-  const linkedSome = docs.some((d) => d.stopId && stops.has(d.stopId));
+  const linkedSome = docs.some((d) => !!stopOf(d, stops));
 
   const find = findOpen ?? (n > MANY || filtering);
   const q = find ? query.trim().toLowerCase() : "";
@@ -119,7 +120,7 @@ export function VaultTab() {
     if (ui.vaultCategory !== "All" && d.category !== ui.vaultCategory) return false;
     if (!q) return true;
     const at = d.stopId ? stops.get(d.stopId) : undefined;
-    const hay = `${d.title} ${d.code} ${d.code.replace(/\s+/g, "")} ${d.category} ${vaultCategoryLabel(d.category)} ${d.details} ${at ? `day ${at.day} ${at.stop.place}` : ""}`.toLowerCase();
+    const hay = `${d.title} ${d.code} ${d.code.replace(/\s+/g, "")} ${d.category} ${vaultCategoryLabel(d.category)} ${d.details} ${at ? `day ${at.day} ${at.stop.place} ${at.stop.placeEn ?? ""}` : ""}`.toLowerCase();
     return hay.includes(q);
   });
   function stopLooking() {

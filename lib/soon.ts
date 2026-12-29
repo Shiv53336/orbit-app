@@ -1,4 +1,5 @@
 import { dayDate, dayWithoutDate, fmtSpan, fmtTime, fmtWeekdayMonthDay, minutesOf, toISODate, todayIndex } from "./dates";
+import { timeIsGuessed } from "./geo";
 import { tripMinutes } from "./tripClock";
 import type { Stop, Trip } from "./types";
 
@@ -13,9 +14,16 @@ export interface StopAt {
   day: number;
 }
 
-/** Minutes from now until a stop starts; below zero once it has started. A stop with no time counts as the end of its day. */
+/**
+ * A stop's clock time, or "" when the plan gave none. The import puts a guess there, to keep the stop's place in its
+ * day: on a ticket that guess would send people to a gate at an hour nobody ever said.
+ */
+export const knownTime = (stop: Pick<Stop, "time" | "chips" | "said">): string => (stop.time && !timeIsGuessed(stop) ? stop.time : "");
+
+/** Minutes from now until a stop starts; below zero once it has started. A stop whose time isn't known counts as the end of its day. */
 export function minutesTo(trip: TripDays, at: StopAt, now: Date): number {
-  const start = at.stop.time ? minutesOf(at.stop.time) : 24 * 60 - 1;
+  const time = knownTime(at.stop);
+  const start = time ? minutesOf(time) : 24 * 60 - 1;
   return (at.day - todayIndex(trip, now)) * 24 * 60 + start - tripMinutes(trip, now);
 }
 
@@ -48,10 +56,11 @@ export function dayBrief(trip: TripDays, day: number, now: Date): string {
   return n > 0 && n < 7 ? weekday(d, "long") : fmtSpan(iso, iso);
 }
 
-/** "Wed 30, 11:15 AM"; the day alone for a stop with no time. */
+/** "Wed 30, 11:15 AM"; the day alone for a stop whose time isn't known. */
 export function whenShort(trip: TripDays, at: StopAt, now: Date): string {
   const day = dayShort(trip, at.day, now);
-  return at.stop.time ? `${day}, ${fmtTime(at.stop.time)}` : day;
+  const time = knownTime(at.stop);
+  return time ? `${day}, ${fmtTime(time)}` : day;
 }
 
 /** From one trip day to another, in words: "27 to 30 December". */
