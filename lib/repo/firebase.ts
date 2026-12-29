@@ -56,7 +56,7 @@ const TRIP_COLLECTIONS: readonly CollectionName[] = ["photos", "expenses", "paym
 const LEGACY_COLLECTIONS = ["polls", "pollNotes", "ideas"] as const;
 import { CloudBlobs } from "./cloudBlobs";
 import { SAVE_FAILED, saved } from "./saved";
-import { TripWrites } from "./tripWrites";
+import { TripWrites, forServer } from "./tripWrites";
 import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
 
 const LOCAL_DB_KEY = "orbit.v1.db";
@@ -180,7 +180,7 @@ export class FirebaseRepository implements Repository {
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) throw Object.assign(new Error("This trip no longer exists"), { code: "not-found" });
-      tx.update(ref, clean(merge(snap.data() as Trip)) as Record<string, unknown>);
+      tx.update(ref, forServer(merge(snap.data() as Trip), clean, deleteField()));
     });
   }
 

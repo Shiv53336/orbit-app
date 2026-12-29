@@ -230,6 +230,8 @@ export interface TripAgency {
    * no rights at all: it only keeps them out of the count of travellers who pay and are counted at roll call.
    */
   toLead?: { id: string; member: string; added?: boolean; uid?: UserId; not?: UserId[] }[];
+  /** How many travellers the trip is sold for. Missing: the agency has not said. */
+  seats?: number;
 }
 
 /** The latest head count. `here` holds member ids, so it works for travellers who never joined the app. */

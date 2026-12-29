@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { fmtMonthDay, tripEndISO } from "@/lib/dates";
+import { seatsTaken } from "@/lib/clientTrip";
+import { fmtMonthDay, hasDates, tripEndISO } from "@/lib/dates";
 import { useTrip, useWaitingPlan } from "@/lib/hooks";
 import { formatMoney } from "@/lib/money";
 import type { Trip, TripPay } from "@/lib/types";
@@ -102,7 +103,7 @@ export function ReadyTicket({ trip: made, pay, notes, uid, onOpen, onHome }: { t
                 items={[
                   // One day stands for a length nobody knows yet
                   { label: "Days", value: waiting && !stops && trip.days.length === 1 ? (waiting.reading ? "Reading" : "Not read") : trip.days.length },
-                  { label: "Travellers", value: people || "None yet" },
+                  trip.agency?.seats && !people ? { label: "Seats", value: trip.agency.seats } : { label: "Travellers", value: people ? seatsTaken(people, trip.agency?.seats) : "None yet" },
                   pay ? { label: "Price each", value: formatMoney(pay.price, pay.currency) } : { label: "Stops", value: stops || "None yet" },
                 ]}
               />
@@ -118,7 +119,16 @@ export function ReadyTicket({ trip: made, pay, notes, uid, onOpen, onHome }: { t
                 <Postmark at={new Date(trip.createdAt)} />
               </div>
             </div>
-            <FromTo start={trip.startDate} end={tripEndISO(trip)} />
+            {hasDates(trip) ? (
+              <FromTo start={trip.startDate} end={tripEndISO(trip)} />
+            ) : (
+              <div className="ah-leg">
+                <div>
+                  <span>Dates</span>
+                  <b>Still to pick</b>
+                </div>
+              </div>
+            )}
           </Ticket>
           {came && (
             <p role="status" className="ah-ready-note">

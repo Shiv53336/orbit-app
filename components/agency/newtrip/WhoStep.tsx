@@ -1,7 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
-import { namesRead, namesSkipped } from "@/lib/clientTrip";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { namesRead, namesSkipped, readSeats, seatsTaken } from "@/lib/clientTrip";
 import { amountChars, amountNote, currencyMeta, formatMoney, parseRupees } from "@/lib/money";
 import type { PastedPerson, SkippedPerson } from "@/lib/people";
 import { CURRENCIES, type CurrencyCode } from "@/lib/types";
@@ -15,6 +15,8 @@ export function WhoStep({
   onNames,
   people,
   skipped,
+  seats,
+  onSeats,
   price,
   onPrice,
   currency,
@@ -26,6 +28,9 @@ export function WhoStep({
   onNames: (text: string) => void;
   people: PastedPerson[];
   skipped: SkippedPerson[];
+  /** How many can come, as typed; "": not said */
+  seats: string;
+  onSeats: (text: string) => void;
   price: string;
   onPrice: (text: string) => void;
   currency: CurrencyCode;
@@ -42,6 +47,10 @@ export function WhoStep({
     if (typing) box.current?.select();
   }, [typing]);
   const amount = parseRupees(price, currency);
+  // As money once it is typed, as plain figures while it is being changed
+  const shown = !typing && amount ? formatMoney(amount, currency) : price;
+  const room = readSeats(seats);
+  const over = !!room && people.length > room;
   const read = namesRead(people);
   const left = namesSkipped(skipped);
   const wrong = amountNote(price, currency);
@@ -54,9 +63,16 @@ export function WhoStep({
             <b>Travellers</b>
             <small>From your list below</small>
           </span>
-          <span className={cn("ah-tally", !people.length && "ah-tally-none")}>{people.length || "None yet"}</span>
+          <span className={cn("ah-tally", !people.length && "ah-tally-none")}>{people.length ? seatsTaken(people.length, room) : "None yet"}</span>
         </div>
-        <div className="ah-line">
+        <div className="ah-line ah-line-wrap">
+          <span>
+            <label htmlFor="ah-seats">Seats</label>
+            <small>How many can come</small>
+          </span>
+          <input id="ah-seats" inputMode="numeric" autoComplete="off" placeholder="Optional" maxLength={3} aria-describedby={over ? "ah-seats-note" : undefined} value={seats} onChange={(e) => onSeats(e.target.value.replace(/\D/g, ""))} />
+        </div>
+        <div className="ah-line ah-line-wrap">
           <span>
             <label htmlFor="ah-price">Price each</label>
             <small>Each sees their own</small>
@@ -68,15 +84,16 @@ export function WhoStep({
             autoComplete="off"
             placeholder="Optional"
             aria-describedby="ah-price-note"
-            // As money once it is typed, as plain figures while it is being changed
-            value={!typing && amount ? formatMoney(amount, currency) : price}
+            value={shown}
+            // The box is as wide as what is in it: "Rp 15,000,000" is checked as a whole
+            style={{ "--n": shown.length } as CSSProperties}
             onFocus={() => setTyping(true)}
             onBlur={() => setTyping(false)}
             onChange={(e) => onPrice(amountChars(e.target.value))}
           />
         </div>
         {payBy && (
-          <div className="ah-line">
+          <div className="ah-line ah-line-wrap">
             <span>
               <label htmlFor="ah-pay-by">Pay by</label>
               <small>{payBy.gone}</small>
@@ -85,6 +102,11 @@ export function WhoStep({
           </div>
         )}
       </div>
+      {over && (
+        <p id="ah-seats-note" role="status" className="ah-hint">
+          Your list has {people.length - room!} more {people.length - room! === 1 ? "name" : "names"} than seats.
+        </p>
+      )}
       {price.trim() && (
         <label className="ah-money">
           <span>In</span>

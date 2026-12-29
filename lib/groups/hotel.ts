@@ -141,6 +141,21 @@ export function familyNews(stays: Stay[], stayId: string, families: SubGroup[]):
   return { apart, can: placed, cannot: left.filter((f) => !apart.some((a) => a.family.id === f.id)) };
 }
 
+/** The most windows the drawing has room for */
+export const WINDOWS = 24;
+/**
+ * How each window is lit, from how each room stands (0 nobody, 1 some, 2 full). Up to 24 rooms have a window each;
+ * more share them evenly, so that a hotel that is half full looks half full. A shared window is fully lit only when
+ * all of its rooms are.
+ */
+export function hotelWindows(rooms: (0 | 1 | 2)[]): (0 | 1 | 2)[] {
+  if (rooms.length <= WINDOWS) return rooms;
+  return Array.from({ length: WINDOWS }, (_, i) => {
+    const mine = rooms.slice(Math.floor((i * rooms.length) / WINDOWS), Math.floor(((i + 1) * rooms.length) / WINDOWS));
+    return mine.every((r) => r === 2) ? 2 : mine.some((r) => r > 0) ? 1 : 0;
+  });
+}
+
 /** The hotel drawing: how many windows to a row, so the block of rooms fills up evenly and stays tall enough to read. */
 export function windowColumns(rooms: number): number {
   let best = 4;

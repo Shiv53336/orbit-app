@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { copyExtras, openAgencySetup } from "@/lib/agency";
 import { PaymentRequired, useEntitlement } from "@/lib/billing";
-import { dateName, lastCurrency, lastDay, leftOut, newTripPay, payDatesAhead, payDatesNote, planDays, planName, planStart, stopsOf, willSave } from "@/lib/clientTrip";
-import { fmtSpan, parseISODate, toISODate } from "@/lib/dates";
+import { PAY_DATES_LATER, dateName, lastCurrency, lastDay, leftOut, newTripPay, payDatesAhead, payDatesNote, payWithoutDates, planDays, planName, planStart, readSeats, seatsTaken, stopsOf, willSave } from "@/lib/clientTrip";
+import { NO_DATES, fmtSpan, hasDates, parseISODate, toISODate } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import type { ImportDraft } from "@/lib/import/draft";
@@ -89,9 +89,15 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
   /** The name was typed here, so picking another plan leaves it alone */
   const [own, setOwn] = useState(false);
   const [startDate, setStartDate] = useState<string | null>(null);
+  /** "I don't have dates yet": the trip is made without them (lib/dates.ts NO_DATES), and the agency picks them later */
+  const [unsure, setUnsure] = useState(false);
+  /** What is saved as the trip's first day; null: still to be answered */
+  const begins = unsure ? NO_DATES : startDate;
   const [view, setView] = useState(() => monthOf(today));
   const [days, setDays] = useState(3);
   const [names, setNames] = useState("");
+  /** How many can come, as typed. A copy is sold for as many as the trip before it. */
+  const [seats, setSeats] = useState(first?.agency?.seats ? String(first.agency.seats) : "");
   const usual = useMemo(() => lastCurrency(trips) ?? currencyForLocale(typeof navigator === "undefined" ? undefined : navigator.language), [trips]);
   const [currency, setCurrency] = useState<CurrencyCode>(first?.pay?.currency ?? usual);
   const [price, setPrice] = useState(first?.pay ? paiseToInput(first.pay.price) : "");
@@ -118,7 +124,14 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
   useEffect(() => () => run.current?.abort(), []);
 
   const entitlement = useEntitlement(user.id);
-  const nameBox = useRef<HTMLInputElement>(null);
+  const nameBox = useRef<HTMLTextAreaElement>(null);
+  // The name's box is as high as the name. Newer browsers do it by themselves (field-sizing, newtrip.css)
+  useLayoutEffect(() => {
+    const el = nameBox.current;
+    if (!el || CSS.supports("field-sizing", "content")) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [name, made]);
   const ticket = useRef<HTMLDivElement>(null);
   const { people, skipped } = useMemo(() => readPeople(names, [user.name]), [names, user.name]);
 
@@ -172,6 +185,7 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
     setPlan({ src: "copy", trip: t });
     setPayBy("");
     if (!own) setName(t.name.slice(0, NAME_MAX));
+    setSeats(t.agency?.seats ? String(t.agency.seats) : "");
     if (t.pay) {
       setCurrency(t.pay.currency);
       setPrice(paiseToInput(t.pay.price));
@@ -182,7 +196,10 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
     stopReading();
     setProblem(null);
     setError("");
-    if (plan?.src === "copy") setPrice("");
+    if (plan?.src === "copy") {
+      setPrice("");
+      setSeats("");
+    }
     if (!own) setName("");
     setPlan({ src: "blank" });
   }
@@ -230,6 +247,7 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
       if (!own) setName((planName(got.draft, said.start) || (source.kind === "text" && source.title) || "").slice(0, NAME_MAX));
       // The itinerary's own dates, when they are still to come
       if (said.start) {
+        setUnsure(false);
         setStartDate(said.start);
         setView(monthOf(said.start));
       }
@@ -280,7 +298,7 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
   }
 
   /** What is still missing, said above the button; the name box is shown and focused when it is that */
-  function missing(text: string, box?: HTMLInputElement | null) {
+  function missing(text: string, box?: HTMLElement | null) {
     setError(text);
     if (!box) return;
     box.closest("[data-paper-scroll]")?.scrollTo({ top: 0 });
@@ -290,9 +308,12 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
   const amount = parseRupees(price, currency);
   // A copy brings the earlier trip's payment plan with its dates moved, and none of what people paid
   const copiedPay = useMemo(() => {
-    const pay = from && startDate ? copyExtras(from, startDate).pay : null;
-    return pay ? payDatesAhead(pay, today) : null;
-  }, [from, startDate, today]);
+    if (!from || !begins) return null;
+    // Without dates on either trip there is nothing to move the pay dates by
+    const pay = copyExtras(unsure || !hasDates(from) ? { ...from, startDate: begins } : from, begins).pay;
+    if (!pay) return null;
+    return unsure ? { pay: payWithoutDates(pay).pay, last: null, steps: 0, later: payWithoutDates(pay).had } : { ...payDatesAhead(pay, today), later: false };
+  }, [from, begins, unsure, today]);
   // The date for the whole price had gone: the agency picks another here, or leaves it out
   const askPayBy = !!amount && !!copiedPay?.last;
   const priced = newTripPay(amount, currency, copiedPay && (askPayBy && payBy ? { ...copiedPay.pay, due: payBy } : copiedPay.pay));
@@ -308,7 +329,7 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
       if (!name.trim()) return missing("Give the trip a name.", nameBox.current);
       return go("when");
     }
-    if (step === "when") return startDate ? go("who") : missing("Tap the first day.");
+    if (step === "when") return begins ? go("who") : missing("Tap the first day, or say that you don't have dates yet.");
     if (!name.trim()) return missing("Give the trip a name.", nameBox.current);
     if (price.trim() && !amount) return missing("Check the price, or leave it empty.");
     if (payByWrong) return missing(payByWrong);
@@ -318,7 +339,7 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
   // One trip is made at a time, and the page shows it as soon as it is there: a second tap makes no second trip
   const making = useRef(false);
   async function create() {
-    if (!plan || !startDate || making.current || made) return;
+    if (!plan || !begins || making.current || made) return;
     making.current = true;
     setError("");
     setBusy(true);
@@ -331,10 +352,10 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
             : plan.src === "later"
               ? { ...plan, days: Math.max(1, count) }
               : { src: "blank", days };
-      const { trip, notes } = await createClientTrip(user, stamp, { name, startDate, plan: make, people, pay: priced.pay });
+      const { trip, notes } = await createClientTrip(user, stamp, { name, startDate: begins, plan: make, people, seats: readSeats(seats), pay: priced.pay });
       run.current?.abort();
       // Dates that had gone and were not picked again: said on the ticket too, before anyone waits for a reminder
-      const undated = priced.pay && copiedPay ? payDatesNote(askPayBy && !payBy, stepsKept ? copiedPay.steps : 0) : "";
+      const undated = priced.pay && copiedPay ? (copiedPay.later ? PAY_DATES_LATER : payDatesNote(askPayBy && !payBy, stepsKept ? copiedPay.steps : 0)) : "";
       setMade({ trip, pay: priced.pay, plan, notes: undated ? [...notes, undated] : notes });
     } catch (e) {
       if (e instanceof PaymentRequired) setPaywall(true);
@@ -417,15 +438,17 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
             label="The trip so far"
             stub={
               <>
-                <b>{startDate && plan ? fmtSpan(startDate, lastDay(startDate, count)) : "No dates yet"}</b>
+                <b>{startDate && plan && !unsure ? fmtSpan(startDate, lastDay(startDate, count)) : "No dates yet"}</b>
                 {count > 0 && <span>{plural(count, "day")}</span>}
-                {step === "who" && people.length > 0 ? <span>{plural(people.length, "traveller")}</span> : stopCount > 0 && <span>{plural(stopCount, "stop")}</span>}
+                {step === "who" && people.length > 0 ? <span>{readSeats(seats) ? `${seatsTaken(people.length, readSeats(seats))} seats` : plural(people.length, "traveller")}</span> : step === "who" && readSeats(seats) ? <span>{plural(readSeats(seats)!, "seat")}</span> : stopCount > 0 && <span>{plural(stopCount, "stop")}</span>}
               </>
             }
           >
             <div>
-              <input
+              {/* It takes a second line: "Kashi Yatra, December group" is told from "January group" by its end */}
+              <textarea
                 ref={nameBox}
+                rows={1}
                 value={name}
                 maxLength={NAME_MAX}
                 autoComplete="off"
@@ -433,11 +456,15 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
                 placeholder="Name this trip"
                 aria-label="Trip name"
                 onChange={(e) => {
-                  setName(e.target.value);
+                  setName(e.target.value.replace(/\s*\n\s*/g, " "));
                   setOwn(!!e.target.value.trim());
                   setError("");
                 }}
-                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }}
               />
               <p>{where}</p>
             </div>
@@ -476,6 +503,12 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
             <WhenStep
               now={now}
               start={startDate}
+              unsure={unsure}
+              onUnsure={(on) => {
+                setUnsure(on);
+                setTouched(true);
+                setError("");
+              }}
               days={Math.max(1, count)}
               askDays={asks}
               hint={dateHint}
@@ -501,6 +534,11 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
               onNames={setNames}
               people={people}
               skipped={skipped}
+              seats={seats}
+              onSeats={(n) => {
+                setSeats(n);
+                setTouched(true);
+              }}
               price={price}
               onPrice={(p) => {
                 if (p !== price) setTouched(true);
@@ -528,6 +566,7 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
                   : null
               }
               note={[
+                copiedPay?.later && amount ? PAY_DATES_LATER : "",
                 priced.stepsDropped && !payByWrong ? "The payment steps of the earlier trip don't fit this price, so they are left out." : "",
                 stepsKept && copiedPay?.steps ? `${copiedPay.steps === 1 ? "The date of 1 payment step has" : `The dates of ${copiedPay.steps} payment steps have`} gone, so ${copiedPay.steps === 1 ? "it is" : "they are"} left out. You can set ${copiedPay.steps === 1 ? "it" : "them"} in Payments.` : "",
               ]

@@ -7,10 +7,11 @@
  */
 import { useMemo, useState, type FormEvent } from "react";
 import { guests, travellers } from "@/lib/agency";
-import { GROUP_KINDS, GROUP_NAME_MAX, addGroup, assign, groupOf, groupsOf, leaderOf, leadersOf, matchPasted, nextGroupName, removeGroup, renameGroup, setLeader, splitEvenly, unassign, ungrouped, type GroupKind } from "@/lib/groups/groups";
+import { GROUP_KINDS, GROUP_NAME_MAX, addGroup, assign, groupOf, groupsOf, leaderOf, leadersOf, matchPasted, nextGroupName, removeGroup, renameGroup, setLeader, sizesLine, splitEvenly, unassign, ungrouped, type GroupKind } from "@/lib/groups/groups";
 import { newId } from "@/lib/ids";
 import { recordOf } from "@/lib/people";
 import { repo } from "@/lib/repo";
+import { stepOf } from "@/lib/takeBack";
 import type { SubGroup } from "@/lib/types";
 import { useTripData } from "../../trip/TripContext";
 import { Segmented } from "../../trip/parts";
@@ -21,6 +22,7 @@ import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { Chev, Glyph, SheetEnd, SheetTitle, many } from "../manage/bits";
+import { undoing, useLatest } from "../people/records";
 import { Block, Face, LINK, Note, PeoplePicker } from "./parts";
 
 const PLURAL: Record<GroupKind, string> = { bus: "Buses", family: "Families", list: "Lists" };
@@ -30,6 +32,7 @@ const people = (n: number) => many(n, "person", "people");
 
 export function GroupsSheet({ start = "bus", onClose }: { start?: GroupKind; onClose: () => void }) {
   const { trip } = useTripData();
+  const live = useLatest(trip);
   const [kind, setKind] = useState<GroupKind>(start);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -67,13 +70,9 @@ export function GroupsSheet({ start = "bus", onClose }: { start?: GroupKind; onC
 
   function even() {
     const next = splitEvenly(groups, all, kind);
+    const was = live.current;
     void save(next);
-    toast(
-      next
-        .filter((g) => g.kind === kind)
-        .map((g) => `${g.name} ${g.members.length}`)
-        .join(", "),
-    );
+    toast(sizesLine(next, all, kind), { label: "Undo", run: undoing(was.id, [stepOf(was, { groups: next })]) });
   }
 
   if (open) return <GroupEditor group={open} groups={groups} onSave={save} onBack={() => setOpenId(null)} onClose={onClose} />;
@@ -162,6 +161,7 @@ type Adding = null | "pick" | "paste";
 /** One group: its name, its leader, who is in it, and the three ways to add people. */
 function GroupEditor({ group, groups, onSave, onBack, onClose }: { group: SubGroup; groups: SubGroup[]; onSave: (next: SubGroup[]) => Promise<unknown>; onBack: () => void; onClose: () => void }) {
   const { trip } = useTripData();
+  const live = useLatest(trip);
   const [name, setName] = useState(group.name);
   const [adding, setAdding] = useState<Adding>(group.members.length ? null : "pick");
   const [picked, setPicked] = useState<string[]>([]);
@@ -178,12 +178,17 @@ function GroupEditor({ group, groups, onSave, onBack, onClose }: { group: SubGro
 
   function addPicked(ids: string[]) {
     if (!ids.length) return;
-    void onSave(assign(groups, group.id, ids));
-    toast(`${people(ids.length)} added to ${group.name}`);
+    const was = live.current;
+    const next = assign(groups, group.id, ids);
+    void onSave(next);
+    toast(`${people(ids.length)} added to ${group.name}`, { label: "Undo", run: undoing(was.id, [stepOf(was, { groups: next })]) });
     setPicked([]);
     setPasted("");
     setAdding(null);
   }
+
+  /** People picked or pasted that are in no group yet: closing asks before it drops them */
+  const unsaved = (adding === "pick" && picked.length > 0) || (adding === "paste" && !!pasted.trim());
 
   async function remove() {
     if (!(await confirmAction({ title: `Remove ${group.name}?`, message: group.members.length ? `Its ${people(group.members.length)} stay on the trip. Only the group goes.` : "Only the group goes.", confirmLabel: "Remove", danger: true })))
@@ -193,7 +198,7 @@ function GroupEditor({ group, groups, onSave, onBack, onClose }: { group: SubGro
   }
 
   return (
-    <Sheet open onClose={onClose} title={<SheetTitle>{group.name}</SheetTitle>} snapPoints={["half", "full"]} initialSnap="full">
+    <Sheet open onClose={onClose} guard={unsaved} dirty={unsaved} title={<SheetTitle>{group.name}</SheetTitle>} snapPoints={["half", "full"]} initialSnap="full">
       <div className="space-y-3">
         <button type="button" onClick={onBack} className={LINK}>
           <Icon name="chevronLeft" className="w-4 h-4" strokeWidth={2.4} />

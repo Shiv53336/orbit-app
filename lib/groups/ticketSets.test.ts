@@ -1,6 +1,7 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Member, Trip, TripDoc } from "../types";
-import { alertsFor, forEveryone, lacking, ticketKind, ticketSets, titleWithoutName } from "./ticketSets";
+import { alertsFor, forEveryone, lacking, ticketArt, ticketKind, ticketSets, titleWithoutName } from "./ticketSets";
 
 const M = (id: string, name: string, userId: string | null = null): Member => ({ id, name, color: "indigo", userId, role: "member" });
 const trip = {
@@ -90,7 +91,17 @@ describe("who has none", () => {
 });
 
 it("picks a picture from the title's own words", () => {
-  expect([ticketKind("Vande Bharat Express"), ticketKind("Flight to Bali"), ticketKind("Sunrise boat ride"), ticketKind("Special entry darshan"), ticketKind("Fort entry"), ticketKind("PNR 88"), ticketKind("Businessmen")]).toEqual(["train", "flight", "boat", "temple", "museum", "ticket", "ticket"]);
+  const all = (...titles: string[]) => titles.map(ticketKind);
+  expect(all("Vande Bharat Express", "Flight to Bali", "Sunrise boat ride", "Special entry darshan", "PNR 88", "Businessmen", "Entry tickets")).toEqual(["train", "flight", "boat", "temple", "ticket", "ticket", "ticket"]);
+  // A cab at the airport is no plane
+  expect(all("Taxi to the hotel", "Airport cab", "Airport transfer", "Bus pass")).toEqual(["taxi", "taxi", "taxi", "bus"]);
+  // Each house of prayer is its own, and so is a park
+  expect(all("Notre-Dame Cathedral", "Blue Mosque entry", "Fushimi Inari shrine", "Fort entry", "Disneyland Park", "Theme park day pass", "Van Gogh Museum")).toEqual(["church", "mosque", "shrine", "fort", "park", "park", "museum"]);
+  // A concert is not an aarti
+  expect([ticketArt("Concert at the O2"), ticketArt("Ganga aarti"), ticketArt("Notre-Dame Cathedral"), ticketArt("Airport cab")]).toEqual(["/art/tix-ticket.jpg", "/art/tix-show.jpg", "/art/p-church.jpg", "/art/p-car.jpg"]);
+});
+it("every picture is there", () => {
+  for (const t of ["Train", "Flight", "Boat", "Bus", "Taxi", "Aarti", "Museum", "Concert", "Temple", "Church", "Mosque", "Shrine", "Pagoda", "Stupa", "Fort", "Castle", "Palace", "Park", "Eiffel Tower", "Monument", "PNR"]) expect(existsSync(`public${ticketArt(t)}`), t).toBe(true);
 });
 
 describe("many alerts at once", () => {

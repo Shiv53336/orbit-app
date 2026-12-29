@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Day, Stop, Trip } from "../types";
-import { TripWrites, type TripWritesDeps } from "./tripWrites";
+import { TripWrites, forServer, type TripWritesDeps } from "./tripWrites";
 
 const S = (id: string, time = "09:00", extra: Partial<Stop> = {}): Stop => ({ id, time, place: id, note: "", ...extra });
 const trip = (...stops: Stop[]): Trip => ({ id: "t", name: "Goa", startDate: "2027-01-01", days: [{ title: "One", stops }] as Day[], members: [], memberUserIds: ["asha", "ravi"], ownerId: "asha" }) as unknown as Trip;
@@ -152,4 +152,10 @@ describe("TripWrites", () => {
     await asha.w.write("t", asha.shown, { days: structuredClone(asha.shown.days) });
     expect(server.commits).toBe(0);
   });
+});
+
+it("a field that was emptied is removed on the server, not left out of the save (AGR-5)", () => {
+  const remove = { gone: true };
+  const clean = <T,>(v: T): T => v;
+  expect(forServer({ stays: undefined, name: "Goa" }, clean, remove)).toEqual({ stays: remove, name: "Goa" });
 });

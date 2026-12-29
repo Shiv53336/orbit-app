@@ -1,5 +1,5 @@
 import { track } from "@/lib/analytics";
-import { addDays, toISODate } from "@/lib/dates";
+import { addDays, hasDates, toISODate } from "@/lib/dates";
 import { aiConfigured, aiExtract, type AiError } from "@/lib/import/ai";
 import { plainProblem } from "@/lib/import/aiErrors";
 import { withoutDateTitles } from "@/lib/import/dateTitles";
@@ -87,7 +87,7 @@ export async function readPlan(src: PlanSource, opts: { signal: AbortSignal; onD
   let full = false;
   if (useAi && (text || images.length)) {
     try {
-      draft = await aiExtract(images.length ? { images, text: text || undefined } : { text }, trip ? { startDate: trip.startDate, tripName: trip.name, tripId: trip.id } : { startDate: today, tripName: "" }, signal);
+      draft = await aiExtract(images.length ? { images, text: text || undefined } : { text }, trip ? { startDate: hasDates(trip) ? trip.startDate : undefined, tripName: trip.name, tripId: trip.id } : { startDate: today, tripName: "" }, signal);
       track("ai_import_used", { plan: trip?.plan ?? "none" });
     } catch (e) {
       signal.throwIfAborted();
@@ -97,7 +97,7 @@ export async function readPlan(src: PlanSource, opts: { signal: AbortSignal; onD
   }
   signal.throwIfAborted();
   const end = { end: toISODate(addDays(new Date(), 365)) };
-  if (hasStops(draft)) return { draft: withoutDateTitles(withText(draft!, text, trip?.startDate ?? today, end)), by: "ai" };
+  if (hasStops(draft)) return { draft: withoutDateTitles(withText(draft!, text, trip && hasDates(trip) ? trip.startDate : today, end)), by: "ai" };
   if (text) {
     const local = readText(text, today, end);
     if (hasStops(local)) return { draft: withoutDateTitles(local), by: "offline", ...(aiProblem ? { aiProblem } : {}) };
