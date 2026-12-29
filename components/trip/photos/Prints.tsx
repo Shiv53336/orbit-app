@@ -144,7 +144,8 @@ export function DayHead({ weekday, date, title, count, side }: { weekday: string
         <b>{date}</b>
       </span>
       <h2>
-        {title}
+        {/* "Hyderabad → Srisailam": an arrow goes with the place it points to, never on a line of its own */}
+        {title.replace(/(→|➔|➜) /g, "$1\u00a0")}
         <span className="sr-only">
           , {count} {count === 1 ? "photo" : "photos"}
         </span>

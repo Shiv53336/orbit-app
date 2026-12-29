@@ -1,0 +1,1 @@
+const d = JSON.parse(localStorage.getItem("orbit.v1.db")); d.items.tirth.photos = {}; localStorage.setItem("orbit.v1.db", JSON.stringify(d)); location.hash = "#trip-tirth-photos"; location.reload(); return 1;

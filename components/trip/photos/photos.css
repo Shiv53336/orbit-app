@@ -147,8 +147,13 @@
 }
 .ph-day h2 {
   flex: 1 1 8em;
-  /* Room for the count, which stands in the corner */
-  padding-right: 3.1em;
+}
+/* Room for the count, which stands in the corner: only the first two lines go round it */
+.ph-day h2::before {
+  content: "";
+  float: right;
+  width: 3.1em;
+  height: 2.5em;
 }
 .ph-head {
   display: flex;
@@ -376,6 +381,7 @@ button.ph-print:active {
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
+  font-size: 0.9375rem;
   gap: 8px;
   padding: 6px 16px 14px;
 }
@@ -549,6 +555,7 @@ button.ph-print:active {
   /* The button goes under the words when they would be squeezed into a column */
   flex-wrap: wrap;
   align-items: center;
+  font-size: 0.9375rem;
   gap: 8px 12px;
 }
 .ph-say-row > :first-child {
@@ -611,8 +618,11 @@ button.ph-print:active {
 }
 .pp-card.ph-roll {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 13px;
+  justify-content: flex-end;
+  font-size: 0.9375rem;
+  gap: 0 13px;
   margin: 26px 16px 0;
   padding: 14px 15px;
   border-radius: 20px;
@@ -621,7 +631,7 @@ button.ph-print:active {
   margin: 0;
 }
 .ph-roll > div {
-  flex: 1;
+  flex: 1 1 11em;
   min-width: 0;
 }
 .ph-link {
