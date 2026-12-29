@@ -45,6 +45,18 @@ describe("mergeDays", () => {
     expect(places(mergeDays(before, edited, theirs))).toEqual([["fort"], []]);
   });
 
+  it("a stop they deleted comes back with what I wrote on it meanwhile (STP-17)", () => {
+    const theirs = [before[0], D("Two")];
+    const wrote = [before[0], D("Two", S("beach", "10:00", { note: "Park behind the church, the gate code is 4471" }))];
+    const out = mergeDays(before, wrote, theirs);
+    expect(places(out)).toEqual([["fort"], ["beach"]]);
+    expect(out[1].stops[0].note).toContain("4471");
+    // Again on the result it changes nothing; a tick or a pin that was looked up does not bring one back
+    expect(places(mergeDays(before, wrote, out))).toEqual([["fort"], ["beach"]]);
+    const ticked = [before[0], D("Two", S("beach", "10:00", { done: true, coords: { lat: 1, lng: 2 } }))];
+    expect(places(mergeDays(before, ticked, theirs))).toEqual([["fort"], []]);
+  });
+
   it("does not cut a day that someone put a stop on while I shortened the trip", () => {
     const start = [...before, D("Three")];
     const mine = before;

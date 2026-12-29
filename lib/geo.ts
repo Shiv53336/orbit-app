@@ -90,10 +90,13 @@ export function legBetween(a: Stop, b: Stop): LegInfo | null {
   return leg && own !== null ? { ...leg, minutes: own, timeTyped: true, rule: undefined } : leg;
 }
 
+/** Minutes for a distance typed without a time */
+const minutesFor = (km: number, mode: TravelMode | undefined): number => Math.max(5, Math.round(((km / (mode && mode !== "drive" ? OFF_ROAD[mode].kmh : AVG_KMH)) * 60) / 5) * 5);
+
 function computedLeg(a: Stop, b: Stop): LegInfo | null {
   const mode = legMode(a, b) ?? undefined;
   const typed = a.legOverride;
-  if (typed && (!typed.toStopId || typed.toStopId === b.id)) return { km: typed.km, minutes: typed.minutes, estimated: false, mode };
+  if (typed && (!typed.toStopId || typed.toStopId === b.id)) return { km: typed.km, minutes: typed.minutes || minutesFor(typed.km, mode), estimated: false, mode };
   if (!a.coords || !b.coords) return null;
   if (mode && mode !== "drive") {
     // A walk or trek the route server worked out on foot: the real path, with its climb

@@ -1,3 +1,5 @@
+import { clock, toMin } from "./dayTimes";
+import { gapsFor, type Gap } from "./freeTime";
 import { haversineKm } from "./geo";
 import { newId } from "./ids";
 import type { Day, LatLng, Stop } from "./types";
@@ -65,25 +67,58 @@ function slotAfter(stops: Stop[]): number {
   return 9;
 }
 
+/** A picked place starts no later than this while the day has room before it */
+const EVENING = "19:00";
+
+/**
+ * A time for one more place on a day that is full to the evening: in one of its gaps, the one that adds the least way,
+ * at one of the usual times when the gap has one. With no gap left, after everything else, each at a time of its own.
+ */
+function timeInDay(stops: Stop[], at: LatLng, nowMin: number | null): string {
+  const gaps = gapsFor(stops, { coords: at }, { nowMin }).filter((g) => clock(g.from) <= EVENING);
+  const usual = (g: Gap) => SLOTS.find((t) => toMin(t) >= g.from && toMin(t) <= g.to);
+  const gap = gaps.sort((x, y) => Number(!usual(x)) - Number(!usual(y)) || x.addKm - y.addKm || x.from - y.from)[0];
+  if (gap) return usual(gap) ?? clock(gap.after ? gap.from : gap.to);
+  const taken = new Set(stops.map((s) => s.time));
+  let t = Math.max(nowMin ?? 0, ...stops.map((s) => toMin(s.time))) + 60;
+  t = Math.min(Math.ceil(t / 15) * 15, 23 * 60 + 45);
+  while (t > 0 && taken.has(clock(t))) t -= 5;
+  return clock(t);
+}
+
+export interface Added {
+  days: Day[];
+  added: number;
+  /** The stops that are new, for Undo */
+  ids: string[];
+}
+
 /**
  * The trip's days with the picked places added as stops. A place already on its day is left alone.
- * On a day that already has stops, the new ones get times after the last of them.
- * `range` keeps them within one place's days of a trip with several places (Day 3–4 of 5).
+ * On a day that already has stops, the new ones follow the last of them, and once the evening is reached they go into
+ * the day's free hours. `range` keeps them within one place's days of a trip with several places (Day 3–4 of 5).
+ * `today`: that day (1 = the first) and its clock, so nothing is put at a time that has passed.
  */
-export function addPlaces(days: Day[], places: PickedPlace[], mode: ArrangeMode, range?: { from: number; to: number }): { days: Day[]; added: number } {
+export function addPlaces(days: Day[], places: PickedPlace[], mode: ArrangeMode, range?: { from: number; to: number }, today?: { day: number; nowMin: number } | null): Added {
   const next: Day[] = days.map((d) => ({ ...d, stops: [...d.stops] }));
   const from = Math.max(1, Math.min(next.length, range?.from ?? 1));
   const to = Math.max(from, Math.min(next.length, range?.to ?? next.length));
   const start = next.map((d) => slotAfter(d.stops));
   const count = next.map(() => 0);
-  let added = 0;
+  const ids: string[] = [];
   for (const { place, day } of arrangePlaces(places, to - from + 1, mode)) {
     const i = from + day - 2;
     const target = next[i];
     if (!target || target.stops.some((s) => same(s.place, place.title))) continue;
-    const stop: Stop = { id: newId(), time: slotTime(start[i] + count[i]++), place: place.title, note: "", coords: place.at };
+    const slot = slotTime(start[i] + count[i]);
+    const nowMin = today?.day === i + 1 ? today.nowMin : null;
+    // An empty day keeps the usual times, however many places it gets
+    const follows = !days[i].stops.length || slot <= EVENING;
+    const time = follows && (nowMin === null || toMin(slot) > nowMin) ? slot : timeInDay(target.stops, place.at, nowMin);
+    if (time === slot) count[i]++;
+    const stop: Stop = { id: newId(), time, place: place.title, note: "", coords: place.at };
     target.stops.push(stop);
-    added++;
+    ids.push(stop.id);
   }
-  return { days: next, added };
+  return { days: next, added: ids.length, ids };
 }

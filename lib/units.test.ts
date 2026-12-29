@@ -68,7 +68,9 @@ describe("miles or kilometres", () => {
   });
 
   it("turns a typed distance back into km for saving", () => {
-    expect(toKm(50, "mi")).toBe(80);
+    expect(toKm(50, "mi")).toBe(80.467);
+    // What was typed comes back as it was (STP-23)
+    for (const n of [1, 2, 4, 7, 6.3]) expect(inUnit(toKm(n, "mi"), "mi")).toBe(n);
     expect(toKm(80, "km")).toBe(80);
     expect(inUnit(80, "mi")).toBe(50);
     expect(inUnit(80, "km")).toBe(80);
