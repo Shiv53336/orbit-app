@@ -151,9 +151,9 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
 
   return (
     <section className={page}>
-      <div className="flex-1 flex flex-col justify-between gap-6 animate-fade-up">
-        <div className="space-y-6">
-          <div className="flex items-center gap-2 pt-2">
+      <div className="flex-1 flex flex-col justify-between gap-4 animate-fade-up">
+        <div className="space-y-5">
+          <div className="flex items-center gap-2">
             <OrbitLogo />
             <span className="t-headline text-ink">Orbit</span>
           </div>
@@ -645,7 +645,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
 
 /** "…you agree to Orbit's Terms of use and Privacy policy", with both linked. Shown before sign-in and on the first profile step. */
 function LegalLine({ lead }: { lead: string }) {
-  const link = "font-bold text-ink underline underline-offset-2";
+  const link = "font-bold text-ink underline underline-offset-2 whitespace-nowrap";
   const target = isNative() ? undefined : "_blank";
   return (
     <p className="t-label text-center text-muted px-4">
@@ -690,7 +690,8 @@ function Postcards() {
           </div>
         ))}
       </div>
-      <div className={cn(card, "ml-9 -mt-3 rotate-2 space-y-2")}>
+      {/* Left out on a short phone, so the sign-in button and the line above it are on the first screen */}
+      <div className={cn(card, "ml-9 -mt-3 rotate-2 space-y-2 [@media(max-height:700px)]:hidden")}>
         <div className="grid grid-cols-4 gap-1.5">
           {["#2c4f86", "#c9a54a", "#6a87bd", "#e7d3a1"].map((c) => (
             <div key={c} className="h-12 rounded-lg" style={{ background: c }} />
@@ -756,7 +757,7 @@ function CodeSheet({ initial, onClose }: { initial: string; onClose: () => void 
           />
           {error && (
             <p id="login-code-error" role="alert" className="t-label font-semibold text-danger mt-2">
-              There&apos;s no invite code in that. It looks like ORB-GOA4K2.
+              There&apos;s no invite code in that. It looks like <span className="whitespace-nowrap">ORB-GOA4K2</span>.
             </p>
           )}
         </div>

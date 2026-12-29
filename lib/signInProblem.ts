@@ -6,6 +6,8 @@ export function googleProblemText(err: unknown, { emailLink = false }: { emailLi
   const code = String((err as { code?: unknown } | null)?.code ?? "").replace(/^auth\//, "");
   const text = `${code} ${(err as Error | null)?.message ?? ""}`;
   const otherWay = emailLink ? " or use “Email me a sign-in link”" : "";
+  // Firebase says "internal-error" when Google's own sign-in page could not be fetched
+  if (/internal-error/.test(code)) return `Orbit couldn't reach Google. Check your connection and try again${otherWay.replace(" or", ", or")}.`;
   if (/network|offline|timed? ?-?out|unreachable|failed to fetch/i.test(text)) return "No internet, or it's too slow right now. Check your connection and try again.";
   if (/too-many-requests|quota/i.test(text)) return "Too many tries. Wait a few minutes, then try again.";
   if (code === "user-disabled") return "This account has been turned off.";
