@@ -708,8 +708,15 @@ function Postcards() {
       {/* Left out on a short phone, so the sign-in button and the line above it are on the first screen */}
       <div className={cn(card, "ml-9 -mt-3 rotate-2 space-y-2 [@media(max-height:700px)]:hidden")}>
         <div className="grid grid-cols-4 gap-1.5">
-          {["#2c4f86", "#c9a54a", "#6a87bd", "#e7d3a1"].map((c) => (
-            <div key={c} className="h-12 rounded-lg" style={{ background: c }} />
+          {/* The day above in pictures: brunch at the shack, the beach, the fort, the sunset. The app's own drawings,
+              which come with it, so they are here with no signal. `at` keeps the subject in the wide, low crop. */}
+          {[
+            ["drink", "50% 42%"],
+            ["beach", "50% 38%"],
+            ["fort", "50% 45%"],
+            ["view", "50% 72%"],
+          ].map(([kind, at]) => (
+            <img key={kind} src={`/art/p-${kind}.jpg`} alt="" width={480} height={480} decoding="async" draggable={false} className="w-full h-12 rounded-lg object-cover bg-well" style={{ objectPosition: at }} />
           ))}
         </div>
         <p className="t-label text-muted">128 photos · sorted by day</p>
