@@ -16,20 +16,27 @@ interface ToastItem {
 }
 
 let current: ToastItem | null = null;
+/** An error that nobody has closed yet, while another note stands in its place: it comes back after that one */
+let unread: ToastItem | null = null;
 let seq = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 function show(item: Omit<ToastItem, "id">, ms: number | null) {
+  if (item.error) unread = null;
+  else if (current?.error) unread = current;
   current = { id: ++seq, ...item };
   emit();
   clearTimeout(timer);
-  if (ms !== null)
-    timer = setTimeout(() => {
-      current = null;
-      emit();
-    }, ms);
+  if (ms !== null) timer = setTimeout(next, ms);
+}
+
+/** The note that stood there is over */
+function next() {
+  current = unread;
+  unread = null;
+  emit();
 }
 
 /** A short note at the bottom (2.6 s), or 5 s when it carries an action such as Undo. */
@@ -37,7 +44,7 @@ export function toast(msg: string, action?: ToastItem["action"]) {
   show({ msg, action }, action ? 5000 : 2600);
 }
 
-/** Something went wrong: stays on screen until the person closes it. */
+/** Something went wrong: stays until the person closes it. Another note may stand in its place meanwhile, then it is back. */
 export function toastError(msg: string) {
   show({ msg, error: true }, null);
 }
@@ -67,8 +74,7 @@ export function toastProgress(label: string, action?: ToastItem["action"]): { st
 
 function dismiss() {
   clearTimeout(timer);
-  current = null;
-  emit();
+  next();
 }
 
 function subscribe(cb: () => void) {
