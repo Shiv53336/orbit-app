@@ -42,6 +42,9 @@ export function stopNote(s: Pick<Stop, "note" | "noteEn" | "placeEn">, en: boole
   return en && s.placeEn ? s.noteEn || s.note : s.note;
 }
 
+/** The title a new day gets ("Day 4 Highlights"): nobody wrote it, so it is never shown as the day's name */
+export const AUTO_TITLE = /^Day \d+ Highlights$/;
+
 export function dayTitle(d: Pick<Day, "title" | "titleEn">, en: boolean): string {
   return en && d.titleEn ? d.titleEn : d.title;
 }

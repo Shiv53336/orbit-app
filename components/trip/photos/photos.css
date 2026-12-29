@@ -1283,6 +1283,13 @@ button.ph-print:active {
   line-height: 1.4;
   color: #c3cde0;
 }
+.ph-cant {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-weight: 600;
+}
 .ph-fail {
   font-weight: 600;
   color: var(--color-danger-bright);
