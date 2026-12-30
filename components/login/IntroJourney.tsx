@@ -1,31 +1,30 @@
 "use client";
 
 import { useOverlayStatusIcons } from "../ui/statusIcons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { setAgencyIntent } from "@/lib/agency";
-import { LANDMARKS, WHO, homeLandmark, landmarkOrder, leadsToAgency, openingLayout, routeLayout, WIDE_WELCOME, type WhoId } from "@/lib/intro";
+import { WHO, homePlace, leadsToAgency, WIDE_WELCOME, type WhoId } from "@/lib/intro";
+import { opensAt, worldView } from "@/lib/littleWorld";
 import { useBack } from "@/lib/backButton";
 import { cn } from "../ui/cn";
+import { LittleWorld, type LittleWorldHandle } from "./LittleWorld";
 
 /**
- * The first-run welcome: the Orbit mark draws itself and says hello, then a
- * dotted route carries the person past four landmarks, one short question at
- * each, and rises into the mark before sign-in.
+ * The first-run welcome: the gold world in the Orbit mark grows into a small painted one, and four
+ * friends set out round it. One short question at a time slides up under them, and they walk on to
+ * the next place between questions.
  *
- *   Taj Mahal   welcome: get started · invite code · already have an account
- *   Eiffel      who do you travel with? (an organiser's answer leads to the agency set-up after sign-in)
- *   Pyramids    what's the hardest part?
- *   Great Wall  what Orbit does about it
- *   the O       hand over to sign-in
+ *   0  the welcome: get started · I have a code · sign in
+ *   1  who do you travel with? (an organiser's answer leads to the agency set-up after sign-in)
+ *   2  what's the hardest part?
+ *   3  what Orbit does about it, then sign-in
  *
- * The welcome panel and its "Get started" button are there from the first moment: the opening plays
- * above them and never has to be waited for. The first landmark is one from the person's own part of
- * the world where the journey has one (lib/intro.ts), the Taj Mahal otherwise.
+ * The world opens on a place from the person's own part of the world where it has one (lib/intro.ts).
+ * It can be spun with a finger. On a laptop it turns on the right, with the words and questions on the
+ * left (app/globals.css, .ij-*).
  *
- * On a laptop the route runs down the left and the questions stand in a card beside it (app/globals.css, .ij-panel).
- *
- * Shown once per device (see introSeen). A tap during the opening skips it, and
- * Skip leaves at any point. With "reduce motion" on, nothing glides or pulses.
+ * Shown once per device (see introSeen). A tap during the opening skips it, and Skip leaves the
+ * questions at any point. With "reduce motion" on, it is one still picture from the first moment.
  */
 
 const SEEN_KEY = "orbit.intro.v1";
@@ -44,29 +43,6 @@ export function markIntroSeen() {
   } catch {
     // nothing to remember it in
   }
-}
-
-interface Stop {
-  img?: string;
-  h: number;
-  x: number;
-  name?: string;
-  place?: string;
-}
-
-/** Where each stop stands across the screen; the last is the Orbit mark */
-const SLOT_X = [0.36, 0.64, 0.38, 0.62, 0.5];
-const FINAL = LANDMARKS.length;
-
-/** The four landmarks, the one nearest the person first (by the browser's time zone), then the Orbit mark */
-function journeyStops(): Stop[] {
-  let zone = "";
-  try {
-    zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-  } catch {
-    /* no time zone: the usual order */
-  }
-  return [...landmarkOrder(homeLandmark(zone)).map((l, k) => ({ img: l.id, h: l.h, x: SLOT_X[k], name: l.name, place: l.place })), { h: 116, x: SLOT_X[FINAL] }];
 }
 
 /** The drawing beside each "who do you travel with" answer (the answers themselves: WHO in lib/intro.ts) */
@@ -90,8 +66,6 @@ const PAINS = [
 ] as const;
 
 const inIndia = () => /Kolkata|Calcutta/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || "");
-const ease = (x: number) => -(Math.cos(Math.PI * x) - 1) / 2;
-
 function Glyph({ d, className }: { d: string; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -100,360 +74,239 @@ function Glyph({ d, className }: { d: string; className?: string }) {
   );
 }
 
-const MARK = (
-  <>
-    <path d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93" fill="none" stroke="#E9C46A" strokeWidth="3.84" strokeLinecap="round" />
-    <circle cx="20" cy="20" r="10.17" fill="#E9C46A" />
-    <circle cx="29.04" cy="4.34" r="3.39" fill="#fff" />
-  </>
-);
+/** From the mark on navy to the walk, in ms. The mark waits for the painting, but not for long on a slow connection. */
+const HOLD = 1300;
+const HOLD_AT_MOST = 3500;
+const LAST = 3;
 
-interface Geo {
-  W: number;
-  H: number;
-  sc: number;
-  pinAt: number;
-  L: number;
-  cum: number[];
-  pts: { x: number; y: number }[];
-  height: number;
+function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => window.matchMedia?.(query).matches ?? false);
+  useEffect(() => {
+    const m = window.matchMedia?.(query);
+    if (!m) return;
+    const change = () => setOn(m.matches);
+    change();
+    m.addEventListener("change", change);
+    return () => m.removeEventListener("change", change);
+  }, [query]);
+  return on;
+}
+
+/** The gold world of the mark is the painted one, seen from far off: how to shrink the big one onto it */
+function fromTheMark(wide: boolean): { box: { left: number; top: number; width: number; height: number }; small: string } {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const v = worldView(w, h, wide);
+  const mark = (132 * 20.34) / 40; // the gold disc in a 132 px mark
+  return {
+    box: { left: v.x - v.r, top: v.ground, width: 2 * v.r, height: 2 * v.r },
+    small: `translate(${w / 2 - v.x}px, ${0.46 * h - (v.ground + v.r)}px) scale(${mark / (2 * v.r)})`,
+  };
 }
 
 export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => void }) {
-  // Navy to the top edge: the phone's clock and battery are white on it
-  useOverlayStatusIcons("light");
-  const stage = useRef<HTMLDivElement>(null);
-  const cam = useRef<HTMLDivElement>(null);
-  const intro = useRef<HTMLDivElement>(null);
-  const routePath = useRef<SVGPathElement>(null);
-  const revealPath = useRef<SVGPathElement>(null);
-  const head = useRef<SVGGElement>(null);
-  const sheet = useRef<HTMLDivElement>(null);
-
-  const [STOPS] = useState(journeyStops);
-  const [geo, setGeo] = useState<Geo | null>(null);
-  /** 0 the O draws · 1 hello · 2 lifting · 3 on the route */
+  const still = useMedia("(prefers-reduced-motion: reduce)");
+  const wide = useMedia(WIDE_WELCOME);
+  /** 0 the mark · 1 the gold world grows · 2 day breaks · 3 the friends set out, with the words and buttons */
   const [phase, setPhase] = useState(0);
-  const [cur, setCur] = useState(-1);
-  // The welcome panel is up from the start: nobody waits for the opening to reach "Get started"
-  const [panel, setPanel] = useState<number | null>(0);
+  const [ready, setReady] = useState(false);
+  const [stage, setStage] = useState(0);
+  /** The question's panel is down while the friends walk on to the next place */
+  const [up, setUp] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [panelH, setPanelH] = useState(0);
   const [who, setWho] = useState<WhoId | null>(null);
   const [pains, setPains] = useState<string[]>([]);
-
-  // The moving parts live outside React state: they change every frame
-  const eng = useRef({ drawn: 0, camY: 0, cur: -1, journey: false, anim: null as ((now: number) => void) | null, geo: null as Geo | null, timers: [] as ReturnType<typeof setTimeout>[], still: false, left: false });
-
-  const layout = useCallback(() => {
-    const el = stage.current;
-    const rp = routePath.current;
-    const mp = revealPath.current;
-    if (!el || !rp || !mp) return;
-    // On a laptop the journey has the part of the window beside the card, not all of it
-    const area = cam.current ?? el;
-    const wide = window.matchMedia?.(WIDE_WELCOME).matches ?? false;
-    const W = area.clientWidth;
-    const H = el.clientHeight;
-    // The opening plays in the space above the welcome panel
-    const open = openingLayout(H, wide ? 0 : (sheet.current?.offsetHeight ?? 0), wide ? 1.35 : 1);
-    el.style.setProperty("--y0", `${open.y0}px`);
-    el.style.setProperty("--y1", `${open.y1}px`);
-    el.style.setProperty("--y2", "96px");
-    el.style.setProperty("--os", String(open.scale));
-    el.style.setProperty("--oy", `${open.mid}px`);
-    el.style.setProperty("--ox", `${area.offsetLeft + W / 2}px`);
-    const { start: y0, first, gap, pinAt, scale: sc } = routeLayout(H, wide, 234 * (wide ? open.scale : 1));
-    const pts = STOPS.map((s, k) => ({ x: s.x * W, y: first + k * gap }));
-    const side = (x: number) => (x < W / 2 ? -1 : 1);
-    const segs = [`C ${W / 2} ${y0 + 160} ${pts[0].x - side(pts[0].x) * 0.5 * W} ${pts[0].y + 30} ${pts[0].x} ${pts[0].y}`];
-    for (let k = 1; k < pts.length; k++) {
-      const a = pts[k - 1];
-      const b = pts[k];
-      segs.push(
-        k === FINAL
-          ? `C ${a.x + side(a.x) * 0.3 * W} ${a.y + 40} ${b.x} ${b.y + 220} ${b.x} ${b.y}` // rises into the O
-          : `C ${a.x + side(a.x) * 0.3 * W} ${a.y + 34} ${b.x - side(b.x) * 0.5 * W} ${b.y + 34} ${b.x} ${b.y}`,
-      );
+  const [start] = useState(() => {
+    try {
+      return opensAt(homePlace(Intl.DateTimeFormat().resolvedOptions().timeZone));
+    } catch {
+      return opensAt("palace"); // no time zone
     }
-    const start = `M ${W / 2} ${y0}`;
-    // How far along the route each stop is
-    const cum = segs.map((_, k) => {
-      rp.setAttribute("d", `${start} ${segs.slice(0, k + 1).join(" ")}`);
-      return rp.getTotalLength();
-    });
-    const d = `${start} ${segs.join(" ")}`;
-    rp.setAttribute("d", d);
-    mp.setAttribute("d", d);
-    const L = cum[cum.length - 1];
-    mp.style.strokeDasharray = `${L} ${L}`;
-    const g: Geo = { W, H, sc, pinAt, L, cum, pts, height: pts[FINAL].y + 600 };
-    const e = eng.current;
-    // Keep the dot at its stop when the screen is resized or rotated
-    if (e.cur >= 0 && !e.anim) e.drawn = cum[e.cur];
-    e.geo = g;
-    setGeo(g);
-  }, [STOPS]);
+  });
+  const [gold] = useState(() => fromTheMark(wide));
+  // White on the navy opening, dark on the painted sky, which is light in the dark theme too
+  useOverlayStatusIcons(phase < 2 && !still ? "light" : "dark");
 
-  const arrive = useCallback((k: number) => {
-    const e = eng.current;
-    e.cur = k;
-    setCur(k);
-    if (k === FINAL) e.timers.push(setTimeout(() => leave(false), e.still ? 0 : 900));
-    // Unless the person has already moved on ("Get started" pressed just as the dot arrived)
-    else e.timers.push(setTimeout(() => e.cur === k && !e.anim && setPanel(k), e.still ? 0 : 180));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const world = useRef<LittleWorldHandle>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const left = useRef(false);
+  const finger = useRef<{ x: number; t: number } | null>(null);
+  const later = useCallback((run: () => void, ms: number) => void timers.current.push(setTimeout(run, ms)), []);
+  const calm = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
   }, []);
 
-  /**
-   * Move the dot along the route to stop k (forwards or backwards), then show that stop's panel.
-   * `now`: don't wait for a move already under way ("Get started" pressed during the opening).
-   */
-  const travelTo = useCallback(
-    (k: number, now = false) => {
-      const e = eng.current;
-      const g = e.geo;
-      if (!g || (e.anim && !now)) return;
-      e.anim = null;
-      // The welcome panel stays up while the opening carries the dot to the first landmark
-      if (k > 0 || e.cur >= 0) setPanel(null);
-      const from = e.drawn;
-      const to = g.cum[k];
-      if (e.still) {
-        e.drawn = to;
-        return arrive(k);
-      }
-      const dur = Math.min(now ? 1100 : 1900, Math.max(850, Math.abs(to - from) * 1.15));
-      const t0 = performance.now();
-      if (to < from) {
-        e.cur = k;
-        setCur(k);
-      }
-      e.anim = (now) => {
-        const p = Math.min(1, (now - t0) / dur);
-        e.drawn = from + (to - from) * ease(p);
-        // Light up each landmark as the dot passes it
-        if (to > from) {
-          const reached = g.cum.findIndex((c) => c > e.drawn + 1) - 1;
-          if (reached > e.cur && reached < k) {
-            e.cur = reached;
-            setCur(reached);
-          }
-        }
-        if (p >= 1) {
-          e.anim = null;
-          e.drawn = to;
-          arrive(k);
-        }
-      };
-    },
-    [arrive],
-  );
+  const opened = phase >= 3 || still;
+  const openNow = () => {
+    calm();
+    setPhase(3);
+  };
 
-  const startJourney = useCallback(() => {
-    const e = eng.current;
-    if (e.journey) return;
-    e.timers.forEach(clearTimeout);
-    e.timers = [];
-    setPhase(2);
-    e.timers.push(
-      setTimeout(
-        () => {
-          e.journey = true;
-          setPhase(3);
-          travelTo(0);
-        },
-        e.still ? 0 : 700,
-      ),
-    );
-  }, [travelTo]);
+  // The opening. The clock starts with the screen, and the gold world grows once the painting is in.
+  const [held, setHeld] = useState(false);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const a = setTimeout(() => setHeld(true), HOLD);
+    const b = setTimeout(() => setWaited(true), HOLD_AT_MOST);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+  }, []);
+  const go = (held && ready) || waited;
+  useEffect(() => {
+    if (!go) return;
+    setPhase((p) => Math.max(p, 1));
+    const day = setTimeout(() => setPhase((p) => Math.max(p, 2)), 150);
+    const out = setTimeout(() => setPhase((p) => Math.max(p, 3)), 1000);
+    return () => {
+      clearTimeout(day);
+      clearTimeout(out);
+    };
+  }, [go]);
+  useEffect(() => calm, [calm]);
+
+  // How much of the screen the question covers, so the friends stay in view above it
+  useEffect(() => {
+    const el = sheet.current;
+    if (!el) return;
+    const measure = () => setPanelH(el.offsetHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [stage]);
 
   const leave = useCallback(
     (code: boolean) => {
-      const e = eng.current;
-      if (e.left) return;
-      e.left = true;
+      if (left.current) return;
+      left.current = true;
+      calm();
       markIntroSeen();
-      onDone({ code });
+      setUp(false);
+      setLeaving(true);
+      world.current?.hurry(1);
+      if (still) onDone({ code });
+      else later(() => onDone({ code }), 420);
     },
-    [onDone],
+    [calm, later, onDone, still],
   );
 
-  useEffect(() => {
-    const e = eng.current;
-    e.still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    layout();
-    let raf = 0;
-    const frame = (now: number) => {
-      const g = e.geo;
-      const rp = routePath.current;
-      if (g && rp && revealPath.current && cam.current) {
-        e.anim?.(now);
-        revealPath.current.style.strokeDashoffset = String(g.L - e.drawn);
-        const p = rp.getPointAtLength(Math.max(0.01, e.drawn));
-        head.current?.setAttribute("transform", `translate(${p.x} ${p.y})`);
-        head.current?.setAttribute("opacity", e.journey ? "1" : "0");
-        const target = e.journey ? Math.min(0, g.H * g.pinAt - p.y) : 0;
-        e.camY = e.still ? target : e.camY + (target - e.camY) * 0.11;
-        cam.current.style.transform = `translateY(${e.camY.toFixed(1)}px)`;
-      }
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    if (e.still) startJourney();
-    else {
-      // Hello comes in while the O finishes its lap, so the first screen arrives sooner
-      e.timers.push(setTimeout(() => setPhase((p) => Math.max(p, 1)), 2200));
-      e.timers.push(setTimeout(startJourney, 3300));
+  /** On to a question, or back to the one before: the friends walk there first */
+  const goTo = (to: number) => {
+    if (left.current) return;
+    if (to > LAST) return leave(false);
+    calm();
+    world.current?.hurry(to > stage ? 1 : -1);
+    if (still) {
+      setStage(to);
+      setUp(to > 0);
+      return;
     }
-    const onResize = () => {
-      if (!e.anim) layout();
-    };
-    window.addEventListener("resize", onResize);
-    return () => {
-      cancelAnimationFrame(raf);
-      e.timers.forEach(clearTimeout);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [layout, startJourney]);
-
-  const next = () => travelTo(Math.min(FINAL, eng.current.cur + 1));
-  /** The main button works from the first moment: pressed during the opening, the route starts from there */
-  const getStarted = () => {
-    const e = eng.current;
-    if (!e.journey) {
-      e.timers.forEach(clearTimeout);
-      e.timers = [];
-      e.journey = true;
-      setPhase(3);
-    }
-    travelTo(1, true);
+    setUp(false);
+    later(
+      () => {
+        setStage(to);
+        setUp(to > 0);
+      },
+      stage === 0 ? 120 : 420,
+    );
   };
-  const back = () => {
-    if (eng.current.cur > 0) travelTo(eng.current.cur - 1);
-  };
-  // The phone's Back button: the question before, as the arrow at the top. On the welcome panel it leaves the app.
+  const next = () => goTo(stage + 1);
+  const back = () => goTo(stage - 1);
+  // The phone's Back button: the question before, as the arrow at the top. On the welcome itself it leaves the app.
   useBack(() => {
-    const e = eng.current;
-    if (e.left || (e.cur <= 0 && !e.anim)) return false;
-    if (!e.anim) back();
+    if (left.current || stage === 0) return false;
+    back();
     return true;
   });
+
   const whoAs = WHO.find((w) => w.id === who)?.as;
   const picked = PAINS.filter((p) => pains.includes(p.id));
   const covered = [...picked.slice(0, 3)];
   for (const id of ["import", "plan", "split"] as const) if (covered.length < 3 && !covered.some((p) => p.id === id)) covered.push(PAINS.find((p) => p.id === id)!);
 
-  // While a panel slides away its content stays, so the sheet doesn't empty mid-move
-  const lastPanel = useRef(0);
-  if (panel !== null) lastPanel.current = panel;
-  const view = panel ?? lastPanel.current;
 
   const cta = "w-full min-h-[52px] rounded-full t-body font-semibold transition active:scale-[0.98] flex items-center justify-center gap-2";
-  const sc = geo?.sc ?? 1;
+
+  // A finger across the picture spins the world; it rolls on when let go
+  const onControl = (e: PointerEvent) => !!(e.target as Element).closest("button, .ij-panel");
+  const spin = {
+    onPointerDown: (e: PointerEvent) => {
+      if (!opened) return openNow();
+      if (!onControl(e)) finger.current = { x: e.clientX, t: e.timeStamp };
+    },
+    onPointerMove: (e: PointerEvent) => {
+      const f = finger.current;
+      if (!f) return;
+      world.current?.drag(e.clientX - f.x, e.timeStamp - f.t);
+      finger.current = { x: e.clientX, t: e.timeStamp };
+    },
+    onPointerUp: () => {
+      if (finger.current) world.current?.drop();
+      finger.current = null;
+    },
+  };
 
   return (
-    <div ref={stage} className={cn("ij-stage", phase >= 1 && "ij-hello", phase >= 2 && "ij-lift", phase >= 3 && "ij-journey")} onClick={() => phase < 3 && startJourney()}>
-      <div className="ij-halo" aria-hidden />
+    <div className={cn("ij-stage", still && "ij-still", phase >= 1 && "ij-grow", (phase >= 2 || still) && "ij-day", opened && "ij-out", stage > 0 && "ij-asking", leaving && "ij-leave")} {...spin} onPointerCancel={spin.onPointerUp} onFocus={() => !opened && openNow()}>
+      <LittleWorld ref={world} start={start} day={phase >= 2 || still} out={opened} panel={stage > 0 && !leaving ? panelH : 0} wide={wide} still={still} onReady={() => setReady(true)} />
 
-      <div ref={cam} className="ij-cam" style={geo ? { height: geo.height } : undefined}>
-        <div ref={intro} className="ij-intro">
-          <svg className="ij-o" viewBox="0 0 40 40" role="img" aria-label="Orbit">
-            <path className="ij-o-ring" pathLength={1} d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93" />
-            <circle className="ij-o-core" cx="20" cy="20" r="10.17" fill="#E9C46A" />
-            <g className="ij-o-moon">
-              <g className="ij-o-lap">
-                <circle cx="29.04" cy="4.34" r="3.39" fill="#fff" />
-              </g>
+      {!still && (
+        <div className="ij-opening" aria-hidden>
+          <div className="ij-night" />
+          <div className="ij-gold" style={{ ...gold.box, transform: phase >= 1 ? undefined : gold.small }} />
+          <svg className="ij-mark" viewBox="0 0 40 40">
+            <g className="ij-lap">
+              <path d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93" fill="none" stroke="#E9C46A" strokeWidth="3.84" strokeLinecap="round" />
+              <circle cx="29.04" cy="4.34" r="3.39" fill="#fff" />
             </g>
           </svg>
-          <h1 className="ij-hl">
-            <span>Hello!</span>
-            <span>I&apos;m Orbit</span>
-          </h1>
         </div>
+      )}
 
-        <svg className="ij-route" width={geo?.W ?? 0} height={geo?.height ?? 0} aria-hidden>
-          <defs>
-            <mask id="ij-reveal" maskUnits="userSpaceOnUse">
-              <path ref={revealPath} fill="none" stroke="#fff" strokeWidth="16" strokeLinecap="round" />
-            </mask>
-            <radialGradient id="ij-head-glow">
-              <stop offset="0" stopColor="#E9C46A" stopOpacity=".6" />
-              <stop offset="1" stopColor="#E9C46A" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <path ref={routePath} className="ij-route-line" mask="url(#ij-reveal)" />
-          <g ref={head} opacity="0">
-            <circle r="20" fill="url(#ij-head-glow)" />
-            <circle r="5.5" fill="#FBF3DC" />
-          </g>
-        </svg>
-
-        {geo &&
-          STOPS.map((s, k) => {
-            const state = cn(k <= cur && "ij-on", k < cur && "ij-past", k === cur && "ij-here");
-            const h = s.h * sc;
-            return s.img ? (
-              <div key={k} className={cn("ij-lm", state)} style={{ left: geo.pts[k].x, top: geo.pts[k].y - h - 17 }}>
-                <span className="ij-glow" />
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/intro/${s.img}.svg`} alt="" style={{ height: h }} />
-                <span className="ij-pin" />
-                <span className="ij-lbl">
-                  <b>{s.name}</b>
-                  <small>{s.place}</small>
-                </span>
-              </div>
-            ) : (
-              <div key={k} className={cn("ij-lm ij-final", state)} style={{ left: geo.pts[k].x, top: geo.pts[k].y - h + 6 }}>
-                <span className="ij-glow" />
-                <svg className="ij-lm-mark" style={{ width: h, height: h }} viewBox="0 0 40 40" aria-hidden>
-                  {MARK}
-                </svg>
-              </div>
-            );
-          })}
+      <div className="ij-hello" inert={stage > 0}>
+        <h1 className="ij-title">Every trip, its own little world</h1>
+        <div className="ij-ways">
+          <button type="button" onClick={next} className={cn(cta, "ij-go")}>
+            Get started
+          </button>
+          <div className="flex justify-center gap-6 lg:justify-start">
+            <button type="button" onClick={() => leave(true)} className="min-h-11 px-1 t-body font-semibold ij-quiet">
+              I have a code
+            </button>
+            <button type="button" onClick={() => leave(false)} className="min-h-11 px-1 t-body font-semibold ij-quiet">
+              Sign in
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Top bar: back, where you are, skip */}
-      <div className="absolute top-0 inset-x-0 px-4 pt-[calc(var(--safe-t)+0.75rem)] flex items-center gap-3 z-10">
-        <button type="button" onClick={(e) => (e.stopPropagation(), back())} aria-label="Back" disabled={!(cur > 0 && cur < FINAL && panel !== null)} className={cn("w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center transition", cur > 0 && cur < FINAL && panel !== null ? "opacity-100" : "opacity-0 pointer-events-none")}>
-          <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </button>
-        <div className={cn("flex-1 flex items-center justify-center gap-1.5 transition-opacity", phase >= 3 ? "opacity-100" : "opacity-0")} aria-hidden>
-          {STOPS.map((_, k) => (
-            <i key={k} className={cn("h-1.5 rounded-full transition-all duration-300", k === cur ? "w-5 bg-gold-400" : k < cur ? "w-1.5 bg-gold-400/70" : "w-1.5 bg-white/25")} />
-          ))}
+      {/* Back, where you are, skip: from the first question on */}
+      {stage > 0 && (
+        <div className="absolute top-0 inset-x-0 px-4 pt-[calc(var(--safe-t)+0.75rem)] flex items-center gap-3 z-10">
+          <button type="button" onClick={back} aria-label="Back" className="w-11 h-11 rounded-full ij-round flex items-center justify-center transition">
+            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+          <div className="flex-1 flex items-center justify-center gap-1.5" aria-hidden>
+            {[1, 2, 3].map((k) => (
+              <i key={k} className={cn("h-1.5 rounded-full transition-all duration-300 ij-dot", k === stage ? "w-5" : "w-1.5", k <= stage && "ij-dot-on")} />
+            ))}
+          </div>
+          <button type="button" onClick={() => leave(false)} className="min-h-11 px-3 rounded-full t-label font-semibold ij-round">
+            Skip
+          </button>
         </div>
-        <button type="button" onClick={(e) => (e.stopPropagation(), leave(false))} className="min-h-10 px-3 rounded-full t-label font-semibold text-hero-muted hover:text-white transition">
-          Skip
-        </button>
-      </div>
+      )}
 
-      {/* One panel per landmark */}
-      <div ref={sheet} className={cn("ij-panel", panel !== null && "ij-show")} onClick={(e) => e.stopPropagation()} aria-live="polite">
-        {view === 0 && (
-          <>
-            <h2 className="t-hero leading-[1.1] font-extrabold tracking-tight">
-              Let&apos;s travel, <span className="text-gold-400">together.</span>
-            </h2>
-            <p className="mt-2 t-body text-hero-muted">Plan together, split costs, and keep tickets and photos in one place for your group.</p>
-            <div className="mt-5 flex flex-col gap-2.5">
-              <button type="button" onClick={getStarted} className={cn(cta, "bg-gold-400 text-ongold")}>
-                Get started
-              </button>
-              <button type="button" onClick={() => leave(true)} className={cn(cta, "border-[1.5px] border-gold-400/55 text-white")}>
-                I have an invite code
-              </button>
-              <button type="button" onClick={() => leave(false)} className={cn(cta, "min-h-11 text-hero-muted font-bold")}>
-                I already have an account
-              </button>
-            </div>
-          </>
-        )}
-
-        {view === 1 && (
+      <div ref={sheet} className={cn("ij-panel", up && "ij-show")} aria-live="polite">
+        {stage === 1 && (
           <>
             <h2 className="t-display leading-tight font-extrabold tracking-tight">Who do you usually travel with?</h2>
             <div className="mt-4 grid grid-cols-2 gap-2.5">
@@ -466,25 +319,25 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
                     // An organiser lands on the agency set-up once signed in; a changed answer takes that back
                     if (leadsToAgency(w.id) !== leadsToAgency(who)) setAgencyIntent(leadsToAgency(w.id));
                     setWho(w.id);
-                    eng.current.timers.push(setTimeout(next, eng.current.still ? 0 : 420)); // picking an answer moves the dot on
+                    later(next, still ? 0 : 420); // picking an answer moves on
                   }}
-                  className={cn("min-h-[58px] px-3 rounded-2xl border-[1.5px] flex items-center gap-2.5 text-left t-body font-semibold transition", leadsToAgency(w.id) && "col-span-2", who === w.id ? "border-gold-400 bg-gold-400/15" : "border-white/15 bg-white/5")}
+                  className={cn("min-h-[58px] px-3 rounded-2xl border-[1.5px] flex items-center gap-2.5 text-left t-body font-semibold transition", "ij-pick", leadsToAgency(w.id) && "col-span-2")}
                 >
-                  <Glyph d={WHO_GLYPH[w.id]} className="w-5 h-5 shrink-0 text-gold-400" />
+                  <Glyph d={WHO_GLYPH[w.id]} className="w-5 h-5 shrink-0 ij-glyph" />
                   {w.label}
                 </button>
               ))}
             </div>
-            <button type="button" onClick={next} className={cn(cta, "mt-2 min-h-11 text-hero-muted font-bold")}>
+            <button type="button" onClick={next} className={cn(cta, "mt-2 min-h-11 ij-quiet font-bold")}>
               Skip this
             </button>
           </>
         )}
 
-        {view === 2 && (
+        {stage === 2 && (
           <>
             <h2 className="t-display leading-tight font-extrabold tracking-tight">What&apos;s the hardest part of a group trip?</h2>
-            <p className="mt-1 t-label text-hero-muted">Pick as many as you like</p>
+            <p className="mt-1 t-label ij-quiet">Pick as many as you like</p>
             <div className="mt-3.5 grid grid-cols-2 gap-2">
               {PAINS.map((p) => {
                 const on = pains.includes(p.id);
@@ -494,39 +347,39 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
                     type="button"
                     aria-pressed={on}
                     onClick={() => setPains((x) => (on ? x.filter((id) => id !== p.id) : [...x, p.id]))}
-                    className={cn("min-h-[54px] px-2.5 rounded-2xl border-[1.5px] flex items-center gap-2 text-left t-label font-semibold transition", on ? "border-gold-400 bg-gold-400/15" : "border-white/15 bg-white/5")}
+                    className={"min-h-[54px] px-2.5 rounded-2xl border-[1.5px] flex items-center gap-2 text-left t-label font-semibold transition ij-pick"}
                   >
-                    <Glyph d={p.d} className="w-[18px] h-[18px] shrink-0 text-gold-400" />
+                    <Glyph d={p.d} className="w-[18px] h-[18px] shrink-0 ij-glyph" />
                     {p.ask}
                   </button>
                 );
               })}
             </div>
-            <button type="button" onClick={next} className={cn(cta, "mt-4 bg-gold-400 text-ongold")}>
+            <button type="button" onClick={next} className={cn(cta, "mt-4 ij-go")}>
               Continue
             </button>
           </>
         )}
 
-        {view === 3 && (
+        {stage === 3 && (
           <>
             <h2 className="t-display leading-tight font-extrabold tracking-tight">{whoAs ? `Made for trips with ${whoAs}` : "Orbit has it covered"}</h2>
-            <p className="mt-1 t-label text-hero-muted">{leadsToAgency(who) ? "Sign in next, then set up your agency" : picked.length ? "What you picked comes first" : "Here's what it does for your group"}</p>
+            <p className="mt-1 t-label ij-quiet">{leadsToAgency(who) ? "Sign in next, then set up your agency" : picked.length ? "What you picked comes first" : "Here's what it does for your group"}</p>
             <ul className="mt-3.5 flex flex-col gap-2">
               {covered.map((p) => (
-                <li key={p.id} className="px-3 py-2.5 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-3">
-                  <span className="w-9 h-9 rounded-xl bg-gold-400/15 text-gold-400 flex items-center justify-center shrink-0">
+                <li key={p.id} className="px-3 py-2.5 rounded-2xl ij-row flex items-center gap-3">
+                  <span className="w-9 h-9 rounded-xl ij-tile flex items-center justify-center shrink-0">
                     <Glyph d={p.d} className="w-[18px] h-[18px]" />
                   </span>
                   <span className="min-w-0">
                     <span className="block t-body font-semibold">{p.t}</span>
-                    <span className="block t-label text-hero-muted">{p.id === "split" ? (inIndia() ? "Settle up by UPI in one tap" : "See who owes whom, in any currency") : p.s}</span>
+                    <span className="block t-label ij-quiet">{p.id === "split" ? (inIndia() ? "Settle up by UPI in one tap" : "See who owes whom, in any currency") : p.s}</span>
                   </span>
                 </li>
               ))}
             </ul>
-            {picked.length > 3 && <p className="mt-2 t-label text-hero-muted">Plus {picked.length - 3} more you picked, ready when you need them.</p>}
-            <button type="button" onClick={next} className={cn(cta, "mt-4 bg-gold-400 text-ongold")}>
+            {picked.length > 3 && <p className="mt-2 t-label ij-quiet">Plus {picked.length - 3} more you picked, ready when you need them.</p>}
+            <button type="button" onClick={next} className={cn(cta, "mt-4 ij-go")}>
               Continue
             </button>
           </>
