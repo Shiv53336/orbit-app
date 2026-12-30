@@ -33,7 +33,7 @@ jobs:
           ORBIT_VERSION_NAME: 0.12.0-before
           ORBIT_VERSION_CODE: 622197
         run: |
-          git fetch -q --depth=1 origin f17a6b8a2724b1d57ceffff1c2f2807c173875be && git checkout -q FETCH_HEAD -- android components lib app
+          git fetch -q --depth=1 origin f17a6b8a2724b1d57ceffff1c2f2807c173875be && git checkout -q FETCH_HEAD -- android components lib app && rm lib/pushLaunch.test.ts
           npm run build:android > /tmp/web0.log 2>&1 || (tail -40 /tmp/web0.log; exit 1)
           (cd android && ./gradlew assembleRelease -q 2>&1 | tail -20); cp android/app/build/outputs/apk/release/app-release.apk 120.apk
           git checkout -q -f HEAD -- android components lib app; git status --short | head
