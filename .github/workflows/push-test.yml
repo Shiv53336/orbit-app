@@ -23,14 +23,22 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: The machine, the released file and the packages, side by side
+      - name: The machine, and the packages, side by side
         run: |
-          curl -fsSL -o 120.apk https://github.com/ngandewa01/Orbit/releases/download/v0.12.0-closed.1/orbit-v0.12.0-closed.1.apk &
           (sudo apt-get install -y -q imagemagick > /dev/null; sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk) &
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          npm ci --no-audit --no-fund; wait; ls -la 120.apk
+          npm ci --no-audit --no-fund; wait
+      - name: The app before the change (the code of 0.12.0, f17a6b8)
+        env:
+          ORBIT_VERSION_NAME: 0.12.0-before
+          ORBIT_VERSION_CODE: 622197
+        run: |
+          git fetch -q --depth=1 origin f17a6b8a2724b1d57ceffff1c2f2807c173875be && git checkout -q FETCH_HEAD -- android components lib app
+          npm run build:android > /tmp/web0.log 2>&1 || (tail -40 /tmp/web0.log; exit 1)
+          (cd android && ./gradlew assembleRelease -q 2>&1 | tail -20); cp android/app/build/outputs/apk/release/app-release.apk 120.apk
+          git checkout -q -f HEAD -- android components lib app; git status --short | head
       - run: node qa/push/patch.mjs && git diff --stat && npm run build:android > /tmp/web.log 2>&1 || (tail -40 /tmp/web.log; exit 1)
-      - run: cd android && ./gradlew assembleRelease -q --no-daemon 2>&1 | tail -40; cp app/build/outputs/apk/release/app-release.apk ../new.apk
+      - run: cd android && ./gradlew assembleRelease -q 2>&1 | tail -40; cp app/build/outputs/apk/release/app-release.apk ../new.apk
       - name: Sign-in and database emulators
         run: |
           (npx -y firebase-tools@15 emulators:start --only auth,firestore --project demo-orbit > /tmp/fb.log 2>&1 &)
