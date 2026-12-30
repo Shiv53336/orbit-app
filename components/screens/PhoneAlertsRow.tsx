@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { alertsOffHere, alertState, askPush, type AlertState } from "@/lib/push";
+import { ALERTS_CHANGED, alertsOffHere, alertState, askPush, type AlertState } from "@/lib/push";
 import type { UserId } from "@/lib/types";
-import { InfoRow, SwitchLine } from "../trip/info/rows";
+import { SwitchLine } from "../trip/info/rows";
 import { toast } from "../ui/Toast";
 
 type Shown = AlertState | "busy" | null;
@@ -39,7 +39,12 @@ export function useAlerts(userId: UserId): { state: Shown; turnOn: () => Promise
     look();
     const onFront = () => document.visibilityState === "visible" && look();
     document.addEventListener("visibilitychange", onFront);
-    return () => document.removeEventListener("visibilitychange", onFront);
+    // The question that comes when Orbit opens was answered, over this screen
+    window.addEventListener(ALERTS_CHANGED, look);
+    return () => {
+      document.removeEventListener("visibilitychange", onFront);
+      window.removeEventListener(ALERTS_CHANGED, look);
+    };
   }, []);
   return {
     state: s,
@@ -65,17 +70,21 @@ export function useAlerts(userId: UserId): { state: Shown; turnOn: () => Promise
 export function PhoneAlertsRow({ userId, card }: { userId: UserId; card?: boolean }) {
   const { state: s, turnOn, turnOff } = useAlerts(userId);
   if (!s) return null;
-  const row =
-    s === "off" ? (
-      <InfoRow title="Phone alerts" sub="Off. Turn them on in your phone's settings, under Apps, Orbit, Notifications" />
-    ) : (
-      <SwitchLine
-        title="Phone alerts"
-        sub={s === "on" ? "On for this phone" : s === "busy" ? "Turning on…" : s === "failed" ? "This phone couldn't be set up. Tap to try again" : "Off for this phone"}
-        checked={s === "on" || s === "busy"}
-        disabled={s === "busy"}
-        onChange={(on) => void (on ? turnOn() : turnOff())}
-      />
-    );
+  // "off" too can be tapped: Android may still ask (its question was only swiped away), and if not, a note says where to go
+  const row = (
+    <SwitchLine
+      title="Phone alerts"
+      sub={
+        s === "on" ? "On for this phone"
+        : s === "busy" ? "Turning on…"
+        : s === "failed" ? "This phone couldn't be set up. Tap to try again"
+        : s === "off" ? "Off. If tapping doesn't ask, turn them on in your phone's settings, under Apps, Orbit, Notifications"
+        : "Off for this phone"
+      }
+      checked={s === "on" || s === "busy"}
+      disabled={s === "busy"}
+      onChange={(on) => void (on ? turnOn() : turnOff())}
+    />
+  );
   return card ? <div className="in-box pp-card">{row}</div> : row;
 }

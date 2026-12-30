@@ -1,5 +1,5 @@
 /**
- * Phone notifications, app side (Android): asks for permission when there is a reason to, registers this
+ * Phone notifications, app side (Android): asks for permission when Orbit opens, registers this
  * phone's address on the person's own account document, opens the right trip when a
  * notification is tapped, and tells the server when something worth announcing happens.
  * In a browser, or without cloud sync, every function here does nothing.
@@ -19,13 +19,30 @@ import { patchTripUI } from "./ui-state";
 const TABS: TabKey[] = ["manage", "itinerary", "todo", "photos", "expenses", "vault"];
 let startedFor: UserId | null = null;
 let token: string | null = null;
+/** Who is signed in on this phone: whoever allows alerts before signing in gets them once they have */
+let person: UserId | null = null;
+
+/** Sent when the answer to Android's question may have changed what alertState says */
+export const ALERTS_CHANGED = "orbit:alerts";
+const changed = () => window.dispatchEvent(new Event(ALERTS_CHANGED));
+
+/**
+ * Orbit's own kind of notification in the phone's settings, one that shows at the top of the screen. Without it
+ * Android files them under "Miscellaneous", which only adds a line to the list. The id is also in
+ * AndroidManifest.xml (default_notification_channel_id).
+ */
+export const CHANNEL = { id: "trip", name: "Trip alerts", description: "Changes to the plan, expenses, files, photos and who joins", importance: 4, visibility: 0, vibration: true } as const;
 
 async function saveToken(uid: UserId, value: string, add: boolean) {
   try {
     const [{ arrayRemove, arrayUnion, doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
     await setDoc(doc(firebaseDb(), "users", uid), { pushTokens: add ? arrayUnion(value) : arrayRemove(value), pushUpdatedAt: Date.now() }, { merge: true });
-  } catch {
-    /* offline: it registers again on the next launch */
+  } catch (e) {
+    // Not for want of a signal (then Firestore keeps it and sends it later): the server refused it, so nothing can arrive
+    if (add) {
+      startedFor = null;
+      reportError(e, "push:token");
+    }
   }
 }
 
@@ -58,7 +75,26 @@ export async function alertState(): Promise<AlertState | null> {
   }
 }
 
-/** The person tapped "Turn on": only now does the system ask. */
+/**
+ * Orbit opens: Android's own question whether it may send notifications, until it has been answered once. From
+ * Android 13 on an app is silent before that, and the question used to wait for a tap on a card that many people
+ * never saw. Signed in or not: the phone's address is saved with the account as soon as there is one (startPush).
+ * After a "Don't allow" it doesn't ask here again: the card on the Plan, Notifications and Profile do, on a tap.
+ */
+export async function askAtLaunch(): Promise<void> {
+  if (!canAlert() || getPrefs().alertsOff) return;
+  try {
+    const { PushNotifications } = await import("@capacitor/push-notifications");
+    if ((await PushNotifications.checkPermissions()).receive !== "prompt") return;
+    const { receive } = await PushNotifications.requestPermissions();
+    if (receive === "granted" && person && startedFor !== person) await register(person);
+    changed();
+  } catch (e) {
+    reportError(e, "push:ask");
+  }
+}
+
+/** The person tapped "Turn on": the system asks, if it still may. */
 export async function askPush(uid: UserId): Promise<"on" | "off" | "failed"> {
   try {
     const { PushNotifications } = await import("@capacitor/push-notifications");
@@ -88,11 +124,12 @@ export async function alertsOffHere(uid: UserId): Promise<void> {
 
 /**
  * Call once the person is signed in. Registers this phone when notifications are already allowed; it never
- * asks by itself (askPush does, from a card that says what they are for).
+ * asks by itself (askAtLaunch and askPush do).
  * onForeground: a notification that arrives while the app is open (Android shows nothing itself).
  */
 export async function startPush(uid: UserId, onForeground: (title: string, body: string) => void): Promise<void> {
   foreground = onForeground;
+  person = uid;
   watchAlerts();
   if (!canAlert() || getPrefs().alertsOff || startedFor === uid) return;
   await register(uid);
@@ -117,9 +154,14 @@ async function register(uid: UserId): Promise<boolean> {
       void saveToken(uid, t.value, true);
       answer(true);
     });
-    await PushNotifications.addListener("registrationError", () => answer(false));
+    await PushNotifications.addListener("registrationError", (e) => {
+      reportError(new Error(e.error), "push:register");
+      answer(false);
+    });
     await PushNotifications.addListener("pushNotificationReceived", (n) => foreground(n.title ?? "Orbit", n.body ?? ""));
     await PushNotifications.addListener("pushNotificationActionPerformed", (a) => openAlert((a.notification.data ?? {}) as AlertData));
+    // Refused before Android 8, which has no such kinds
+    await PushNotifications.createChannel(CHANNEL).catch(() => undefined);
     await PushNotifications.register();
     const ok = await answered;
     clearTimeout(late);
@@ -154,6 +196,7 @@ const FORGET_MS = 2500;
 /** Signing out: this phone stops getting that person's notifications. Never holds the sign-out up for longer than FORGET_MS. */
 export async function stopPush(uid: UserId): Promise<void> {
   startedFor = null;
+  person = null;
   const had = token;
   token = null;
   if (!had) return;
@@ -183,7 +226,12 @@ function watchAlerts() {
   watching = true;
   onPlanChanged((tripId) => notifyTrip(tripId, "plan"));
   window.addEventListener("online", () => void flushAlerts());
-  document.addEventListener("visibilitychange", () => void (document.visibilityState === "visible" && flushAlerts()));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    void flushAlerts();
+    // Allowed meanwhile in the phone's settings, or it failed before: registered now, not only when Orbit is started again
+    if (person) void startPush(person, foreground).then(changed);
+  });
   void flushAlerts();
 }
 

@@ -9,8 +9,8 @@ import { Icon } from "../ui/Icon";
 import { useTripData } from "./TripContext";
 
 /**
- * On the Plan once someone else is on the trip: why phone alerts help, before Android's own question.
- * Only "Turn on" brings that question up; "Not now" hides this for a week (three times at most, lib/pushAsk.ts),
+ * On the Plan once someone else is on the trip, for whoever said no when Orbit asked on opening: why phone alerts help.
+ * "Turn on" brings Android's question up again; "Not now" hides this for a week (three times at most, lib/pushAsk.ts),
  * and the bell on Home keeps the choice.
  */
 export function NotifyCard() {

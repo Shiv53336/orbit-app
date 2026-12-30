@@ -317,13 +317,12 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
               <HomeIcon name="bell" className="w-6 h-6" />
               <span>
                 <b>Phone alerts are off</b>
-                <small>{alerts === "off" ? "Turn them on in your phone's settings" : alerts === "failed" ? "This phone couldn't be set up" : "You could miss a change of time"}</small>
+                <small>{alerts === "failed" ? "This phone couldn't be set up" : "You could miss a change of time"}</small>
               </span>
-              {alerts !== "off" && (
-                <button type="button" disabled={alerts === "busy"} aria-busy={alerts === "busy" || undefined} onClick={() => void turnOn()}>
-                  {alerts === "busy" ? "Turning on…" : alerts === "failed" ? "Try again" : "Turn on"}
-                </button>
-              )}
+              {/* Refused too: Android may still ask, and if not, a note says where in the phone's settings to go */}
+              <button type="button" disabled={alerts === "busy"} aria-busy={alerts === "busy" || undefined} onClick={() => void turnOn()}>
+                {alerts === "busy" ? "Turning on…" : alerts === "failed" ? "Try again" : "Turn on"}
+              </button>
             </section>
           )}
           {!items.length && !live.length ? (

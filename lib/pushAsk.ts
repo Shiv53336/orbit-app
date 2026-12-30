@@ -1,7 +1,7 @@
 /**
  * When the card that offers notifications may be shown again. Android 13 and later give an app no way to
- * notify until the person says yes, and Orbit only asks from this card. "Not now" used to hide it for good,
- * so one tap on a busy day meant that phone never heard about anything. It now comes back after a week,
+ * notify until the person says yes. Orbit asks when it opens (askAtLaunch in lib/push.ts); this card is for whoever
+ * said no then. "Not now" used to hide it for good; it comes back after a week,
  * and stops for good after the third "Not now".
  */
 export interface PushCardPrefs {

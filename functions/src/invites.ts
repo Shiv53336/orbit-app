@@ -5,7 +5,7 @@ import { codeArg, InviteError, inviteOps, str } from "./inviteOps";
 import { invitePush, type InviteEvent } from "../../lib/notify";
 import type { Trip } from "../../lib/types";
 import { durableLimiter, overLimit } from "./limits";
-import { pushTo } from "./push";
+import { pushTo, whyNone } from "./push";
 
 /**
  * Tells people by notification that someone joined, asked to join, or was let in (lib/notify.ts invitePush).
@@ -16,8 +16,8 @@ async function announce(event: InviteEvent, tripId: string, subject: string): Pr
     const trip = (await db().collection("trips").doc(tripId).get()).data() as Trip | undefined;
     const msg = trip && invitePush(event, trip, subject);
     if (!msg) return;
-    const sent = await pushTo(msg.to, { title: msg.title, body: msg.body, data: { tripId, tab: msg.tab, open: msg.open ?? "" }, tag: `${tripId}-${event}` });
-    if (sent === 0) console.warn(`invite: "${event}" on trip ${tripId} reached no phone: none of ${msg.to.length} people has notifications turned on`);
+    const res = await pushTo(msg.to, { title: msg.title, body: msg.body, data: { tripId, tab: msg.tab, open: msg.open ?? "" }, tag: `${tripId}-${event}` });
+    if (!res.sent) console.warn(`invite: "${event}" on trip ${tripId} reached no phone: ${whyNone(res, msg.to.length)}`);
   } catch (e) {
     console.error(`invite: announcing "${event}" on trip ${tripId} failed`, e);
   }

@@ -4,7 +4,7 @@ import { buildPush, NOTIFY_KINDS, type NotifyKind } from "../../lib/notify";
 import type { Trip } from "../../lib/types";
 import { db } from "./db";
 import { readWhenThere } from "./waitFor";
-import { pushTo } from "./push";
+import { pushTo, whyNone } from "./push";
 
 /**
  * notify: tells the other people on a trip that something happened, as a phone notification.
@@ -62,9 +62,9 @@ export const notify = onCall({ region: "asia-south1", memory: "256MiB", timeoutS
   }
 
   try {
-    const sent = await pushTo(msg.to, { title: msg.title, body: msg.body, data: { tripId, tab: msg.tab, open: msg.open ?? "" }, tag: `${tripId}-${kind}` });
-    if (sent === 0) console.warn(`notify: ${kind} on trip ${tripId} reached no phone: none of ${msg.to.length} people has notifications turned on`);
-    return { sent, people: msg.to.length };
+    const res = await pushTo(msg.to, { title: msg.title, body: msg.body, data: { tripId, tab: msg.tab, open: msg.open ?? "" }, tag: `${tripId}-${kind}` });
+    if (!res.sent) console.warn(`notify: ${kind} on trip ${tripId} reached no phone: ${whyNone(res, msg.to.length)}`);
+    return { sent: res.sent, people: msg.to.length };
   } catch (e) {
     console.error(`notify: sending ${kind} on trip ${tripId} failed`, e);
     throw new HttpsError("internal", "Couldn't send the notification");

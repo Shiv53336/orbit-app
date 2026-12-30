@@ -19,6 +19,7 @@ vi.mock("@capacitor/push-notifications", () => ({
     checkPermissions: async () => ({ receive: "granted" }),
     removeAllListeners: async () => {},
     addListener: async (name: string, f: (x: unknown) => void) => void (h.on[name] = f),
+    createChannel: async () => {},
     register: async () => h.on.registration({ value: "phone-1" }),
     unregister: async () => void h.unregistered++,
   },

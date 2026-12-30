@@ -98,6 +98,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- A notification that arrives while Orbit is closed is drawn by the phone itself, with these: Orbit's mark in one
+             colour (the app icon would show as a filled blob up there), and Orbit's own kind, made in lib/push.ts -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_orbit" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/colorPrimary" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="trip" />
         <!-- Firebase Analytics: no advertising ID and no ad personalisation (Orbit has no ads) -->
         <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
         <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
@@ -106,6 +111,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Asked for when Orbit opens (lib/push.ts askAtLaunch). The messaging library adds it too; it is written here
+         because without it Android 13 and later never show the question and Orbit stays silent. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Location, only while Orbit is open on screen and only after the person turns it on in a trip
          (lib/location, docs/LOCATION.md). No background location and no location service: adding either

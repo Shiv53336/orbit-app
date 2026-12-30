@@ -14,7 +14,7 @@ import { followPhoneTheme } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
 import { AGENCY_SAVE_FAILED, syncAgency, useAgencyState } from "@/lib/agency";
 import { onStorageFull } from "@/lib/repo/blobs";
-import { startPush } from "@/lib/push";
+import { askAtLaunch, startPush } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import type { AppUser } from "@/lib/types";
 import { AgencyHome } from "./agency/AgencyHome";
@@ -263,6 +263,13 @@ export function OrbitApp() {
     };
   }, []);
   useEffect(() => followPhoneTheme(), []);
+  // "Allow Orbit to send you notifications?", when Orbit opens. Once its first screen is drawn, so the question isn't over an empty one
+  const opened = mounted && intro === "done";
+  useEffect(() => {
+    if (!opened) return;
+    const t = setTimeout(() => void askAtLaunch(), 700);
+    return () => clearTimeout(t);
+  }, [opened]);
   useEffect(() => {
     // Shown once on the sign-in screen after Profile → Delete account reloads the app.
     try {
