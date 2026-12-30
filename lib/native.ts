@@ -2,6 +2,8 @@
 
 import { freeName, safeName, Stopped, zipOneByOne, type LazyFile, type NamedBlob, type Watch } from "./zipStream";
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { installInvite, type InstallReferrer } from "./installInvite";
+import { codeFromLink, inviteLink } from "./router";
 
 /** True inside the Android/iOS app (Capacitor), false in a browser or installed PWA. */
 export function isNative(): boolean {
@@ -250,6 +252,8 @@ export async function nativeShareText(title: string, text: string): Promise<bool
   return true;
 }
 
+const Install = registerPlugin<{ referrer(): Promise<InstallReferrer> }>("OrbitInstall");
+
 const LAUNCH_LINK_KEY = "orbit.launchLinkHandled";
 
 /**
@@ -257,6 +261,7 @@ const LAUNCH_LINK_KEY = "orbit.launchLinkHandled";
  * app's own com.minionlabs.orbit://join/CODE from the /join page): the one it
  * was launched with, then any that arrive while it's running. The launch link
  * is handled once per session so a reload doesn't reopen the invite.
+ * Opened without an invite link: the invite Orbit was installed for, until it is answered (lib/installInvite.ts).
  */
 export async function installLinkHandler(onLink: (url: string) => void): Promise<() => void> {
   if (!isNative()) return () => {};
@@ -267,6 +272,10 @@ export async function installLinkHandler(onLink: (url: string) => void): Promise
     if (launch?.url && sessionStorage.getItem(LAUNCH_LINK_KEY) !== launch.url) {
       sessionStorage.setItem(LAUNCH_LINK_KEY, launch.url);
       onLink(launch.url);
+    }
+    if (!codeFromLink(launch?.url ?? "")) {
+      const code = await installInvite(() => Install.referrer(), localStorage);
+      if (code) onLink(inviteLink(code));
     }
   } catch {
     /* no launch URL, or sessionStorage blocked */

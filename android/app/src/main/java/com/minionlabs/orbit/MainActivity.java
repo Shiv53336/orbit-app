@@ -41,6 +41,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         starting = true;
         registerPlugin(GalleryPlugin.class);
+        registerPlugin(InstallPlugin.class);
         super.onCreate(savedInstanceState);
         starting = false;
         // Draw under the status and navigation bars on every Android version; the

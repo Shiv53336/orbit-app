@@ -117,6 +117,12 @@ export function makeLimiter(max: number, windowMs: number) {
       if (hits.size > 5000) hits.clear();
       return over;
     },
+    /** Takes back a try counted at `now`: it turned out to be no guess */
+    undo(key: string, now: number) {
+      const recent = hits.get(key);
+      const i = recent?.lastIndexOf(now) ?? -1;
+      if (i >= 0) recent!.splice(i, 1);
+    },
     reset() {
       hits.clear();
     },

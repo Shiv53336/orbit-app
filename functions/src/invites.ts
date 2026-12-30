@@ -4,7 +4,7 @@ import { db } from "./db";
 import { codeArg, InviteError, inviteOps, str } from "./inviteOps";
 import { invitePush, type InviteEvent } from "../../lib/notify";
 import type { Trip } from "../../lib/types";
-import { durableLimiter, overLimit } from "./limits";
+import { countingMisses, durableLimiter, overLimit } from "./limits";
 import { pushTo } from "./push";
 
 /**
@@ -40,8 +40,13 @@ async function announce(event: InviteEvent, tripId: string, subject: string): Pr
 
 const lookups = makeLimiter(20, 10 * 60_000);
 const writes = makeLimiter(30, 10 * 60_000);
-/** By address, for people who haven't signed in. A whole hostel can share one, so it's not much lower. */
-const peeks = makeLimiter(15, 10 * 60_000);
+/**
+ * An organiser letting people in: a full bus can ask within minutes. Only they can do it, on their own trip, and it
+ * tells nobody anything about a code, so memory is enough.
+ */
+const decisions = makeLimiter(400, 10 * 60_000);
+/** By address, for people who haven't signed in: looks under way at once, and codes that found nothing (limits.ts countingMisses) */
+const peeks = makeLimiter(60, 10 * 60_000);
 // The same limits, kept in the database, so they hold across instances and cold starts (limits.ts)
 const lookupsKept = durableLimiter(db, "lookup", 20, 10 * 60_000);
 const writesKept = durableLimiter(db, "write", 30, 10 * 60_000);
@@ -50,9 +55,11 @@ const peeksKept = durableLimiter(db, "peek", 15, 10 * 60_000);
 export const invite = onCall({ region: "asia-south1", memory: "256MiB", timeoutSeconds: 30, maxInstances: 5 }, async (req) => {
   const uid = req.auth?.uid;
   if ((req.data as { op?: string } | undefined)?.op === "peek") {
-    if (await overLimit(peeks, peeksKept, uid ?? req.rawRequest.ip ?? "?")) throw new HttpsError("resource-exhausted", "Too many codes tried — wait a few minutes");
     try {
-      return await inviteOps(db()).peek(codeArg((req.data as { code?: unknown }).code));
+      const code = codeArg((req.data as { code?: unknown }).code);
+      const looked = await countingMisses(peeks, peeksKept, uid ?? req.rawRequest.ip ?? "?", () => inviteOps(db()).peek(code), (r) => !r.peek);
+      if (!looked) throw new HttpsError("resource-exhausted", "Too many codes tried — wait a few minutes");
+      return looked.found;
     } catch (e) {
       if (e instanceof InviteError) throw new HttpsError(e.code, e.message);
       throw e;
@@ -62,7 +69,8 @@ export const invite = onCall({ region: "asia-south1", memory: "256MiB", timeoutS
   const token = (req.auth?.token ?? {}) as Record<string, unknown>;
   const data = (req.data ?? {}) as Record<string, unknown>;
   const op = data.op as InviteOp;
-  if (op === "lookup" ? await overLimit(lookups, lookupsKept, uid) : op !== "register" && (await overLimit(writes, writesKept, uid))) {
+  const over = op === "lookup" ? await overLimit(lookups, lookupsKept, uid) : op === "approve" || op === "decline" ? decisions.hit(uid) : op !== "register" && (await overLimit(writes, writesKept, uid));
+  if (over) {
     throw new HttpsError("resource-exhausted", op === "lookup" ? "Too many codes tried — wait a few minutes" : "Too many changes — wait a few minutes");
   }
 

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { installErrorReporting } from "@/lib/analytics";
 import { paidPlansEnabled } from "@/lib/billing";
 import { useAuthUser, useMounted } from "@/lib/hooks";
+import { installInviteDone } from "@/lib/installInvite";
 import { clearShared, installBackButton, installLinkHandler, isNative } from "@/lib/native";
 import { resumePurges } from "@/lib/ops";
 import { resumeAll } from "@/lib/photos";
@@ -211,8 +212,23 @@ function useSheetHistory() {
   useEffect(() => (isNative() ? undefined : installSheetHistory(OVERLAY_ROOT_ID)), []);
 }
 
-/** Invite links that open the Android app go to the join screen (through sign-in if needed). */
+/**
+ * Invite links that open the Android app go to the join screen (through sign-in if needed), and so does the invite
+ * Orbit was installed for. That one comes back on the next start until its screen is left: joined, asked, or "Not now".
+ */
 function useInviteLinks() {
+  const joining = useRoute().name === "join";
+  const wasJoining = useRef(false);
+  useEffect(() => {
+    if (wasJoining.current && !joining) {
+      try {
+        installInviteDone(localStorage);
+      } catch {
+        /* storage blocked: the invite may open once more */
+      }
+    }
+    wasJoining.current = joining;
+  }, [joining]);
   useEffect(() => {
     let cleanup: (() => void) | undefined;
     let alive = true;

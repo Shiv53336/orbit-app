@@ -1,5 +1,6 @@
 import { clear, createStore } from "idb-keyval";
 import { wipeAdding } from "./inbox";
+import { installInviteDone } from "./installInvite";
 
 /** localStorage keys kept after a wipe: appearance and "intro already seen", nothing personal. */
 const KEEP = new Set(["orbit.v1.prefs", "orbit.v1.introSeen"]);
@@ -38,6 +39,8 @@ export async function wipeLocalData(opts: { firestore: boolean }): Promise<void>
   try {
     const ls = window.localStorage;
     for (const key of Object.keys(ls)) if (key.startsWith("orbit.") && !KEEP.has(key)) ls.removeItem(key);
+    // Google Play still remembers the invite Orbit was installed for: it was the last person's
+    installInviteDone(ls);
   } catch {
     /* localStorage blocked. */
   }

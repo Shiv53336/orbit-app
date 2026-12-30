@@ -4,6 +4,7 @@ import { maskEmail, peekOf, previewTrip, type InvitePeek, withoutRequest, withRe
 import { addMember, handOver } from "../../lib/members";
 import { NAME_MAX } from "../../lib/names";
 import type { JoinRequest, Trip } from "../../lib/types";
+import { inTurn } from "./inTurn";
 
 /**
  * The invite actions behind the `invite` callable (invites.ts), on an injected
@@ -168,19 +169,21 @@ export function inviteOps(db: Firestore) {
     const me = await profileOf(uid, token);
     /** False when they were on the trip already: a repeated call announces nothing */
     let joined = false;
-    await db.runTransaction(async (tx) => {
-      joined = false;
-      const snap = await tx.get(trips().doc(tripId));
-      if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
-      const t = snap.data() as Trip;
-      if (t.memberUserIds.includes(uid)) return;
-      if ((t.joinPolicy ?? "open") === "approval") throw new InviteError("failed-precondition", "The organiser says yes to each new person on this trip. Ask to join instead");
-      // Someone the admin removed still has the old link: it lets them ask, not walk back in
-      if ((t.removed ?? []).includes(uid)) throw new InviteError("failed-precondition", "The organiser removed you from this trip. Ask to join again and they can let you back in.");
-      const next = withoutRequest(addMember(t, me, claim), uid);
-      tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], updatedAt: Date.now() });
-      joined = true;
-    });
+    await inTurn(tripId, () =>
+      db.runTransaction(async (tx) => {
+        joined = false;
+        const snap = await tx.get(trips().doc(tripId));
+        if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
+        const t = snap.data() as Trip;
+        if (t.memberUserIds.includes(uid)) return;
+        if ((t.joinPolicy ?? "open") === "approval") throw new InviteError("failed-precondition", "The organiser says yes to each new person on this trip. Ask to join instead");
+        // Someone the admin removed still has the old link: it lets them ask, not walk back in
+        if ((t.removed ?? []).includes(uid)) throw new InviteError("failed-precondition", "The organiser removed you from this trip. Ask to join again and they can let you back in.");
+        const next = withoutRequest(addMember(t, me, claim), uid);
+        tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], updatedAt: Date.now() });
+        joined = true;
+      }),
+    );
     await handOverTickets(tripId, uid);
     return joined ? { tripId, joined } : { tripId };
   }
@@ -188,21 +191,23 @@ export function inviteOps(db: Firestore) {
   async function request(uid: string, token: Record<string, unknown>, tripId: string, code: string): Promise<{ status: "member" | "pending" }> {
     await checkCode(tripId, code);
     const me = await profileOf(uid, token);
-    return db.runTransaction(async (tx) => {
-      const snap = await tx.get(trips().doc(tripId));
-      if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
-      const t = snap.data() as Trip;
-      if (t.memberUserIds.includes(uid)) return { status: "member" as const };
-      const now = Date.now();
-      // Kept on the trip, which every member reads: the name, and the address with its middle hidden. The
-      // UPI ID is not written here at all; it is read from the person's own profile if they are let in.
-      const req: JoinRequest = { userId: uid, name: me.name, email: maskEmail(me.email), requestedAt: now };
-      const next = withRequest(t, req);
-      tx.update(snap.ref, { joinRequests: next.joinRequests ?? [], updatedAt: now });
-      const record: JoinRequestRecord = { tripId, status: "pending", trip: previewTrip(next, uid), requestedAt: now, updatedAt: now };
-      tx.set(requestRef(uid, tripId), record);
-      return { status: "pending" as const };
-    });
+    return inTurn(tripId, () =>
+      db.runTransaction(async (tx) => {
+        const snap = await tx.get(trips().doc(tripId));
+        if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
+        const t = snap.data() as Trip;
+        if (t.memberUserIds.includes(uid)) return { status: "member" as const };
+        const now = Date.now();
+        // Kept on the trip, which every member reads: the name, and the address with its middle hidden. The
+        // UPI ID is not written here at all; it is read from the person's own profile if they are let in.
+        const req: JoinRequest = { userId: uid, name: me.name, email: maskEmail(me.email), requestedAt: now };
+        const next = withRequest(t, req);
+        tx.update(snap.ref, { joinRequests: next.joinRequests ?? [], updatedAt: now });
+        const record: JoinRequestRecord = { tripId, status: "pending", trip: previewTrip(next, uid), requestedAt: now, updatedAt: now };
+        tx.set(requestRef(uid, tripId), record);
+        return { status: "pending" as const };
+      }),
+    );
   }
 
   async function decide(owner: string, tripId: string, userId: string, approve: boolean): Promise<{ ok: true; approved?: boolean }> {
@@ -210,35 +215,39 @@ export function inviteOps(db: Firestore) {
     // Their UPI ID comes from their own profile now, not from the request on the trip
     const asked = approve ? ((await db.collection("users").doc(userId).get()).data() as { upiId?: unknown } | undefined) : undefined;
     const upiId = typeof asked?.upiId === "string" && asked.upiId ? asked.upiId : null;
-    await db.runTransaction(async (tx) => {
-      approved = false;
-      const snap = await tx.get(trips().doc(tripId));
-      if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
-      const t = snap.data() as Trip;
-      if (t.ownerId !== owner) throw new InviteError("permission-denied", "Only the organiser can let people in");
-      const req = (t.joinRequests ?? []).find((r) => r.userId === userId);
-      if (!req) return;
-      const now = Date.now();
-      const next = withoutRequest(approve ? addMember(t, { id: req.userId, name: req.name, upiId: upiId ?? req.upiId ?? null }, null) : t, userId);
-      // Approved: if the admin had removed them before, that is over
-      const removed = approve && t.removed?.includes(userId) ? { removed: t.removed.filter((id) => id !== userId) } : {};
-      tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], ...removed, updatedAt: now });
-      tx.set(requestRef(userId, tripId), { tripId, status: approve ? "approved" : "declined", trip: previewTrip(next, userId), updatedAt: now }, { merge: true });
-      approved = approve;
-    });
+    await inTurn(tripId, () =>
+      db.runTransaction(async (tx) => {
+        approved = false;
+        const snap = await tx.get(trips().doc(tripId));
+        if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
+        const t = snap.data() as Trip;
+        if (t.ownerId !== owner) throw new InviteError("permission-denied", "Only the organiser can let people in");
+        const req = (t.joinRequests ?? []).find((r) => r.userId === userId);
+        if (!req) return;
+        const now = Date.now();
+        const next = withoutRequest(approve ? addMember(t, { id: req.userId, name: req.name, upiId: upiId ?? req.upiId ?? null }, null) : t, userId);
+        // Approved: if the admin had removed them before, that is over
+        const removed = approve && t.removed?.includes(userId) ? { removed: t.removed.filter((id) => id !== userId) } : {};
+        tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], ...removed, updatedAt: now });
+        tx.set(requestRef(userId, tripId), { tripId, status: approve ? "approved" : "declined", trip: previewTrip(next, userId), updatedAt: now }, { merge: true });
+        approved = approve;
+      }),
+    );
     if (approve) await handOverTickets(tripId, userId);
     return approved ? { ok: true, approved } : { ok: true };
   }
 
   async function withdraw(uid: string, tripId: string): Promise<{ ok: true }> {
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(trips().doc(tripId));
-      if (snap.exists) {
-        const t = snap.data() as Trip;
-        if ((t.joinRequests ?? []).some((r) => r.userId === uid)) tx.update(snap.ref, { joinRequests: withoutRequest(t, uid).joinRequests ?? [], updatedAt: Date.now() });
-      }
-      tx.delete(requestRef(uid, tripId));
-    });
+    await inTurn(tripId, () =>
+      db.runTransaction(async (tx) => {
+        const snap = await tx.get(trips().doc(tripId));
+        if (snap.exists) {
+          const t = snap.data() as Trip;
+          if ((t.joinRequests ?? []).some((r) => r.userId === uid)) tx.update(snap.ref, { joinRequests: withoutRequest(t, uid).joinRequests ?? [], updatedAt: Date.now() });
+        }
+        tx.delete(requestRef(uid, tripId));
+      }),
+    );
     return { ok: true };
   }
 

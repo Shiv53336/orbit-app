@@ -5,6 +5,7 @@ import { emailLinkEnabled } from "@/lib/authEmail";
 import { normalizeCode } from "@/lib/ids";
 import type { InvitePeek } from "@/lib/invites";
 import { peekInvite } from "@/lib/peek";
+import { playStoreInvite } from "@/lib/installInvite";
 import { APP_ID, PLAY_STORE_URL } from "@/lib/legal";
 import { codeFromLink } from "@/lib/router";
 import { paperBtn } from "../paper";
@@ -32,7 +33,7 @@ function readCode(): string | null {
  * over to the app or Google Play; everyone can join on the web instead
  * (the same app, served at the site's root). The trip shows before any sign-in.
  * "Open in Orbit" is an intent:// link to the app; Chrome sends people to the
- * Play Store instead when Orbit isn't installed.
+ * Play Store instead when Orbit isn't installed, with the invite kept for when it is (lib/installInvite.ts).
  */
 export function JoinLanding() {
   const [state, setState] = useState<{ code: string | null; android: boolean } | null>(null);
@@ -48,7 +49,8 @@ export function JoinLanding() {
 
   const code = state?.code ?? null;
   const webJoin = code ? `/#join-${code}` : "/";
-  const openInApp = code ? `intent://join/${code}#Intent;scheme=${APP_ID};package=${APP_ID};S.browser_fallback_url=${encodeURIComponent(PLAY_STORE_URL)};end` : PLAY_STORE_URL;
+  const store = code ? playStoreInvite(code) : PLAY_STORE_URL;
+  const openInApp = code ? `intent://join/${code}#Intent;scheme=${APP_ID};package=${APP_ID};S.browser_fallback_url=${encodeURIComponent(store)};end` : store;
 
   return (
     <main className="min-h-dvh bg-warmbg text-ink">
@@ -100,7 +102,7 @@ export function JoinLanding() {
                   <a href={webJoin} className={primary}>
                     Join on the web
                   </a>
-                  <a href={PLAY_STORE_URL} className={secondary}>
+                  <a href={store} className={secondary}>
                     Get Orbit for Android
                   </a>
                 </>
@@ -109,7 +111,7 @@ export function JoinLanding() {
 
             <p className="mt-5 t-label text-muted">
               {state.android
-                ? `No app yet? The first button takes you to Google Play; tap the invite link again after installing. ${IN_THE_BROWSER}`
+                ? `No app yet? The first button takes you to Google Play. Install Orbit and open it: this trip is waiting there. If you don't see it, tap the invite link again. ${IN_THE_BROWSER}`
                 : `Joining is free. ${SIGN_IN_WITH}`}
             </p>
             <p className="mt-2 t-label text-muted">
