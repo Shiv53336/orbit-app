@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { LANDMARKS, WHO, homeLandmark, landmarkOrder, leadsToAgency, openingLayout } from "./intro";
+import { LANDMARKS, WHO, homeLandmark, landmarkOrder, leadsToAgency, openingLayout, routeLayout, WIDE_WELCOME } from "./intro";
 
 describe("who do you travel with", () => {
   it("has an answer for someone who organises trips for clients", () => {
@@ -59,5 +60,37 @@ describe("the opening above the welcome panel", () => {
   });
   it("uses the whole screen when there is no panel", () => {
     expect(openingLayout(844, 0)).toEqual({ y0: 362, y1: 305, scale: 1, mid: 422 });
+  });
+});
+
+describe("the welcome on a laptop", () => {
+  it("leaves a phone as it was", () => {
+    expect(routeLayout(892, false)).toEqual({ start: 360, first: 720, gap: 560, pinAt: 0.33, scale: 1 });
+    expect(routeLayout(640, false)).toEqual({ start: 360, first: 720, gap: 560, pinAt: 0.28, scale: 0.7 });
+  });
+  it("has the hello off the top on a tall tablet too", () => {
+    for (const h of [1024, 1180, 1280, 1366]) {
+      const r = routeLayout(h, false);
+      expect(96 + 234 - (r.first - h * r.pinAt)).toBeLessThanOrEqual(0);
+    }
+  });
+  it("has the mark grow only where the panel is beside it", () => {
+    expect(openingLayout(900, 0, 1.35).scale).toBe(1.35);
+    expect(openingLayout(900, 300).scale).toBe(1);
+  });
+  it("shows each landmark whole, with the hello and the one before off the top", () => {
+    for (const h of [560, 650, 720, 800, 900, 1080, 1440]) {
+      const hello = 234 * openingLayout(h, 0, 1.35).scale;
+      const r = routeLayout(h, true, hello);
+      const pin = h * r.pinAt;
+      const tallest = Math.max(...LANDMARKS.map((l) => l.h)) * r.scale + 17;
+      expect(pin - tallest).toBeGreaterThan(52); // under the Back and Skip row
+      expect(pin + 70).toBeLessThan(h); // its name is in view
+      expect(96 + hello - (r.first - pin)).toBeLessThanOrEqual(0); // the hello is gone
+      expect(pin - r.gap + 60).toBeLessThan(52); // so is the landmark before
+    }
+  });
+  it("changes over at the same width in the styles", () => {
+    expect(readFileSync("app/globals.css", "utf8")).toMatch(new RegExp(`@media ${WIDE_WELCOME.replace(/[()]/g, "\\$&")} \\{\\s*\\.ij-stage`));
   });
 });

@@ -423,7 +423,7 @@
 }
 .ij-halo {
   position: absolute;
-  left: 50%;
+  left: var(--ox, 50%);
   /* The middle of the space above the welcome panel (set by the journey's layout) */
   top: var(--oy, 50%);
   width: 460px;
@@ -698,6 +698,58 @@
 .ij-stage :focus-visible {
   outline: 2px solid #e9c46a;
   outline-offset: 2px;
+}
+/* A tablet, or a phone on its side: the panel keeps a width that reads well, in the middle, and doesn't stretch */
+@media (min-width: 700px) {
+  .ij-panel {
+    max-width: 600px;
+    margin-inline: auto;
+  }
+}
+/* A laptop (WIDE_WELCOME in lib/intro.ts): the route runs down the left and the questions stand in a card on the
+   right. --ij-edge keeps the two together in the middle of a very wide window. */
+@media (min-width: 1024px) {
+  .ij-stage {
+    --ij-card: clamp(400px, 34vw, 460px);
+    --ij-edge: max(56px, calc((100vw - 1280px) / 2));
+  }
+  .ij-cam {
+    left: calc(var(--ij-edge) - 56px);
+    width: calc(100% - 2 * var(--ij-edge) - var(--ij-card));
+  }
+  .ij-halo {
+    width: 640px;
+    height: 640px;
+    margin: -320px 0 0 -320px;
+  }
+  .ij-panel {
+    left: auto;
+    right: var(--ij-edge);
+    top: 50%;
+    bottom: auto;
+    width: var(--ij-card);
+    max-width: none;
+    margin-inline: 0;
+    max-height: calc(100% - 144px);
+    padding: 32px 28px 28px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 28px;
+    box-shadow: 0 24px 60px rgba(5, 8, 15, 0.5);
+    transform: translateY(calc(-50% + 28px));
+  }
+  .ij-panel.ij-show {
+    transform: translateY(-50%);
+  }
+  .ij-lm .ij-glow {
+    width: 400px;
+    height: 240px;
+  }
+  .ij-lbl b {
+    font-size: 19px;
+  }
+  .ij-lbl small {
+    font-size: 12px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .ij-o-ring,
