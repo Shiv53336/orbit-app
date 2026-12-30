@@ -3,7 +3,7 @@
 import { useOverlayStatusIcons } from "../ui/statusIcons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setAgencyIntent } from "@/lib/agency";
-import { LANDMARKS, WHO, homeLandmark, landmarkOrder, leadsToAgency, openingLayout, type WhoId } from "@/lib/intro";
+import { LANDMARKS, WHO, homeLandmark, landmarkOrder, leadsToAgency, openingLayout, routeLayout, WIDE_WELCOME, type WhoId } from "@/lib/intro";
 import { useBack } from "@/lib/backButton";
 import { cn } from "../ui/cn";
 
@@ -21,6 +21,8 @@ import { cn } from "../ui/cn";
  * The welcome panel and its "Get started" button are there from the first moment: the opening plays
  * above them and never has to be waited for. The first landmark is one from the person's own part of
  * the world where the journey has one (lib/intro.ts), the Taj Mahal otherwise.
+ *
+ * On a laptop the route runs down the left and the questions stand in a card beside it (app/globals.css, .ij-panel).
  *
  * Shown once per device (see introSeen). A tap during the opening skips it, and
  * Skip leaves at any point. With "reduce motion" on, nothing glides or pulses.
@@ -146,22 +148,21 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
     const rp = routePath.current;
     const mp = revealPath.current;
     if (!el || !rp || !mp) return;
-    const W = el.clientWidth;
+    // On a laptop the journey has the part of the window beside the card, not all of it
+    const area = cam.current ?? el;
+    const wide = window.matchMedia?.(WIDE_WELCOME).matches ?? false;
+    const W = area.clientWidth;
     const H = el.clientHeight;
-    const short = H < 720;
-    const sc = short ? 0.7 : 1;
-    const pinAt = short ? 0.28 : 0.33;
-    const ih = 120 + 22 + 2 * 46;
     // The opening plays in the space above the welcome panel
-    const open = openingLayout(H, sheet.current?.offsetHeight ?? 0);
+    const open = openingLayout(H, wide ? 0 : (sheet.current?.offsetHeight ?? 0), wide ? 1.35 : 1);
     el.style.setProperty("--y0", `${open.y0}px`);
     el.style.setProperty("--y1", `${open.y1}px`);
     el.style.setProperty("--y2", "96px");
     el.style.setProperty("--os", String(open.scale));
     el.style.setProperty("--oy", `${open.mid}px`);
-    const y0 = 96 + ih + 30;
-    const gap = 560;
-    const pts = STOPS.map((s, k) => ({ x: s.x * W, y: y0 + 360 + k * gap }));
+    el.style.setProperty("--ox", `${area.offsetLeft + W / 2}px`);
+    const { start: y0, first, gap, pinAt, scale: sc } = routeLayout(H, wide, 234 * (wide ? open.scale : 1));
+    const pts = STOPS.map((s, k) => ({ x: s.x * W, y: first + k * gap }));
     const side = (x: number) => (x < W / 2 ? -1 : 1);
     const segs = [`C ${W / 2} ${y0 + 160} ${pts[0].x - side(pts[0].x) * 0.5 * W} ${pts[0].y + 30} ${pts[0].x} ${pts[0].y}`];
     for (let k = 1; k < pts.length; k++) {
