@@ -1,15 +1,14 @@
 "use client";
 
 import { useOverlayStatusIcons } from "../ui/statusIcons";
-import { setAgencyIntent } from "@/lib/agency";
-import { sampleOwed } from "@/lib/money";
+import { agencyIntent, setAgencyIntent } from "@/lib/agency";
 import { track } from "@/lib/analytics";
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { emailLinkEnabled, type EmailLink } from "@/lib/authEmail";
 import { clearIncomingEmailLink, clearPendingEmail, readPendingEmail, useIncomingEmailLink } from "@/lib/emailLinkInbox";
 import { useBack } from "@/lib/backButton";
-import { useInviteTrip, useOnline, useTrip, type InviteState } from "@/lib/hooks";
+import { useInviteTrip, useMedia, useOnline, useTrip, type InviteState } from "@/lib/hooks";
 import { setOutcome, useOutcome, type Outcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
 import { codeFromInput, navigate, type Route } from "@/lib/router";
@@ -18,7 +17,7 @@ import { NAME_MAX } from "@/lib/names";
 import type { AppUser, Trip } from "@/lib/types";
 import { CodeInput, NO_CODE } from "../join/CodeInput";
 import { freeNames, organiserOf } from "../join/WhichTraveller";
-import { Kick, PaperButton } from "../paper";
+import { Kick, PaperButton, Ticket } from "../paper";
 import { Face } from "../trip/info/rows";
 import { confirmAction } from "../ui/Confirm";
 import { fieldCls } from "../ui/Field";
@@ -32,6 +31,7 @@ import { EmailAsk, EmailFinish } from "./EmailLink";
 import { IntroJourney, introSeen } from "./IntroJourney";
 import { JoinPage } from "./JoinPage";
 import { InviteCard, isApprovalOnly, page } from "./parts";
+import { VanScene, type Rider } from "./VanScene";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { isNative } from "@/lib/native";
 
@@ -125,7 +125,11 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
 
 
 function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, onRetry }: { onRetry: () => void; invite: InviteState; inviteCode: string | null; openCode?: boolean; emailAgain?: string | null }) {
-  useOverlayStatusIcons("page");
+  // The painted sky is light in the dark theme too
+  useOverlayStatusIcons("dark");
+  const still = useMedia("(prefers-reduced-motion: reduce)");
+  /** Whose trips: changes the picture, the headline, and whether the agency set-up follows sign-in. Someone who said so in the welcome questions starts there. */
+  const [who, setWho] = useState<Rider>(() => (invite.status === "none" && agencyIntent() ? "agency" : "trip"));
   const [sheetOpen, setSheetOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(emailAgain !== null);
   // The invite being joined travels in the link, so the join carries on after sign-in, on another phone too
@@ -150,7 +154,11 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, on
     toast(`Welcome back, ${u.name}!`);
   }
 
+  /** Remembered through sign-in, by either way in: the agency set-up opens once the account is ready. An invite leaves an earlier answer as it was. */
+  const rememberWho = () => invite.status === "none" && setAgencyIntent(who === "agency");
+
   async function continueWithGoogle() {
+    rememberWho();
     if (svc.provider === "device") {
       setSheetOpen(true);
       return;
@@ -173,28 +181,29 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, on
     }
   }
 
+  /** The trip itself, before signing in: it has its own name and picture, so it takes the headline's place */
+  const preview = invite.status === "signin" && !!invite.peek;
+  const invited = invite.status === "signin" || invite.status === "found";
+  const headline = invited ? "There's a seat for you" : who === "agency" ? "Every client trip, in one place" : "The whole trip, in one place";
+  const quiet = "min-h-11 px-1 t-body font-semibold disabled:opacity-45";
+
   return (
-    <section className={page}>
-      <div className="flex-1 flex flex-col justify-between gap-3 animate-fade-up">
-        <div className="space-y-5">
-          <div className="flex items-center gap-2 pt-1">
-            <OrbitLogo />
-            <span className="t-headline text-ink">Orbit</span>
+    <section className="lg-stage">
+      <VanScene who={who} still={still} />
+      <div className="lg-page no-scrollbar">
+        {preview ? (
+          <div className="lg-top">
+            <InviteCard invite={invite} onRetry={onRetry} />
           </div>
+        ) : (
+          <h1 key={headline} className="lg-title">
+            {headline}
+          </h1>
+        )}
 
-          {invite.status === "none" ? <Postcards /> : <InviteCard invite={invite} onRetry={onRetry} />}
-
-          {invite.status === "signin" && invite.peek ? (
-            <p className="t-body text-muted">Sign in to join. You&apos;ll see the plan, photos, expenses and tickets your group shares.</p>
-          ) : (
-            <div>
-              <h1 className="t-hero leading-[1.15] font-extrabold tracking-tight text-ink">The whole trip, in one place</h1>
-              <p className="t-body text-muted mt-2">Plan, share and settle up with your group. Works offline on the road.</p>
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-2 pt-2">
+        {/* The picture shows through here. With large text the page scrolls over it. */}
+        <div className="lg-act space-y-2">
+          {!preview && <InviteCard invite={invite} onRetry={onRetry} />}
           {blocked && (
             <div className="rounded-2xl p-3 bg-gold-50 border border-gold-200 flex items-start gap-2.5 animate-fade-up">
               <Icon name="wifiOff" className="w-4 h-4 text-gold-800 shrink-0 mt-0.5" />
@@ -202,16 +211,13 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, on
             </div>
           )}
 
-          {/* Above the buttons, so whoever can see one has this in front of them too */}
-          <LegalLine lead="By continuing you agree to Orbit's" />
-
           <button
             type="button"
             disabled={blocked || busy}
             onClick={continueWithGoogle}
             className={cn(
-              "w-full min-h-14 px-4 rounded-2xl t-body flex items-center justify-center gap-3 transition",
-              blocked || busy ? "bg-well border border-line text-muted font-bold cursor-not-allowed" : "bg-orbit-600 text-white font-extrabold active:scale-[0.98]",
+              "w-full min-h-14 px-4 rounded-full t-body flex items-center justify-center gap-3 transition",
+              blocked || busy ? "lg-wait font-bold cursor-not-allowed" : "ij-go font-bold active:scale-[0.98]",
             )}
           >
             {busy ? (
@@ -236,64 +242,30 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, on
 
           {/* Sign in with Apple goes here when the owners have an Apple developer account: first on iPhone, after Google on Android. */}
 
-          {emailLinkEnabled() && (
-            <button
-              type="button"
-              disabled={blocked || busy}
-              onClick={() => setEmailOpen(true)}
-              className="w-full min-h-14 px-4 rounded-2xl border-[1.5px] border-orbit-600 text-orbit-600 bg-card t-body font-semibold flex items-center justify-center gap-2 disabled:opacity-45"
-            >
-              <Icon name="send" className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
-              <span>Email me a sign-in link</span>
-            </button>
-          )}
-
-          {/* A code that leads nowhere can be typed again */}
-          {(invite.status === "none" || invite.status === "missing") && (
-            <button
-              type="button"
-              onClick={() => setCodeOpen(true)}
-              className="w-full min-h-14 px-4 rounded-2xl border-[1.5px] border-orbit-600 text-orbit-600 bg-card t-body font-semibold flex items-center justify-center gap-2"
-            >
-              <Icon name="ticket" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
-              <span>{invite.status === "missing" ? "Try another code" : "I have an invite code"}</span>
-            </button>
-          )}
-
-          {invite.status === "none" && (
-            <>
-              <div className="h-2" aria-hidden />
-              <button
-                type="button"
-                disabled={blocked || busy}
-                onClick={() => {
-                  // Remembered through sign-in: setup opens once the account is ready
-                  setAgencyIntent(true);
-                  void continueWithGoogle();
-                }}
-                style={{ background: "linear-gradient(150deg, color-mix(in srgb, var(--color-orbit-500) 55%, var(--color-navy)), var(--color-navy) 75%)" }}
-                className="press relative overflow-hidden w-full min-h-[68px] pl-3.5 pr-3 py-3 rounded-2xl border border-gold-400/45 shadow-lift flex items-center gap-3 text-left text-white disabled:opacity-45"
-              >
-                {/* A soft light passes over the row now and then; still with reduced motion */}
-                <span
-                  aria-hidden
-                  className="absolute inset-0 pointer-events-none bg-[linear-gradient(100deg,transparent_35%,rgba(255,255,255,0.14)_50%,transparent_65%)] bg-[length:200%_100%] bg-[position:200%_0] motion-safe:animate-[shimmer_4.5s_var(--ease-soft)_0.6s_infinite]"
-                />
-                <span aria-hidden className="relative w-[42px] h-[42px] rounded-xl bg-gold-400 text-ongold flex items-center justify-center shrink-0">
-                  <svg viewBox="0 0 24 24" className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M2.5 21h19M8 8h3M8 12h3M8 16h3M18 13v.01M18 17v.01" />
-                  </svg>
-                </span>
-                <span className="relative flex-1 min-w-0">
-                  <span className="block t-body font-bold text-white">Are you a travel agency?</span>
-                  <span className="block t-label font-semibold text-hero-muted">Run your client trips on Orbit</span>
-                </span>
-                <Icon name="chevronRight" className="relative w-[18px] h-[18px] text-white shrink-0" strokeWidth={2.4} />
+          <div className="flex flex-wrap justify-center gap-x-6 lg:justify-start">
+            {/* A code that leads nowhere can be typed again */}
+            {(invite.status === "none" || invite.status === "missing") && (
+              <button type="button" onClick={() => setCodeOpen(true)} className={quiet}>
+                {invite.status === "missing" ? "Try another code" : "I have a code"}
               </button>
-            </>
-          )}
+            )}
+            {emailLinkEnabled() && (
+              <button type="button" disabled={blocked || busy} onClick={() => {
+                  rememberWho();
+                  setEmailOpen(true);
+                }} className={quiet}>
+                Email me a link
+              </button>
+            )}
+            {invite.status === "none" && (
+              <button type="button" disabled={busy} onClick={() => setWho(who === "trip" ? "agency" : "trip")} className={quiet}>
+                {who === "trip" ? "I run an agency" : "I'm travelling"}
+              </button>
+            )}
+          </div>
 
-          <p className="t-label text-center text-muted px-4 pt-1">Your trips stay private to the people you invite. No ads, no public feed.</p>
+          <LegalLine lead="By continuing you agree to the" className="lg:text-left" />
+          <p className="t-label text-center text-muted lg:text-left">Private to your group. No ads.</p>
         </div>
       </div>
 
@@ -566,11 +538,11 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
 }
 
 /** "…you agree to Orbit's Terms of use and Privacy policy", with both linked. Shown before sign-in and on the first profile step. */
-function LegalLine({ lead }: { lead: string }) {
+function LegalLine({ lead, className = "px-4" }: { lead: string; className?: string }) {
   const link = "font-bold text-ink underline underline-offset-2 whitespace-nowrap";
   const target = isNative() ? undefined : "_blank";
   return (
-    <p className="t-label text-center text-muted px-4">
+    <p className={cn("t-label text-center text-muted", className)}>
       {lead}{" "}
       <a href={TERMS_URL} target={target} rel="noopener" className={link}>
         Terms of use
@@ -584,69 +556,13 @@ function LegalLine({ lead }: { lead: string }) {
   );
 }
 
-/** Three tilted cards that show what a trip in Orbit looks like: the day's plan, the photos, the money. */
-function Postcards() {
-  // The sample debt is in the visitor's own money (lib/money.ts sampleOwed). Set after the page is up, so the
-  // page made ahead of time and the one on the phone start out the same.
-  const [owed, setOwed] = useState("₹800");
-  useEffect(() => setOwed(sampleOwed(typeof navigator === "undefined" ? undefined : navigator.language)), []);
-  // In the page flow (not fixed positions), so larger text makes the cards taller instead of overlapping the headline.
-  const card = "relative bg-card rounded-2xl shadow-[0_8px_24px_rgba(17,24,39,0.10)] p-4";
-  return (
-    <div className="flex flex-col pb-1" aria-hidden>
-      <div className={cn(card, "mr-7 -rotate-2")}>
-        <div className="flex justify-between t-label font-semibold text-muted">
-          <span>Day 2 · Goa</span>
-          <span>Sun</span>
-        </div>
-        {[
-          ["09:30", "Beach shack brunch"],
-          ["13:00", "Chapora Fort ride"],
-          ["18:15", "Vagator sunset"],
-        ].map(([t, p], i) => (
-          <div key={t} className="flex items-center gap-3 mt-3">
-            {/* As wide as the time is at the phone's text size */}
-            <span className="min-w-11 shrink-0 t-label font-semibold text-muted">{t}</span>
-            <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", i === 1 ? "bg-gold-400" : "bg-orbit-700")} />
-            <span className="t-body font-semibold text-ink">{p}</span>
-          </div>
-        ))}
-      </div>
-      {/* Left out on a short phone, so the sign-in button and the line above it are on the first screen */}
-      <div className={cn(card, "ml-9 -mt-3 rotate-2 space-y-2 [@media(max-height:700px)]:hidden")}>
-        <div className="grid grid-cols-4 gap-1.5">
-          {/* The day above in pictures: brunch at the shack, the beach, the fort, the sunset. The app's own drawings,
-              which come with it, so they are here with no signal. `at` keeps the subject in the wide, low crop. */}
-          {[
-            ["drink", "50% 42%"],
-            ["beach", "50% 38%"],
-            ["fort", "50% 45%"],
-            ["view", "50% 72%"],
-          ].map(([kind, at]) => (
-            <img key={kind} src={`/art/p-${kind}.jpg`} alt="" width={480} height={480} decoding="async" draggable={false} className="w-full h-12 rounded-lg object-cover bg-well" style={{ objectPosition: at }} />
-          ))}
-        </div>
-        <p className="t-label text-muted">128 photos · sorted by day</p>
-      </div>
-      <div className={cn(card, "ml-2 mr-11 -mt-4 -rotate-1 flex items-center gap-3")}>
-        <span className="w-9 h-9 rounded-full bg-gold-400 text-ongold t-body font-semibold flex items-center justify-center shrink-0">A</span>
-        <span className="flex-1 min-w-0">
-          <span className="block t-body font-semibold text-ink">Asha paid for fuel</span>
-          <span className="block t-label text-muted">You owe {owed}</span>
-        </span>
-        <span className="t-label font-semibold text-orbit-600">Pay</span>
-      </div>
-    </div>
-  );
-}
-
 /** Type or paste an invite code before signing in: it opens the same join screen an invite link does. */
 function CodeSheet({ initial, onClose }: { initial: string; onClose: () => void }) {
   const [text, setText] = useState(initial);
   const [error, setError] = useState(false);
   const code = codeFromInput(text);
   return (
-    <Sheet open onClose={onClose} title={<span className="t-headline">Join a trip</span>}>
+    <Sheet open onClose={onClose} title={<span className="t-headline">Which trip is it?</span>}>
       <form
         noValidate
         onSubmit={(e) => {
@@ -657,8 +573,17 @@ function CodeSheet({ initial, onClose }: { initial: string; onClose: () => void 
         }}
         className="space-y-1"
       >
-        <p className="t-body">Type the code, or paste the invite you were sent. You&apos;ll sign in next.</p>
-        <div>
+        <p className="t-body text-muted">Type the code, or paste the invite you were sent. You&apos;ll sign in next.</p>
+        {/* The code goes on a ticket, and Continue is its stub */}
+        <Ticket
+          flat
+          className="!mx-0"
+          stub={
+            <PaperButton tone="navy" type="submit" disabled={text.trim().length < 3} className="w-full">
+              Continue
+            </PaperButton>
+          }
+        >
           <CodeInput
             id="login-code"
             label="Invite code"
@@ -674,10 +599,7 @@ function CodeSheet({ initial, onClose }: { initial: string; onClose: () => void 
               {NO_CODE}
             </p>
           )}
-        </div>
-        <PaperButton tone="navy" type="submit" disabled={text.trim().length < 3} className="w-full">
-          Continue
-        </PaperButton>
+        </Ticket>
       </form>
     </Sheet>
   );

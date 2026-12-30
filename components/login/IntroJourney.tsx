@@ -6,6 +6,7 @@ import { setAgencyIntent } from "@/lib/agency";
 import { WHO, homePlace, leadsToAgency, WIDE_WELCOME, type WhoId } from "@/lib/intro";
 import { opensAt, worldView } from "@/lib/littleWorld";
 import { useBack } from "@/lib/backButton";
+import { useMedia } from "@/lib/hooks";
 import { cn } from "../ui/cn";
 import { LittleWorld, type LittleWorldHandle } from "./LittleWorld";
 
@@ -78,19 +79,6 @@ function Glyph({ d, className }: { d: string; className?: string }) {
 const HOLD = 1300;
 const HOLD_AT_MOST = 3500;
 const LAST = 3;
-
-function useMedia(query: string): boolean {
-  const [on, setOn] = useState(() => window.matchMedia?.(query).matches ?? false);
-  useEffect(() => {
-    const m = window.matchMedia?.(query);
-    if (!m) return;
-    const change = () => setOn(m.matches);
-    change();
-    m.addEventListener("change", change);
-    return () => m.removeEventListener("change", change);
-  }, [query]);
-  return on;
-}
 
 /** The gold world of the mark is the painted one, seen from far off: how to shrink the big one onto it */
 function fromTheMark(wide: boolean): { box: { left: number; top: number; width: number; height: number }; small: string } {

@@ -233,6 +233,20 @@ export function useOnline(): boolean {
   );
 }
 
+/** Whether a media query holds, live. */
+export function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => typeof window !== "undefined" && (window.matchMedia?.(query).matches ?? false));
+  useEffect(() => {
+    const m = window.matchMedia?.(query);
+    if (!m) return;
+    const change = () => setOn(m.matches);
+    change();
+    m.addEventListener("change", change);
+    return () => m.removeEventListener("change", change);
+  }, [query]);
+  return on;
+}
+
 export type InviteState =
   | { status: "none"; code: null; trip: null }
   | { status: "loading"; code: string; trip: null }
