@@ -1,0 +1,1 @@
+const P = window.Capacitor?.Plugins?.PushNotifications; return { perm: await P?.checkPermissions(), text: document.body.innerText.replace(/\s+/g, " ").slice(0, 160), toast: document.querySelector(".pp-toast,[role=status]")?.innerText };
