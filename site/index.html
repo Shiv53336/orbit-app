@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit look and feel</title>
+<meta name="claude:search" content="Splash screen options for the Orbit travel app, to play side by side. A phone or laptop frame shows each one running: a small painted world that four friends walk around, an aeroplane window with a shade to pull, and the two welcome screens already built. Painted pictures, navy and gold.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Young+Serif&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap');
+:root{color-scheme:light dark;--bg:light-dark(#fbf4e6,#101a31);--ink:light-dark(#14213d,#f6efe0);--dim:light-dark(#4c5870,#b4bfd4);--pill:light-dark(#efe4cd,#1d2c4f);--on:light-dark(#14213d,#e9c46a);--onink:light-dark(#fff,#14213d);--body:light-dark(#14213d,#050a16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 'Plus Jakarta Sans',system-ui,sans-serif;overflow-x:clip}
+main{max-width:1180px;margin:auto;padding:20px max(16px,env(safe-area-inset-left)) 48px;display:grid;gap:16px}
+h1{font:400 clamp(28px,7vw,40px)/1.05 'Young Serif',Georgia,serif;margin:0}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:44px;border-radius:22px;padding:0 16px;font-weight:600}
+:focus-visible{outline:2px solid #c99a2e;outline-offset:2px}
+.pick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 -4px}
+.pick button{padding:4px;border-radius:18px;display:grid;gap:6px;justify-items:center;align-content:start;font-size:13px;line-height:1.2;color:var(--dim)}
+.pick span{display:block;width:100%;aspect-ratio:1;border-radius:16px;background:#14213d center/cover;outline:3px solid transparent;outline-offset:-3px}
+.pick [aria-pressed=true]{color:var(--ink);font-weight:700}.pick [aria-pressed=true] span{outline-color:#d9a63c}
+.say{margin:0;min-height:3em;max-width:60ch}.say b{font-weight:700}
+.stage{display:grid;justify-items:center}
+.shell{position:relative;background:var(--body);overflow:hidden}
+.shell iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#14213d}
+.phone{border-radius:44px;padding:9px}.phone .hold{border-radius:36px}.laptop{border-radius:16px;padding:9px 9px 14px}.laptop .hold{border-radius:8px}
+.hold{position:relative;overflow:hidden;isolation:isolate}
+.end{position:absolute;inset:0;display:none;place-content:center;justify-items:center;gap:14px;text-align:center;background:rgba(16,26,49,.86);color:#fff;padding:24px}.end.show{display:grid}.end p{margin:0;font:400 24px/1.2 'Young Serif',serif}.end button{background:#e9c46a;color:#14213d}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.bar button{background:var(--pill)}.bar [aria-pressed=true]{background:var(--on);color:var(--onink)}
+.full{position:fixed;inset:0;z-index:9;border-radius:0;padding:0}.full .hold{width:100%!important;height:100%!important;border-radius:0!important}.full iframe{width:100%!important;height:100%!important;transform:none!important}
+.x{position:absolute;z-index:3;right:12px;top:12px;width:44px;padding:0;background:rgba(20,33,61,.55);color:#fff;display:none}.full .x{display:block}
+@media(min-width:760px){main{grid-template-columns:300px minmax(0,1fr);column-gap:40px;align-items:start;padding-top:36px}h1,.pick,.say{grid-column:1}.stage,.bar{grid-column:2}.stage{grid-row:1/span 4}.pick{grid-template-columns:1fr 1fr}.pick button{font-size:15px}}
+</style></head><body><main>
+<h1>Splash screen</h1>
+<div class="pick" id="pick" role="group" aria-label="Splash options"></div>
+<p class="say" id="say" aria-live="polite"></p>
+<div class="stage"><div class="shell phone" id="shell"><div class="hold" id="hold"><iframe id="f" title="Orbit's splash, playing"></iframe><div class="end" id="end"><p>Sign-in comes next</p><button id="replay">Play it again</button></div></div><button class="x" id="x" aria-label="Close full screen">✕</button></div></div>
+<div class="bar"><button id="again">Play again</button><button id="later" aria-pressed="false">Every open after</button><button id="lap" aria-pressed="false">Laptop</button><button id="big">Full screen</button></div>
+</main><script>{
+const $=(i)=>document.getElementById(i);
+const O=[
+ {id:'world',n:'Little world',src:'world.html',pic:'art/t-world.jpg',t:'<b>My pick.</b> The gold world in your icon grows into a small painted one, and four friends walk around it. Spin it with your finger.'},
+ {id:'window',n:'Window seat',src:'window.html',pic:'art/t-window.jpg',t:'The shade goes up on a painted coast. Pull it yourself, up or down.'},
+ {id:'moon',n:'Moon route',src:'real/moon.html',pic:'art/t-moon.jpg',real:1,t:'Built earlier, in version 0.11.1. The moon leaves the logo and visits seven landmarks before sign-in.'},
+ {id:'today',n:'Today',src:'real/today.html',pic:'art/t-today.jpg',real:1,t:'What Orbit opens with now: four landmarks and two questions before sign-in.'}];
+let now=O.find((o)=>'#'+o.id===location.hash)??O[0],lap=innerWidth>=1100?false:false,later=false,full=false;
+$('pick').innerHTML=O.map((o)=>`<button data-id="${o.id}"><span style="background-image:url(${o.pic})"></span>${o.n}</button>`).join('');
+function size(){const W=lap?1280:390,H=lap?800:800,box=document.querySelector('.stage').clientWidth-18,room=innerWidth>=760?innerHeight-150:innerHeight*.86,s=Math.min(1,box/W,lap?9:Math.max(room,560)/H);$('shell').className='shell '+(full?'full':lap?'laptop':'phone');for(const[e,k]of[[$('hold'),s],[$('f'),1]]){e.style.width=W*k+'px';e.style.height=H*k+'px'}$('f').style.transform=`scale(${s})`}
+function load(){$('end').classList.remove('show');$('f').src=now.src+'?n='+Date.now()+(later&&!now.real?'&again=1':'')}
+function draw(){for(const b of $('pick').children)b.setAttribute('aria-pressed',b.dataset.id===now.id);$('say').innerHTML=now.t;$('later').hidden=!!now.real;$('later').setAttribute('aria-pressed',later);$('lap').setAttribute('aria-pressed',lap);size()}
+$('pick').onclick=(e)=>{const b=e.target.closest('button');if(!b)return;now=O.find((o)=>o.id===b.dataset.id);later=false;history.replaceState(null,'','#'+now.id);draw();load()};
+$('again').onclick=$('replay').onclick=load;$('later').onclick=()=>{later=!later;draw();load()};$('lap').onclick=()=>{lap=!lap;draw();load()};
+$('big').onclick=()=>{full=true;size();load()};$('x').onclick=()=>{full=false;size()};addEventListener('keydown',(e)=>{if(e.key==='Escape'&&full)$('x').click()});
+addEventListener('message',(e)=>{if(e.source===$('f').contentWindow&&e.data?.orbit==='end')$('end').classList.add('show')});
+addEventListener('resize',size);addEventListener('hashchange',()=>{const o=O.find((o)=>'#'+o.id===location.hash);if(o&&o!==now){now=o;draw();load()}});
+draw();load();
+}</script></body></html>

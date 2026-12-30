@@ -1,0 +1,9 @@
+// Pictures of the design pages, in the Chrome that GitHub's machine already has. Printed as text, read back from the log.
+import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { chromium } from "playwright-core";
+const M={".html":"text/html",".css":"text/css",".webp":"image/webp",".jpg":"image/jpeg",".svg":"image/svg+xml",".js":"text/javascript"};
+const s=http.createServer((q,a)=>{const f=path.join("site",path.normalize(decodeURIComponent(q.url.split("?")[0])));if(!fs.existsSync(f)||fs.statSync(f).isDirectory()){console.log("MISSING",q.url);a.statusCode=404;return a.end()}a.setHeader("content-type",M[path.extname(f)]??"application/octet-stream");fs.createReadStream(f).pipe(a)}).listen(8123);
+const put=(id,b)=>{const t=b.toString("base64"),n=Math.ceil(t.length/7600);for(let i=0;i<n;i++)fs.writeSync(1,`@@P|${id}|${i}|${n}|${t.slice(i*7600,(i+1)*7600)}\n`)};
+const br=await chromium.launch({channel:"chrome",args:["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"]});
+const jobs=JSON.parse(fs.readFileSync("jobs.json"));
+const one=async(j)=>{try{const c=await br.newContext({viewport:{width:j.w,height:j.h},deviceScaleFactor:j.d??1,isMobile:!!j.m,hasTouch:!!j.m,colorScheme:j.dark?"dark":"light"});const p=await c.newPage();p.on("pageerror",e=>console.log("ERR",j.id,e.message));p.on("console",m=>m.type()==="error"&&console.log("CON",j.id,m.text().slice(0,200)));await p.goto("http://localhost:8123/"+j.u);let t=0;for(const st of j.s){if(typeof st==="number"){await p.waitForTimeout(st-t);t=st;put(`${j.id}-${st}`,await p.screenshot({type:"jpeg",quality:78}))}else{const r=await p.evaluate(st).catch(e=>"ERR "+e.message);if(r!==undefined)console.log("VAL",j.id,JSON.stringify(r))}}await c.close()}catch(e){console.log("FAIL",j.id,e.message.split("\n")[0])}};
+const q=[...jobs];await Promise.all([0,1,2].map(async()=>{while(q.length)await one(q.shift())}));process.exit(0);

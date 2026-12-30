@@ -1,0 +1,84 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit splash: little world</title><link rel="stylesheet" href="splash.css">
+<style>
+/* r: the world's radius. ground: how far down its top is. Everything else hangs on these two. */
+:root{--r:min(80vw,37vh);--ground:57vh;--x:50vw;--ease:cubic-bezier(.3,.7,.2,1)}
+.sky,.night,.world,.fade,.shade{position:absolute}
+.sky{inset:0;background:linear-gradient(#cfe0e6 0,#e9e6da 34%,#f8ead2 58%,#fbf4e6 72%)}
+.puff{position:absolute;left:0;height:calc(var(--r)*.34);width:300vw;background:url(art/clouds1.webp) 0 0/auto 100% repeat-x;opacity:.8;animation:drift 160s linear infinite}
+@keyframes drift{to{transform:translateX(calc(var(--r)*-3.1167))}}
+.world{left:var(--x);top:calc(var(--ground) + var(--r));width:0;height:0}
+.world img{position:absolute;width:calc(var(--r)*4.0323);height:calc(var(--r)*4.0323);left:calc(var(--r)*-2.01615);top:calc(var(--r)*-2.01615);max-width:none;will-change:transform;pointer-events:none}
+.gold{position:absolute;width:calc(var(--r)*2);height:calc(var(--r)*2);left:calc(var(--r)*-1);top:calc(var(--r)*-1);border-radius:50%;background:#e9c46a}
+.shade{width:calc(var(--r)*2);height:calc(var(--r)*2);left:calc(var(--r)*-1);top:calc(var(--r)*-1);border-radius:50%;background:radial-gradient(circle at 34% 8%,rgba(255,240,200,.28),rgba(255,240,200,0) 34%,rgba(20,33,61,0) 52%,rgba(20,33,61,.20) 100%);pointer-events:none}
+.fade{left:0;right:0;top:calc(var(--ground) + var(--r)*.10);bottom:0;background:linear-gradient(rgba(251,244,230,0),rgba(251,244,230,.86) min(17vh,150px),#fbf4e6 min(22vh,190px));pointer-events:none}
+.p{--u:calc(var(--r)*.00185);position:absolute;width:calc(var(--u)*98);height:calc(var(--u)*176);left:calc(var(--u)*-49);top:calc(var(--r)*-1 - var(--u)*166.5);transform-origin:50% calc(var(--r) + var(--u)*166.5);transform:rotate(var(--a))}
+.p i{position:absolute;inset:0;background:url(art/people.webp) calc(var(--u)*var(--sx)*-1) 0/calc(var(--u)*430) auto}
+.txt{position:absolute;left:24px;right:24px;top:max(8.5vh,64px);text-align:center}
+.act{position:absolute;left:24px;right:24px;bottom:max(18px,2.6vh);display:grid;justify-items:center;gap:6px}
+.go{background:#14213d;color:#fff}.ways button{color:#33415f}
+.night{inset:0;background:#14213d}
+.mark{position:absolute;left:50vw;top:46vh;width:0;height:0}
+.mark svg{position:absolute;width:132px;height:132px;left:-66px;top:-66px;overflow:visible}
+.ring{fill:none;stroke:#e9c46a;stroke-width:3.84;stroke-linecap:round}
+/* the opening */
+.txt,.act,.p i,.world img,.shade,.puff,.fade{opacity:0}
+.on .txt,.on .act,.on .p i{opacity:1;transform:none}
+.txt,.act{transform:translateY(18px);transition:opacity .7s,transform .8s var(--ease)}.on .act{transition-delay:.25s}
+.p i{transform:translateX(-46px);transition:opacity .6s,transform 1.3s var(--ease)}
+.day .night{opacity:0;transition:opacity .9s .1s}.day .shade,.day .fade{opacity:1;transition:opacity .8s .35s}.day .world img{opacity:1;transition:opacity .7s .55s}.day .gold{opacity:0;transition:opacity .3s 1.25s}.day .puff{opacity:.8;transition:opacity 1.2s .6s}
+.day .mark{opacity:0;transition:opacity .35s}.still *{transition:none!important}
+.night,.mark{pointer-events:none}
+.leave .txt,.leave .act{opacity:0;transform:translateY(-14px);transition:.35s}
+#home{position:absolute;inset:0;background:#f7f5f0;opacity:0;pointer-events:none;transition:opacity .45s;padding:0 0 24px}
+#home b{display:block;height:43vh;background:linear-gradient(#6fa3c4,#f1dcc0 70%,#d9b483)}#home i{display:block;margin:14px 16px;height:92px;border-radius:20px;background:#fff;box-shadow:0 4px 18px rgba(20,33,61,.07)}#home i:first-of-type{height:150px;margin-top:-64px}
+.home #home{opacity:1}
+@media(min-width:900px){
+ :root{--r:min(31vw,56vh);--ground:47vh;--x:69vw}
+ .txt{left:7vw;right:auto;width:36vw;top:27vh;text-align:left}h1{font-size:clamp(46px,5.2vw,76px)}
+ .act{left:7vw;right:auto;bottom:24vh;width:330px}.ways{justify-content:flex-start;width:100%}.act{justify-items:start}
+}
+@media(min-width:900px) and (max-height:700px){.act{bottom:16vh}.txt{top:18vh}}
+</style></head><body>
+<div class="sky"></div><div class="puff" style="top:20vh"></div><div class="puff" style="top:38vh;opacity:0;animation-duration:230s;animation-direction:reverse"></div>
+<div class="world" id="w"><div class="gold" id="gold"></div><img id="turn" src="art/world.webp" alt=""><div class="shade"></div>
+<div class="p" style="--a:-17deg;--sx:21"><i></i></div><div class="p" style="--a:-5.4deg;--sx:119"><i></i></div><div class="p" style="--a:5deg;--sx:209"><i></i></div><div class="p" style="--a:15.5deg;--sx:297"><i></i></div></div>
+<div class="fade"></div>
+<div class="txt"><h1>Every trip, its own little world</h1></div>
+<div class="act"><button class="go" id="go">Get started</button><div class="ways"><button data-end>I have a code</button><button data-end>Sign in</button></div></div>
+<div class="night"></div>
+<div class="mark" id="mark"><svg viewBox="0 0 40 40" role="img" aria-label="Orbit"><g id="lap"><path class="ring" pathLength="1" d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93"/><circle cx="29.04" cy="4.34" r="3.39" fill="#fff"/></g></svg></div>
+<div id="home"><b></b><i></i><i></i><i></i></div>
+<script>{
+const $=(i)=>document.getElementById(i),B=document.body,q=new URLSearchParams(location.search),still=matchMedia('(prefers-reduced-motion:reduce)').matches||q.has('still'),again=q.has('again');
+const gold=$('gold'),turn=$('turn'),sp='cubic-bezier(.5,0,.15,1)';
+// The gold world of the mark is this same world, seen from far away
+const small=()=>{const w=$('w').getBoundingClientRect(),m=$('mark').getBoundingClientRect(),r=gold.offsetWidth;return `translate(${m.left-w.left}px,${m.top-w.top}px) scale(${132*20.34/40/r})`};
+gold.style.zIndex=1;$('w').style.zIndex=3;document.querySelector('.fade').style.zIndex=4;for(const s of ['.txt','.act'])document.querySelector(s).style.zIndex=5;document.querySelector('.night').style.zIndex=2;$('mark').style.zIndex=6;$('home').style.zIndex=9;
+turn.style.zIndex=2;document.querySelector('.shade').style.zIndex=3;for(const p of document.querySelectorAll('.p'))p.style.zIndex=4;
+let at=+(q.get('at')??-62),v=0,base=7,drag=null,last=performance.now(),awake=false;
+const walks=[...document.querySelectorAll('.p i')].map((e)=>e.animate([{backgroundPositionY:'0'},{backgroundPositionY:'calc(var(--u)*-1760)'}],{duration:1250,iterations:Infinity,easing:'steps(10)'}));
+let face=1;const people=document.querySelectorAll('.p');
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!drag)v+=(base*(face<0?-1:1)*0+base-v)*Math.min(1,dt*1.6);if(!drag&&awake&&!still)at-=v*dt;turn.style.transform=`rotate(${at}deg)`;
+ const s=drag?drag.v:v,go=still?0:Math.min(3.2,Math.max(.0,Math.abs(s)/base));for(const a of walks)a.playbackRate=go;const f=s<-1?-1:1;if(f!==face){face=f;people.forEach((p)=>p.style.scale=f<0?'-1 1':'')}
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+// Turn the world with a finger; it rolls on and the friends walk to match
+addEventListener('pointerdown',(e)=>{if(!B.classList.contains('on'))return finish();if(e.target.closest('button'))return;drag={x:e.clientX,t:performance.now(),v:0}});
+addEventListener('pointermove',(e)=>{if(!drag)return;const r=gold.offsetWidth/2,d=(e.clientX-drag.x)/r*57.3,t=performance.now();at+=d;drag.v=drag.v*.7-(d/Math.max(.008,(t-drag.t)/1000))*.3;drag.x=e.clientX;drag.t=t});
+for(const n of ['pointerup','pointercancel'])addEventListener(n,()=>{if(drag){v=Math.max(-160,Math.min(160,drag.v));drag=null}});
+B.style.touchAction='pan-y';
+const T=[];let done=false;
+function finish(){if(done)return;done=true;T.forEach(clearTimeout);gold.getAnimations().forEach((a)=>a.finish());B.classList.add('day','on');awake=true}
+function play(){gold.style.transform='';const from=small();
+ if(still){B.classList.add('still');return finish()}
+ $('lap').style.transformOrigin='20px 20px';$('lap').animate([{transform:'rotate(-300deg)',opacity:0},{opacity:1,offset:.25},{transform:'none',opacity:1}],{duration:again?800:1150,easing:'cubic-bezier(.3,0,.2,1)',fill:'both'});
+ const hold=again?850:1300;
+ if(again){gold.animate([{transform:from},{transform:from}],{duration:1e6,fill:'both'});T.push(setTimeout(()=>B.classList.add('home'),hold));done=true;return}
+ gold.animate([{transform:from,offset:0},{transform:from,offset:hold/(hold+1050),easing:sp},{transform:'none',offset:1}],{duration:hold+1050,fill:'both'});
+ T.push(setTimeout(()=>{B.classList.add('day');awake=true},hold+150),setTimeout(()=>{B.classList.add('on');done=true},hold+1000))}
+const end=()=>{base=70;B.classList.add('leave');setTimeout(()=>parent.postMessage({orbit:'end'},'*'),650)};
+$('go').onclick=end;document.querySelectorAll('[data-end]').forEach((b)=>b.onclick=end);
+addEventListener('message',(e)=>{if(e.data==='back'){base=7;B.classList.remove('leave')}});
+(turn.complete?Promise.resolve():new Promise((r)=>{turn.onload=turn.onerror=r;setTimeout(r,2500)})).then(play);
+}</script></body></html>

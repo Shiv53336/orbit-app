@@ -1,0 +1,13 @@
+name: Look
+on:
+  push:
+    branches: ["test/look-**"]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm i --no-audit --no-fund --silent playwright-core@1.66.1 && node look.mjs

@@ -1,0 +1,11 @@
+[{"id":"world","u":"world.html","w":390,"h":800,"m":1,"d":1.5,"s":[300,1100,1700,2300,3200,9000,16000]},
+{"id":"window","u":"window.html","w":390,"h":800,"m":1,"d":1.5,"s":[500,1600,2600,3600,9000]},
+{"id":"moon","u":"real/moon.html","w":390,"h":800,"m":1,"s":[3000,6500]},
+{"id":"today","u":"real/today.html","w":390,"h":800,"m":1,"s":[6500]},
+{"id":"login","u":"real/today.html?login","w":390,"h":800,"m":1,"s":[2500]},
+{"id":"worldL","u":"world.html","w":1280,"h":800,"s":[4500]},
+{"id":"windowL","u":"window.html","w":1280,"h":800,"s":[5500]},
+{"id":"worldS","u":"world.html?still","w":360,"h":640,"m":1,"s":[1500]},
+{"id":"windowS","u":"window.html?still","w":360,"h":640,"m":1,"s":[1500]},
+{"id":"index","u":"index.html","w":390,"h":844,"m":1,"d":1.5,"s":[6000,"document.documentElement.scrollWidth+' '+innerWidth"]},
+{"id":"indexL","u":"index.html","w":1280,"h":860,"dark":1,"s":[6000]}]
