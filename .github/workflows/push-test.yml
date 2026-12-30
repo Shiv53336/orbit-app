@@ -5,10 +5,11 @@ on:
     branches: ["test/notifications-**"]
 permissions:
   contents: read
+  actions: read
 jobs:
   phone:
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 14
     env:
       ORBIT_VERSION_NAME: 0.12.1-test.1
       ORBIT_VERSION_CODE: 700000
@@ -18,33 +19,19 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: npm
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
-      - name: The machine, and the packages, side by side
-        run: |
-          (sudo apt-get install -y -q imagemagick > /dev/null; sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk) &
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          npm ci --no-audit --no-fund; wait
-      - name: The app before the change (the code of 0.12.0, f17a6b8)
-        env:
-          ORBIT_VERSION_NAME: 0.12.0-before
-          ORBIT_VERSION_CODE: 622197
-        run: |
-          git fetch -q --depth=1 origin f17a6b8a2724b1d57ceffff1c2f2807c173875be && git checkout -q FETCH_HEAD -- android components lib app && rm lib/pushLaunch.test.ts
-          npm run build:android > /tmp/web0.log 2>&1 || (tail -40 /tmp/web0.log; exit 1)
-          (cd android && ./gradlew assembleRelease -q 2>&1 | tail -20); cp android/app/build/outputs/apk/release/app-release.apk 120.apk
-          git checkout -q -f HEAD -- android components lib app; git status --short | head
-      - run: node qa/push/patch.mjs && git diff --stat && npm run build:android > /tmp/web.log 2>&1 || (tail -40 /tmp/web.log; exit 1)
-      - run: cd android && ./gradlew assembleRelease -q 2>&1 | tail -40; cp app/build/outputs/apk/release/app-release.apk ../new.apk
-      - uses: actions/upload-artifact@v7
-        continue-on-error: true
+      - uses: actions/download-artifact@v7
         with:
           name: apks
-          path: "*.apk"
-          retention-days: 2
+          run-id: 52698125318
+          github-token: ${{ github.token }}
+      - run: |
+          sudo apt-get install -y -q imagemagick > /dev/null; sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          node qa/push/patch.mjs; ls -la *.apk
       - name: Sign-in and database emulators
         run: |
           (npx -y firebase-tools@15 emulators:start --only auth,firestore --project demo-orbit > /tmp/fb.log 2>&1 &)
@@ -59,4 +46,4 @@ jobs:
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: bash qa/push/run.sh
+          script: bash qa/push/run3.sh
