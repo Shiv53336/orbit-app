@@ -6,20 +6,23 @@ const fs=require("fs");const s=fs.readFileSync(process.argv[1]).toString("base64
 wire() { P=$(adb shell pidof $PKG | tr -d '\r'); adb forward tcp:9222 localabstract:webview_devtools_remote_$P > /dev/null; }
 open_() { adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep "${1:-7}"; wire; }
 js() { node qa/cdp.mjs js qa/push/$1.js; }
-press() { adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb shell cat /sdcard/u.xml | python3 -c '
+press() { for k in 1 2 3 4; do adb shell rm -f /sdcard/u.xml; adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; XY=$(adb shell cat /sdcard/u.xml 2>/dev/null | python3 -c '
 import re,sys
 s=sys.stdin.read(); m=re.search(r"resource-id=\"com.android.permissioncontroller:id/"+sys.argv[1]+r"\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",s)
-print("%d %d"%((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else "")' $1; }
-asked() { [ -n "$(press permission_message)" ] && echo "@ask $1: YES" || echo "@ask $1: no"; }
-tap() { XY=$(press $1); [ -n "$XY" ] && adb shell input tap $XY && echo "@tap $1" || echo "@tap $1: not there"; sleep 2; }
+print("%d %d"%((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else "")' $1); [ -n "$XY" ] && break; sleep 1; done; echo "$XY"; }
+up() { adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity' | grep -c GrantPermissions; }
+asked() { for k in $(seq ${2:-9}); do [ "$(up)" = 1 ] && { echo "@ask $1: YES"; sleep 2; return; }; sleep 1; done; echo "@ask $1: no"; }
+tap() { XY=$(press $1); if [ -n "$XY" ]; then adb shell input tap $XY; sleep 2; echo "@tap $1, question gone: $([ "$(up)" = 0 ] && echo yes || echo NO)"; else echo "@tap $1: not there"; fi; }
+q() { node qa/cdp.mjs "$@"; }
 perm() { echo "@perm $1 $(adb shell dumpsys package $PKG | grep 'POST_NOTIFICATIONS: granted' | tr -d '\r')"; }
 msg() { adb shell "am broadcast -n $PKG/com.google.firebase.iid.FirebaseInstanceIdReceiver -a com.google.android.c2dm.intent.RECEIVE --es from 959854398323 --es google.message_id 0:qa$1 --es google.delivered_priority high --es google.original_priority high --es gcm.n.e 1 --es gcm.notification.e 1 --es gcm.notification.title 'Goa with friends' --es gcm.notification.body 'Ravi added an expense: Lunch' --es gcm.notification.tag t1-expense --es tripId t1 --es tab expenses" | tail -1; }
 shade() { echo "@posted $1 $(adb shell dumpsys notification --noredact | grep -A40 "NotificationRecord.*$PKG" | grep -E 'channel=|importance=|icon=|android.title|android.text=' | tr -d '\r' | tr -s ' ' | head -6 | tr '\n' ';')"; }
 saved() { echo "@account $1 $(curl -s -H 'Authorization: Bearer owner' "http://127.0.0.1:8080/v1/projects/demo-orbit/databases/(default)/documents/users" | jq -c '[.documents[]?|{name:.fields.name.stringValue,phones:[.fields.pushTokens.arrayValue.values[]?.stringValue|length]}]')"; }
-adb root > /dev/null 2>&1; sleep 3; adb reverse tcp:9099 tcp:9099; adb reverse tcp:8080 tcp:8080; adb shell cmd uimode night no; adb shell getprop ro.build.version.sdk
-echo "== A: the code of 0.12.0"; adb install $REL > /dev/null; open_ 14; asked A-released; perm A; snap released-open; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS; open_ 8; js token; adb shell input keyevent 3; sleep 2; msg 1; sleep 3; shade A; adb shell cmd statusbar expand-notifications; sleep 2; snap released-shade; adb shell cmd statusbar collapse
-echo "== B: the code of 0.12.0, never asked, then updated"; adb uninstall $PKG > /dev/null; adb install $REL > /dev/null; open_ 10; asked B-before; adb install -r $NEW | tail -1; open_ 12; asked B-updated; snap updated-asks; tap permission_deny_button; perm B-no; open_; asked B-after-no; js see
-echo "== C: new, first opening, allowed before signing in"; adb uninstall $PKG > /dev/null; adb install $NEW > /dev/null; open_ 12; asked C-first; snap first-asks; tap permission_allow_button; perm C; saved before-sign-in; js in; sleep 12; saved after-sign-in; js token; snap signed-in
-msg 2; sleep 2; js see; snap while-open; adb shell input keyevent 3; sleep 2; msg 3; sleep 1; snap heads-up; sleep 2; shade C; adb shell cmd statusbar expand-notifications; sleep 2; snap shade; adb shell cmd statusbar collapse; open_; asked C-again
-echo "== D: closed in the list of open apps, then a message"; adb shell input keyevent 3; sleep 1; adb shell am kill $PKG; adb shell cmd notification list > /dev/null 2>&1; msg 4; sleep 4; shade D
-adb logcat -d | grep -E "FATAL EXCEPTION|Process: com.minionlabs" | head -8; exit 0
+adb root > /dev/null 2>&1; sleep 3; adb reverse tcp:9099 tcp:9099; adb reverse tcp:8080 tcp:8080; adb shell cmd uimode night no; for x in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $x 0; done
+quiet() { adb uninstall $PKG > /dev/null; adb install "$1" > /dev/null; }
+echo "== A: the code of 0.12.0, allowed by hand"; quiet $REL; open_ 9; asked A-old; perm A; snap old-open; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS; open_ 6; js token; js token; adb shell input keyevent 3; sleep 1; msg 1; sleep 3; shade A
+echo "== B: never asked, then updated; no; the way back"; quiet $REL; open_ 6; asked B-before 4; adb install -r $NEW | tail -1; open_ 6; asked B-updated; snap updated-asks; tap permission_deny_button; perm B-no; open_ 6; asked B-after-no; js see; js in; sleep 7; q tap "profile|your account"; sleep 2; js see; snap profile-off; q tap "^Phone alerts"; asked B-turn-on; snap profile-asks; tap permission_allow_button; sleep 5; js see; snap profile-on; saved B
+echo "== C: new, first opening, allowed before signing in"; quiet $NEW; open_ 6; asked C-first; snap first-asks; tap permission_allow_button; perm C; js in; sleep 7; saved C; js token; msg 2; sleep 1; snap while-open; js see
+adb shell input keyevent 3; sleep 1; msg 3; sleep 1; snap heads-up; shade C; adb shell input tap 540 300; sleep 5; wire; js see; snap opened-by-tap; open_ 5; asked C-again 4
+echo "== D: closed, then a message"; adb shell cmd statusbar collapse; adb shell input keyevent 3; sleep 1; adb shell am kill $PKG; sleep 1; echo "@alive D [$(adb shell pidof $PKG | tr -d '\r')]"; msg 4; sleep 3; shade D
+adb logcat -d | grep -E "FATAL EXCEPTION|Process: com.minionlabs|ANR in com.min|Reason: Input" | head -8; exit 0
