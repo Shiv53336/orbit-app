@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [shots1, shots2, films1, films2, speed]
+        part: [ui, ux, vqa, motion, perf, a11y, product, old]
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -24,19 +24,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - if: matrix.part == 'old'
+        run: git fetch --depth 1 origin feat/little-world-splash && for d in app components lib public scripts; do rm -rf $d; git checkout FETCH_HEAD -- $d; done
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --no-audit --no-fund && npm run preview:local
-      - if: matrix.part == 'speed'
+      - if: contains('motion perf', matrix.part)
         run: npm run build:static > /dev/null
       - run: npm i --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps chromium > /dev/null
-      - if: startsWith(matrix.part, 'shots')
-        run: sudo timeout 150 apt-get install -y -q fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null || true
-      - run: node qa-team/${{ matrix.part == 'speed' && 'speed2' || matrix.part }}.mjs
-      - if: matrix.part == 'speed'
-        run: node qa-team/speed1.mjs heavy
+      - run: sudo timeout 150 apt-get install -y -q fonts-noto-core fonts-noto-color-emoji > /dev/null || true
+      - run: node qa-team/extra.mjs ${{ matrix.part }}
       - if: always()
         name: Results into the log
         run: |
