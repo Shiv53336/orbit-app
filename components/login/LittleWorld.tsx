@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
-import { FIRST_STEP, HURRY, STROLL, WORLD_ART, paintWorld, strideFor, walkOn, worldView, type WorldArt, type WorldView } from "@/lib/littleWorld";
+import { FIRST_STEP, HURRY, STROLL, WORLD_ART, paintWorld, strideFor, walkOn, worldView, type WorldArt } from "@/lib/littleWorld";
 
 export interface LittleWorldHandle {
-  /** Turn the world on to the next place at a brisk walk, or back (-1) */
-  hurry: (way: 1 | -1) => void;
+  /** The friends walk briskly on, as the welcome gives way to sign-in */
+  hurry: () => void;
   /** Spin it by hand: a finger's move across, in px, then its let-go */
   drag: (dx: number, ms: number) => void;
   drop: () => void;
@@ -19,29 +19,24 @@ const SOFTEST = 1.25;
  * The painted world with four friends walking round it, on one canvas (the drawing itself: lib/littleWorld.ts).
  *
  *   day    the sky is up and the world turns        out   the friends have set out
- *   panel  px covered at the bottom by a question, so the world moves up above it
  *   still  "reduce motion" is on: one picture, drawn again only when something changes
  */
-export function LittleWorld({ ref, start, day, out, panel, wide, still, onReady }: { ref?: Ref<LittleWorldHandle>; start: number; day: boolean; out: boolean; panel: number; wide: boolean; still: boolean; onReady: () => void }) {
+export function LittleWorld({ ref, start, day, out, wide, still, onReady }: { ref?: Ref<LittleWorldHandle>; start: number; day: boolean; out: boolean; wide: boolean; still: boolean; onReady: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const now = useRef({ day, out, panel, wide, still });
+  const now = useRef({ day, out, wide, still });
   const eng = useRef({ turn: start, speed: 0, rush: 0, held: false, facing: 1 as 1 | -1 });
   const redraw = useRef<() => void>(() => {});
   const ready = useRef(onReady);
 
   useEffect(() => {
-    now.current = { day, out, panel, wide, still };
+    now.current = { day, out, wide, still };
     ready.current = onReady;
     redraw.current();
   });
 
   useImperativeHandle(ref, () => ({
-    hurry: (way) => {
-      const e = eng.current;
-      if (now.current.still) {
-        e.turn -= way * 40;
-        redraw.current();
-      } else e.rush = way * 0.8;
+    hurry: () => {
+      if (!now.current.still) eng.current.rush = 0.8;
     },
     drag: (dx, ms) => {
       const e = eng.current;
@@ -80,7 +75,6 @@ export function LittleWorld({ ref, start, day, out, panel, wide, still, onReady 
       img.src = `/welcome/${name}.webp`;
     }
 
-    let view: WorldView | null = null;
     let steps: number[] = FIRST_STEP;
     let was = e.turn;
     let last = 0;
@@ -101,9 +95,8 @@ export function LittleWorld({ ref, start, day, out, panel, wide, still, onReady 
       if (n.out && !outAt) outAt = t;
       if (!n.still) {
         if (e.rush) {
-          e.speed += (Math.sign(e.rush) * HURRY - e.speed) * Math.min(1, dt * 5);
-          const left = Math.abs(e.rush) - dt;
-          e.rush = left > 0 ? Math.sign(e.rush) * left : 0;
+          e.speed += (HURRY - e.speed) * Math.min(1, dt * 5);
+          e.rush = Math.max(0, e.rush - dt);
         } else if (!e.held && n.day) e.speed += (STROLL - e.speed) * Math.min(1, dt * 1.6);
         if (!e.held) e.turn -= e.speed * dt;
       }
@@ -112,11 +105,7 @@ export function LittleWorld({ ref, start, day, out, panel, wide, still, onReady 
       was = e.turn;
       if (Math.abs(e.speed) > 1) e.facing = e.speed < 0 ? -1 : 1;
 
-      // The world glides up when a question's panel comes in, and is simply there on the first frame and on a new size
-      const to = worldView(w, h, n.wide, n.panel);
-      const near = view && !n.still && view.w === w && view.h === h && view.wide === to.wide ? 1 - Math.exp(-dt * 6) : 1;
-      const from = view ?? to;
-      view = { ...to, r: from.r + (to.r - from.r) * near, ground: from.ground + (to.ground - from.ground) * near, x: from.x + (to.x - from.x) * near };
+      const view = worldView(w, h, n.wide);
 
       // Frames keep coming late: a softer picture is less to draw. Not judged on a pause, such as the app coming back.
       if (!n.still && dayAt && gap && gap < 200) {

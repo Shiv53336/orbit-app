@@ -215,17 +215,11 @@ export interface WorldMoment extends WorldView {
   facing: 1 | -1;
 }
 
-/**
- * Where the world stands. `panel`: the height the question's panel covers at the bottom of a phone, 0 on the
- * welcome itself and on a laptop. The four friends always stay in sight above the panel.
- */
-export function worldView(w: number, h: number, wide: boolean, panel = 0): WorldView {
+/** Where the world stands: under the headline on a phone, to the right of the words on a laptop. */
+export function worldView(w: number, h: number, wide: boolean): WorldView {
   if (wide) return { w, h, r: Math.min(0.25 * w, 0.46 * h), x: 0.72 * w, ground: 0.46 * h, wide };
   const r = Math.min(0.8 * w, 0.37 * h);
-  if (!panel) return { w, h, r, x: w / 2, ground: 0.57 * h, wide };
-  const free = Math.max(120, h - panel);
-  const small = Math.min(r, free * 0.8);
-  return { w, h, r: small, x: w / 2, ground: free - small * 0.2, wide };
+  return { w, h, r, x: w / 2, ground: 0.57 * h, wide };
 }
 
 type Art = Partial<Record<WorldArt, CanvasImageSource | null>>;

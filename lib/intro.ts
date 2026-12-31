@@ -1,25 +1,8 @@
 /**
  * The facts behind the first-run welcome (components/login/IntroJourney.tsx), kept apart from
- * its drawing so they can be tested: who the person travels with, and which place comes first.
+ * its drawing so they can be tested: which place comes first, and where the laptop layout starts.
  * The painted world itself is in lib/littleWorld.ts.
  */
-
-/** "Who do you usually travel with?" `as` finishes "Made for trips with …". */
-export const WHO = [
-  { id: "friends", label: "Friends", as: "friends" },
-  { id: "family", label: "Family", as: "family" },
-  { id: "partner", label: "My partner", as: "your partner" },
-  { id: "work", label: "Work team", as: "your team" },
-  // A tour organiser or travel agency: sign-in is followed by the agency set-up (lib/agency.ts, setAgencyIntent)
-  { id: "clients", label: "I organise trips for clients", as: "your clients", agency: true },
-] as const;
-
-export type WhoId = (typeof WHO)[number]["id"];
-
-/** Does this answer mean the person runs trips for clients, so the agency set-up should follow sign-in? */
-export function leadsToAgency(id: string | null): boolean {
-  return WHO.some((w) => w.id === id && "agency" in w && w.agency);
-}
 
 /** The places on the little world that it can open on */
 export type HomePlace = "palace" | "tower" | "pyramids" | "pagoda";
@@ -42,7 +25,7 @@ export function homePlace(timeZone: string | null | undefined): HomePlace {
 }
 
 /**
- * From this width the welcome is laid out for a laptop: the world turns on the right and the words and questions
- * stand beside it on the left, where a phone has them in a panel along the bottom. The same width is in app/globals.css.
+ * From this width the welcome is laid out for a laptop: the world turns on the right and the words stand
+ * beside it on the left, where a phone has them above and below it. The same width is in app/globals.css.
  */
 export const WIDE_WELCOME = "(min-width: 1024px)";

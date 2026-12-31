@@ -41,19 +41,16 @@ describe("the friends' walk", () => {
 });
 
 describe("where the world stands", () => {
-  it("keeps the four friends above the question's panel, clear of the top row, on every phone", () => {
+  it("keeps the four friends clear of the headline and the buttons on every phone", () => {
     for (const [w, h] of [[320, 568], [360, 640], [390, 844], [412, 915], [768, 1024]]) {
-      for (const share of [0.4, 0.52, 0.64]) {
-        const v = worldView(w, h, false, h * share);
-        const feet = v.ground + v.r * (1 - Math.cos((16.4 * Math.PI) / 180));
-        expect(feet).toBeLessThan(h - h * share);
-        expect(v.ground - v.r * 0.31).toBeGreaterThan(56);
-      }
+      const v = worldView(w, h, false);
+      const feet = v.ground + v.r * (1 - Math.cos((16.4 * Math.PI) / 180));
+      expect(feet).toBeLessThan(h - 170); // two rows of buttons
+      expect(v.ground - v.r * 0.31).toBeGreaterThan(h * 0.3);
     }
   });
-  it("puts it beside the words on a laptop, whatever the question's height", () => {
-    const v = worldView(1440, 900, true, 500);
-    expect(v).toEqual(worldView(1440, 900, true));
+  it("puts it beside the words on a laptop", () => {
+    const v = worldView(1440, 900, true);
     expect(v.x - v.r * 1.2).toBeGreaterThan(1440 * 0.41); // clear of the words
   });
   it("opens on four different places", () => {
@@ -81,7 +78,7 @@ describe("the pictures", () => {
     for (const wide of [false, true]) {
       for (const day of [0, 0.05, 1, 60]) {
         for (const pictures of [{}, art]) {
-          const v = wide ? worldView(1280, 720, true) : worldView(360, 640, false, 400);
+          const v = wide ? worldView(1280, 720, true) : worldView(360, 640, false);
           paintWorld(c, pictures, { ...v, turn: -500, start: -62, t: day * 7, day, out: Math.max(0, day - 0.8), steps: FIRST_STEP, stride: 1.4, facing: -1 });
         }
       }

@@ -128,7 +128,7 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, on
   // The painted sky is light in the dark theme too
   useOverlayStatusIcons("dark");
   const still = useMedia("(prefers-reduced-motion: reduce)");
-  /** Whose trips: changes the picture, the headline, and whether the agency set-up follows sign-in. Someone who said so in the welcome questions starts there. */
+  /** Whose trips: changes the picture, the headline, and whether the agency set-up follows sign-in. Chosen a moment ago and back from Google's page: it is still chosen. */
   const [who, setWho] = useState<Rider>(() => (invite.status === "none" && agencyIntent() ? "agency" : "trip"));
   const [sheetOpen, setSheetOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(emailAgain !== null);

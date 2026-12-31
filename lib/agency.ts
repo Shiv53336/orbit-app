@@ -113,7 +113,7 @@ export function agencyIntent(): boolean {
   }
 }
 
-/** Remembered across sign-in: the welcome screen's agency row was tapped. */
+/** Remembered across sign-in: the sign-in screen was set to an agency. */
 export function setAgencyIntent(on: boolean) {
   try {
     if (on) localStorage.setItem(INTENT_KEY, String(Date.now()));

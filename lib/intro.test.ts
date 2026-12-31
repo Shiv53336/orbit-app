@@ -1,19 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { WHO, homePlace, leadsToAgency, WIDE_WELCOME } from "./intro";
-
-describe("who do you travel with", () => {
-  it("has an answer for someone who organises trips for clients", () => {
-    expect(WHO.map((w) => w.label)).toContain("I organise trips for clients");
-  });
-  it("sends only that answer on to the agency set-up", () => {
-    expect(leadsToAgency("clients")).toBe(true);
-    for (const id of ["friends", "family", "partner", "work", "nobody", null]) expect(leadsToAgency(id)).toBe(false);
-  });
-  it("can finish 'Made for trips with …' for every answer", () => {
-    for (const w of WHO) expect(w.as.length).toBeGreaterThan(3);
-  });
-});
+import { homePlace, WIDE_WELCOME } from "./intro";
 
 describe("the place the world opens on", () => {
   it("is the palace in India, and wherever the world has nothing nearer or the zone is unknown", () => {

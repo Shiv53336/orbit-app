@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 
 /**
- * What the phone's Back button does on a screen that is not an address of its own: the welcome questions, "Waiting
+ * What the phone's Back button does on a screen that is not an address of its own, such as "Waiting
  * for the organiser". Such a screen says so here; without it Back would take the address underneath, Home, and
  * close the app (lib/native.ts asks here first, after any open sheet).
  */
