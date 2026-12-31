@@ -13,7 +13,6 @@ import { photosNow } from "@/lib/album";
 import { noteTrip, resumeAdding } from "@/lib/photos";
 import { tabBadges } from "@/lib/tabBadges";
 import type { AppUser, TabKey } from "@/lib/types";
-import { Icon, type IconName } from "../ui/Icon";
 import { Unreachable } from "../ui/Unreachable";
 import { PaperButton, RoundButton, Ticket } from "../paper";
 import { cn } from "../ui/cn";
@@ -136,9 +135,9 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     if (trip) noteTrip(trip, allPhotos.length);
   }, [trip, allPhotos.length]);
   const me = trip?.members.find((m) => m.userId === user.id);
-  // The names in the bar at the foot: all five of one size, clear of each other at any text size
   /** The tab tapped last, and which tap it was: its sign draws itself once for each */
   const [tapped, setTapped] = useState<{ key: TabKey | null; n: number }>({ key: null, n: 0 });
+  // The names in the bar at the foot: all five of one size, clear of each other at any text size
   const tabRow = useFit<HTMLDivElement>(!!trip && !!me, me && trip ? canManage(trip, user.id) : 0);
   // Photos that were still being added when Orbit was closed: go on with them
   const resumed = useRef("");
