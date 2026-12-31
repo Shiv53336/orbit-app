@@ -192,7 +192,7 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
       sub={!agency ? "Travellers see this on every trip you run" : <span className="su-under">{[agency.city, agency.phone].filter(Boolean).join(", ") || "No city or number yet"}</span>}
       dock={
         agency ? undefined : (
-          <PaperButton type="submit" form="su-form" tone="navy" className="su-go" disabled={!!nameProblem(draft.name)} loading={busy}>
+          <PaperButton type="submit" form="su-form" tone="navy" disabled={!!nameProblem(draft.name)} loading={busy}>
             Open my agency
           </PaperButton>
         )

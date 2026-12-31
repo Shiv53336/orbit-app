@@ -13,6 +13,9 @@
   --pp-tint-ink: #14213d;
   --pp-tk: var(--color-card);
   --pp-off: #8f8771;
+  /* A main button that waits for something to be filled in */
+  --pp-wait: #cfc9ba;
+  --pp-wait-ink: #45464b;
   --pp-on: var(--color-paper-success);
   --pp-warn: #b4443c;
   --pp-warn-ink: #a3362e;
@@ -23,11 +26,14 @@
   --pp-edge: #4a5878;
   --pp-tan: #1a2540;
   --pp-tab: #3a4b72;
-  --pp-tint: rgba(233, 196, 106, 0.16);
+  /* Solid: see-through gold over navy mixes to a plain grey */
+  --pp-tint: #403823;
   --pp-tint-ink: #f0dfae;
   /* Lighter than the page and the picture's foot: the ticket has its shape in the dark too */
   --pp-tk: #213155;
   --pp-off: #74819c;
+  --pp-wait: #3a4766;
+  --pp-wait-ink: #c3cde0;
   --pp-on: #2f8a61;
   --pp-warn: #e0665e;
   --pp-warn-ink: #ffb4ae;
@@ -519,6 +525,15 @@
 .pp-btn-red {
   background: #b4443c;
   color: #fff;
+}
+/* Waiting for something to be filled in: one look for every main button (the utility `waiting` in app/globals.css).
+   While it is busy it keeps its own colour, with its spinner. */
+:is(.pp-btn-gold, .pp-btn-navy, .pp-btn-red):disabled {
+  opacity: 1;
+}
+:is(.pp-btn-gold, .pp-btn-navy, .pp-btn-red):disabled:not([aria-busy="true"]) {
+  background: var(--pp-wait);
+  color: var(--pp-wait-ink);
 }
 /* Under a question: two buttons of one size, one under the other when the words are large */
 .pp-acts-ask > .pp-btn {

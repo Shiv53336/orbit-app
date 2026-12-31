@@ -54,14 +54,14 @@
   --color-success: #1d6b4a;
   --color-success-tint: #ecfdf5;
   --color-success-line: #a7f3d0;
-  --color-danger: #be123c;
-  --color-danger-tint: #fff1f2;
-  --color-danger-line: #fecdd3;
+  --color-danger: #a3261b;
+  --color-danger-tint: #fbe3df;
+  --color-danger-line: #efc4bd;
   /* Delete buttons: white text on it in both themes */
-  --color-danger-solid: #e11d48;
+  --color-danger-solid: #b4443c;
   /* On surfaces that are dark in both themes (photo and document viewers) */
   --color-success-bright: #6fd3a5;
-  --color-danger-bright: #fda4af;
+  --color-danger-bright: #ffb4ae;
 
   /* Surfaces and text (see the design rules board: one job per colour) */
   --color-warmbg: #f7f5f0;
@@ -161,17 +161,18 @@
   --color-orbit-600: #4a74c0;
   --color-orbit-700: #c3d1ea;
   --color-orbit-800: #dbe4f3;
-  --color-gold-50: rgba(233, 196, 106, 0.14);
-  --color-gold-100: rgba(233, 196, 106, 0.22);
-  --color-gold-200: rgba(233, 196, 106, 0.32);
+  /* Solid: see-through gold over navy mixes to a plain grey */
+  --color-gold-50: #403823;
+  --color-gold-100: #4c4229;
+  --color-gold-200: #6b5b33;
   --color-gold-800: #e9c46a;
   --color-primary-hover: #3f64a8;
   --color-success: #6fd3a5;
   --color-success-tint: rgba(111, 211, 165, 0.14);
   --color-success-line: rgba(111, 211, 165, 0.32);
-  --color-danger: #fb7185;
-  --color-danger-tint: rgba(251, 113, 133, 0.14);
-  --color-danger-line: rgba(251, 113, 133, 0.32);
+  --color-danger: #ffb4ae;
+  --color-danger-tint: rgba(224, 102, 94, 0.2);
+  --color-danger-line: rgba(224, 102, 94, 0.45);
   --color-art-halo: #262b33;
   --color-art-line: #8fa9d6;
   --color-art-fill: #1a2540;
@@ -183,6 +184,19 @@
 /* Dark mode: the mid blue is a button colour. As text on a card it is only 3.7:1, so links take the light blue (8:1) */
 .dark :is(.text-orbit-600, .text-orbit-500, .hover\:text-orbit-600:hover) {
   color: var(--color-orbit-300);
+}
+
+/* A main button that can't be pressed yet: calm beige with letters that read (as .pp-btn in components/paper/paper.css).
+   While it is busy it keeps its own colour, with its spinner. */
+@utility waiting {
+  &:disabled {
+    pointer-events: none;
+  }
+  &:disabled:not([aria-busy="true"]) {
+    background: var(--pp-wait);
+    color: var(--pp-wait-ink);
+    box-shadow: none;
+  }
 }
 
 @utility no-scrollbar {
@@ -612,10 +626,12 @@
   --color-gold-50: #fbf3dc;
   --color-gold-200: #f0dfae;
   --color-gold-800: #5c4300;
-  --color-danger: #be123c;
-  --color-danger-tint: #fff1f2;
-  --color-danger-line: #fecdd3;
+  --color-danger: #a3261b;
+  --color-danger-tint: #fbe3df;
+  --color-danger-line: #efc4bd;
   --pp-tk: #ffffff;
+  --pp-wait: #cfc9ba;
+  --pp-wait-ink: #45464b;
   position: fixed;
   inset: 0;
   z-index: 30;

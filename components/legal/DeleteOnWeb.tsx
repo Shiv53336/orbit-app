@@ -137,8 +137,9 @@ export function DeleteOnWeb() {
       {error && <p className="t-label font-semibold text-danger">{error}</p>}
       <button
         type="submit"
+        aria-busy={busy || undefined}
         disabled={busy || typed.trim().toUpperCase() !== DELETE_CONFIRMATION}
-        className="w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 disabled:opacity-45 text-white t-body font-semibold"
+        className="w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 waiting text-white t-body font-semibold"
       >
         {busy ? "Deleting…" : "Delete my account"}
       </button>

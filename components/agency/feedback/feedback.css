@@ -14,8 +14,6 @@
   --fb-hand: #24304f;
   --fb-rule: #dbe2ec;
   --fb-stamp: #c9c0aa;
-  --fb-off: #cbc3b4;
-  --fb-off-ink: #4d4a43;
   --fb-lift: 0 7px 18px -8px rgba(20, 33, 61, 0.3);
   --fb-night: #0b1220;
 }
@@ -29,8 +27,6 @@
   --fb-hand: #eef2f8;
   --fb-rule: #2c3a59;
   --fb-stamp: #4a5878;
-  --fb-off: #26324d;
-  --fb-off-ink: #9aa6bd;
   --fb-lift: none;
   --fb-night: #060b15;
 }
@@ -717,11 +713,6 @@
 }
 .fb-go {
   width: 100%;
-}
-.fb-go:disabled {
-  opacity: 1;
-  background: var(--fb-off);
-  color: var(--fb-off-ink);
 }
 @media (prefers-reduced-motion: reduce) {
   .fb-q svg {

@@ -23,7 +23,7 @@
   --mg-rail: #dcd6c8;
 }
 .dark {
-  --mg-warn: rgba(233, 196, 106, 0.18);
+  --mg-warn: #403823;
   --mg-warn-ink: #f0dfae;
   --mg-info: rgba(106, 135, 189, 0.26);
   --mg-info-ink: #c3d1ea;

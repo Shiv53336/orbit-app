@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { chipParts, DAY_COLORS, DAY_COLORS_DARK, dayColor, expenseCategoryLabel, MEMBER_HEX, vaultCategoryLabel } from "./theme";
 
@@ -10,6 +11,23 @@ function contrast(a: string, b: string): number {
   const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
+
+describe("the shared colours", () => {
+  const css = ["app/globals.css", "components/paper/paper.css"].map((f) => readFileSync(f, "utf8")).join("\n");
+  /** A colour as the light theme has it, or as the dark one does */
+  const token = (name: string, dark: boolean) => {
+    const all = [...css.matchAll(new RegExp(`(?:^|\\n)(@theme|:root|\\.dark) \\{([^]*?)\\n\\}`, "g"))].filter((m) => (m[1] === ".dark") === dark);
+    return all.map((m) => new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(m[2])?.[1]).find(Boolean) ?? "missing";
+  };
+
+  it("read on what they stand on, in light and dark (4.5:1)", () => {
+    for (const dark of [false, true]) {
+      const pairs = [["color-danger", "color-card"], ["color-danger", "color-warmbg"], ["color-danger", "color-well"], ["pp-wait-ink", "pp-wait"], ["pp-tint-ink", "pp-tint"], ["color-muted", "pp-tint"], ["color-gold-800", "color-gold-50"], ["color-muted", "color-gold-50"]];
+      for (const [ink, ground] of pairs) expect(contrast(token(ink, dark), token(ground, dark)), `${ink} on ${ground}${dark ? ", dark" : ""}`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast("#ffffff", token("color-danger-solid", false))).toBeGreaterThanOrEqual(4.5);
+  });
+});
 
 describe("day colours", () => {
   it("every day colour reads with white text (4.5:1)", () => {

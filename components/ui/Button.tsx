@@ -9,7 +9,7 @@ export type ButtonSize = "sm" | "md" | "lg";
 
 /**
  * Orbit's buttons, in one place. Navy is for actions, gold for live actions (Navigate),
- * red only for deleting. One disabled look (45 % opacity) and one press feedback.
+ * red only for deleting. A filled button that can't be pressed yet is beige (`waiting`), the others fade to 45 %.
  */
 const VARIANT: Record<ButtonVariant, string> = {
   primary: "bg-orbit-600 hover:bg-primary-hover text-white shadow-sm shadow-orbit-600/20",
@@ -27,10 +27,11 @@ const SIZE: Record<ButtonSize, string> = {
 };
 
 export const DISABLED = "disabled:opacity-45 disabled:pointer-events-none";
+const FILLED = new Set<ButtonVariant>(["primary", "accent", "danger"]);
 
 /** The class string, for links and labels that should look like a button. */
 export function buttonCls({ variant = "primary", size = "md", full = false, className }: { variant?: ButtonVariant; size?: ButtonSize; full?: boolean; className?: string } = {}): string {
-  return cn("inline-flex items-center justify-center gap-2 font-semibold text-center transition active:scale-[0.98] select-none", DISABLED, VARIANT[variant], SIZE[size], full && "w-full", className);
+  return cn("inline-flex items-center justify-center gap-2 font-semibold text-center transition active:scale-[0.98] select-none", FILLED.has(variant) ? "waiting" : DISABLED, VARIANT[variant], SIZE[size], full && "w-full", className);
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

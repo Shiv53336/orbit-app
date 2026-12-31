@@ -295,16 +295,6 @@
 .su-fix {
   margin-top: 10px;
 }
-.pp-btn.su-go:disabled {
-  opacity: 1;
-  background: var(--pp-edge);
-  color: color-mix(in srgb, var(--color-ink) 74%, var(--pp-edge));
-}
-/* While it is being saved it keeps its own colour */
-.pp-btn.su-go[aria-busy="true"] {
-  background: var(--color-orbit-600);
-  color: #fff;
-}
 
 /* ---------- Under the ticket ---------- */
 /* Something that did not reach the account or a trip */
