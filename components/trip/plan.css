@@ -55,6 +55,9 @@
   display: flex;
 }
 .pl-page {
+  /* What lies over something in here (the stop's card and the buttons on the map) lies over this page only: scrolled up, it
+     goes under the switch and the bar */
+  isolation: isolate;
   min-height: 60vh;
   /* Never shorter than the room under the pinned switch (bar 60, switch 76, the bottom bar's 6rem), or a short view lets the page slip down */
   min-height: max(60vh, calc(100dvh - 136px - 6rem - var(--safe-t) - var(--safe-b)));
