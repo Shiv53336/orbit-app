@@ -385,6 +385,9 @@ export async function pictureIn(el: { querySelector(what: "img"): Pick<HTMLImage
   clearTimeout(timer);
 }
 
+/** The names that are on the old screen and on the new one: these change from one into the other, the rest come or go (globals.css, data-both) */
+export const onBoth = (was: string[], now: string[]): string => was.filter((name) => now.includes(name)).join(" ");
+
 type Styled = HTMLElement | SVGElement;
 const isStyled = (el: Element | null): el is Styled => el instanceof HTMLElement || el instanceof SVGElement;
 
@@ -400,18 +403,21 @@ export function viewMorph({ from, name, update, to, over, wait = 600 }: { from: 
   const doc = document as DocWithVT;
   // A name used twice stops the whole transition: the old screen gives its names back before the new one takes them
   let named: Styled[] = [];
-  const lift = (el: Styled) => {
+  const lift = (el: Styled): string[] => {
+    const names: string[] = [];
     for (const [as, it] of [[name, el], ...Object.entries(over?.(el) ?? {})] as [string, Element | null][]) {
       if (!isStyled(it)) continue;
       it.style.viewTransitionName = as;
       named.push(it);
+      names.push(as);
     }
+    return names;
   };
   const drop = () => {
     for (const el of named) el.style.viewTransitionName = "";
     named = [];
   };
-  lift(from);
+  const was = lift(from);
   document.documentElement.dataset.morph = name;
   try {
     const vt = doc.startViewTransition!(async () => {
@@ -424,11 +430,12 @@ export function viewMorph({ from, name, update, to, over, wait = 600 }: { from: 
         el = to();
       }
       if (el) await pictureIn(el);
-      if (isStyled(el)) lift(el);
+      if (isStyled(el)) document.documentElement.dataset.both = onBoth(was, lift(el));
     });
     const clear = () => {
       drop();
       delete document.documentElement.dataset.morph;
+      delete document.documentElement.dataset.both;
     };
     vt.finished.then(clear, clear);
     return true;

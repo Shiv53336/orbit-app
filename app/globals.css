@@ -1244,17 +1244,11 @@ img[data-lost] {
   z-index: 3;
 }
 ::view-transition-old(root),
-::view-transition-new(root),
-::view-transition-old(trip-card),
-::view-transition-new(trip-card),
-::view-transition-old(trip-bar),
-::view-transition-new(trip-bar),
-::view-transition-old(trip-tabs),
-::view-transition-new(trip-tabs) {
+::view-transition-new(root) {
   animation-duration: 0.28s;
 }
-/* A trip opens or closes: the old page and its words are gone before the new ones come in, or both were read over each
-   other. The words keep to the foot of the picture on their way, as they stand on it. */
+/* A trip opens or closes: the old page, its words, its ticket and its buttons are gone before the new ones come in, or both
+   were read over each other. The words keep to the foot of the picture on their way, as they stand on it. */
 [data-morph="trip-photo"]::view-transition {
   background: var(--color-warmbg);
 }
@@ -1269,16 +1263,44 @@ img[data-lost] {
 }
 [data-morph="trip-photo"]::view-transition-old(root),
 ::view-transition-old(trip-hello),
-::view-transition-old(trip-words) {
+::view-transition-old(trip-words),
+::view-transition-old(trip-card),
+::view-transition-old(trip-bar),
+::view-transition-old(trip-tabs) {
   animation-duration: 0.12s;
 }
 [data-morph="trip-photo"]::view-transition-new(root),
 ::view-transition-new(trip-hello),
 ::view-transition-new(trip-words),
+::view-transition-new(trip-card),
 ::view-transition-new(trip-bar),
 ::view-transition-new(trip-tabs) {
   animation-duration: 0.22s;
   animation-delay: 0.1s;
+}
+/* A ticket on both pages (data-both, router viewMorph) is one ticket: its paper stays while what is printed on it changes.
+   The words have fades of their own, as the browser's would add the new ones up with the paper into too light a colour. */
+[data-both~="trip-card"]::view-transition-image-pair(trip-card) {
+  border-radius: 22px;
+  animation: ticket-paper 0.36s linear both;
+}
+[data-both~="trip-card"]::view-transition-old(trip-card) {
+  animation-name: ticket-words-out;
+  animation-timing-function: ease-out;
+}
+[data-both~="trip-card"]::view-transition-new(trip-card) {
+  animation-name: ticket-words-in;
+  animation-timing-function: ease-out;
+}
+@keyframes ticket-paper {
+  from, 88% { background-color: var(--pp-tk); }
+  to { background-color: transparent; }
+}
+@keyframes ticket-words-out {
+  to { opacity: 0; }
+}
+@keyframes ticket-words-in {
+  from { opacity: 0; }
 }
 .trip-rise > section {
   animation: rise-in 0.55s var(--ease-spring) both;

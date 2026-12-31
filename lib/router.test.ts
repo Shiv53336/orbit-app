@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backStep, backTarget, belowHash, cardOver, codeFromInput, codeFromLink, historyMove, inviteLink, inviteMessage, navigate, parseHash, pictureIn, routeHash, sheetHistory, switchTab, tappedPicture, guardAddress, keptAddress } from "./router";
+import { backStep, backTarget, belowHash, cardOver, codeFromInput, codeFromLink, historyMove, inviteLink, inviteMessage, navigate, onBoth, parseHash, pictureIn, routeHash, sheetHistory, switchTab, tappedPicture, guardAddress, keptAddress } from "./router";
 import { isValidUpi, upiPayUrl } from "./upi";
 
 describe("routes", () => {
@@ -566,5 +567,26 @@ describe("the ticket at a trip photo's foot", () => {
   it("is none for a small picture in a list", () => {
     expect(cardOver({ top: 500, bottom: 556 }, [box(332, 480), box(700, 860)])).toBeNull();
     expect(cardOver({ top: 0, bottom: 268 }, [])).toBeNull();
+  });
+});
+
+describe("a trip opens from its card", () => {
+  it("keeps the paper of a ticket that is on both screens, not of one that only comes or goes", () => {
+    expect(onBoth(["trip-photo", "trip-hello", "trip-words", "trip-card"], ["trip-photo", "trip-words", "trip-card", "trip-bar", "trip-tabs"])).toBe("trip-photo trip-words trip-card");
+    expect(onBoth(["trip-photo"], ["trip-photo", "trip-card"])).toBe("trip-photo");
+  });
+  it("has everything of the old screen gone before the new one is read over it", () => {
+    const css = readFileSync("app/globals.css", "utf8");
+    /** The rule that names this one last wins; every one of them is in the same list */
+    const list = (kind: "old" | "new") => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].includes(`[data-morph="trip-photo"]::view-transition-${kind}(root)`));
+    const seconds = (body: string, what: string) => Number(new RegExp(`${what}: ([\\d.]+)s`).exec(body)?.[1]);
+    const [out, into] = [list("old"), list("new")];
+    expect([out.length, into.length]).toEqual([1, 1]);
+    for (const name of ["trip-words", "trip-card", "trip-bar", "trip-tabs"]) {
+      expect(out[0][1]).toContain(`old(${name})`);
+      expect(into[0][1]).toContain(`new(${name})`);
+    }
+    // A moment of overlap at the ends of the two fades is not seen
+    expect(seconds(out[0][2], "animation-duration") - seconds(into[0][2], "animation-delay")).toBeLessThanOrEqual(0.03);
   });
 });
