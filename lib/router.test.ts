@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backStep, backTarget, belowHash, codeFromInput, codeFromLink, historyMove, inviteLink, inviteMessage, navigate, parseHash, routeHash, sheetHistory, switchTab, guardAddress, keptAddress } from "./router";
+import { backStep, backTarget, belowHash, cardOver, codeFromInput, codeFromLink, historyMove, inviteLink, inviteMessage, navigate, parseHash, routeHash, sheetHistory, switchTab, guardAddress, keptAddress } from "./router";
 import { isValidUpi, upiPayUrl } from "./upi";
 
 describe("routes", () => {
@@ -525,5 +525,17 @@ describe("a link that arrives as the app starts (UI-1)", () => {
     expect(win.history.replaceState).toBe(first);
     win.history.replaceState({}, "", "/index.html");
     expect(written).toEqual(["/index.html#join-ORB-GOA7K"]);
+  });
+});
+
+describe("the ticket at a trip photo's foot", () => {
+  const box = (top: number, bottom: number) => ({ getBoundingClientRect: () => ({ top, bottom }) });
+  it("is the one its lower edge runs through", () => {
+    const [far, over, hidden] = [box(700, 860), box(228, 420), box(0, 0)];
+    expect(cardOver({ top: 0, bottom: 268 }, [hidden, far, over])).toBe(over);
+  });
+  it("is none for a small picture in a list", () => {
+    expect(cardOver({ top: 500, bottom: 556 }, [box(332, 480), box(700, 860)])).toBeNull();
+    expect(cardOver({ top: 0, bottom: 268 }, [])).toBeNull();
   });
 });

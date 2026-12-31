@@ -55,6 +55,7 @@ export function navigate(r: Route, opts: NavOpts = {}) {
       name: "trip-photo",
       update: () => go(hash, opts),
       to: () => document.querySelector(`[data-trip-hero="${r.tripId}"]`),
+      over: overPhoto,
     });
     if (ok) {
       // Only for the Plan that this open shows, not one shown later
@@ -65,7 +66,7 @@ export function navigate(r: Route, opts: NavOpts = {}) {
   } else if (from.name === "trip" && from.tab === "itinerary" && r.name === "hub") {
     const hero = document.querySelector(`[data-trip-hero="${from.tripId}"]`);
     // Only while the photo header is on screen; scrolled away, a plain switch reads better
-    if (hero && hero.getBoundingClientRect().bottom > 80 && viewMorph({ from: hero, name: "trip-photo", update: () => go(hash, opts), to: () => document.querySelector(`[data-trip-photo="${from.tripId}"]`) })) return;
+    if (hero && hero.getBoundingClientRect().bottom > 80 && viewMorph({ from: hero, name: "trip-photo", update: () => go(hash, opts), to: () => document.querySelector(`[data-trip-photo="${from.tripId}"]`), over: overPhoto })) return;
   }
   go(hash, opts);
 }
@@ -330,21 +331,62 @@ export function canMorph(): boolean {
   return !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** The top and foot of something on the page, as getBoundingClientRect gives them */
+type Edges = Pick<DOMRect, "top" | "bottom">;
+/** The card that lies over the foot of a picture: the first one its lower edge runs through */
+export function cardOver<T extends { getBoundingClientRect(): Edges }>(photo: Edges, cards: Iterable<T>): T | null {
+  for (const card of cards) {
+    const { top, bottom } = card.getBoundingClientRect();
+    if (top < photo.bottom && bottom > photo.bottom) return card;
+  }
+  return null;
+}
+
+/**
+ * What stands in front of a trip's photo, on Home as in the trip: the ticket at its foot, the buttons over it and the row
+ * of tabs. The browser lifts a photo that is on its way above the whole page, so these are lifted with it, one step
+ * higher (globals.css), or they would be cut off by it and jump into place at the end.
+ */
+function overPhoto(photo: Element): Record<string, Element | null> {
+  return {
+    // Not a ticket that has the photo on it
+    "trip-card": cardOver(photo.getBoundingClientRect(), Array.from(document.querySelectorAll("[data-ticket]")).filter((el) => !el.contains(photo))),
+    "trip-bar": document.querySelector("[data-trip-bar]"),
+    "trip-tabs": document.querySelector("[data-trip-tabs]"),
+  };
+}
+
+type Styled = HTMLElement | SVGElement;
+const isStyled = (el: Element | null): el is Styled => el instanceof HTMLElement || el instanceof SVGElement;
+
 /**
  * A shared-element transition (View Transitions API): `from` is captured under `name`, `update` changes the
  * screen, and the element `to` returns (waited for up to `wait` ms while React renders) takes the name, so
- * the browser morphs one into the other. Returns false, doing nothing, where it can't run (old WebViews,
- * reduced motion, `from` missing); the caller then just updates.
+ * the browser morphs one into the other. `over`: what stands in front of it, each under a name of its own.
+ * Returns false, doing nothing, where it can't run (old WebViews, reduced motion, `from` missing); the caller
+ * then just updates.
  */
-export function viewMorph({ from, name, update, to, wait = 600 }: { from: Element | null; name: string; update: () => void; to: () => Element | null; wait?: number }): boolean {
-  if (!canMorph() || !(from instanceof HTMLElement || from instanceof SVGElement)) return false;
+export function viewMorph({ from, name, update, to, over, wait = 600 }: { from: Element | null; name: string; update: () => void; to: () => Element | null; over?: (el: Element) => Record<string, Element | null>; wait?: number }): boolean {
+  if (!canMorph() || !isStyled(from)) return false;
   const doc = document as DocWithVT;
-  let target: HTMLElement | SVGElement | null = null;
-  from.style.viewTransitionName = name;
+  // A name used twice stops the whole transition: the old screen gives its names back before the new one takes them
+  let named: Styled[] = [];
+  const lift = (el: Styled) => {
+    for (const [as, it] of [[name, el], ...Object.entries(over?.(el) ?? {})] as [string, Element | null][]) {
+      if (!isStyled(it)) continue;
+      it.style.viewTransitionName = as;
+      named.push(it);
+    }
+  };
+  const drop = () => {
+    for (const el of named) el.style.viewTransitionName = "";
+    named = [];
+  };
+  lift(from);
   document.documentElement.dataset.morph = name;
   try {
     const vt = doc.startViewTransition!(async () => {
-      from.style.viewTransitionName = "";
+      drop();
       update();
       const t0 = performance.now();
       let el = to();
@@ -352,19 +394,16 @@ export function viewMorph({ from, name, update, to, wait = 600 }: { from: Elemen
         await new Promise((r) => setTimeout(r, 16));
         el = to();
       }
-      if (el instanceof HTMLElement || el instanceof SVGElement) {
-        target = el;
-        target.style.viewTransitionName = name;
-      }
+      if (isStyled(el)) lift(el);
     });
     const clear = () => {
-      if (target) target.style.viewTransitionName = "";
+      drop();
       delete document.documentElement.dataset.morph;
     };
     vt.finished.then(clear, clear);
     return true;
   } catch {
-    from.style.viewTransitionName = "";
+    drop();
     delete document.documentElement.dataset.morph;
     return false;
   }

@@ -111,7 +111,7 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
 
   return (
     <>
-      <div ref={barRef} className={barCls}>
+      <div ref={barRef} data-trip-bar className={barCls}>
         <RoundButton label="Back to Home" icon="chevronLeft" onClick={() => navigate({ name: "hub" })} />
         <p className="pp-bar-title" aria-hidden>
           {bar ?? trip.name}

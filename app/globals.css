@@ -1143,9 +1143,11 @@
 }
 
 /* ---- Trip opens from its card (qa-trip, lib/router viewMorph): the card's photo morphs into the trip's photo
-   header with a soft spring, and the day cards rise in one after another. Photo wall -> viewer uses the same
+   header with a soft spring, and the day cards rise in one after another. The ticket at the photo's foot goes with it,
+   and that ticket, the buttons and the tabs stay in front of it all the way (overPhoto in router). Photo wall -> viewer uses the same
    morph ("trip-viewer"). The View Transitions API isn't used at all under reduced motion. ---- */
 ::view-transition-group(trip-photo),
+::view-transition-group(trip-card),
 ::view-transition-group(trip-viewer) {
   animation-duration: 0.52s;
   animation-timing-function: cubic-bezier(0.3, 1.12, 0.45, 1);
@@ -1162,8 +1164,23 @@
   height: 100%;
   object-fit: cover;
 }
+::view-transition-group(trip-card) {
+  z-index: 1;
+}
+::view-transition-group(trip-bar) {
+  z-index: 2;
+}
+::view-transition-group(trip-tabs) {
+  z-index: 3;
+}
 ::view-transition-old(root),
-::view-transition-new(root) {
+::view-transition-new(root),
+::view-transition-old(trip-card),
+::view-transition-new(trip-card),
+::view-transition-old(trip-bar),
+::view-transition-new(trip-bar),
+::view-transition-old(trip-tabs),
+::view-transition-new(trip-tabs) {
   animation-duration: 0.28s;
 }
 .trip-rise > section {

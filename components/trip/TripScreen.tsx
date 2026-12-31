@@ -250,7 +250,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
           <SharingMarker trip={trip} uid={user.id} audience={seesPositions(trip, user.id) ? "group" : "leader"} className="shadow-lift" />
         </div>
 
-        <nav aria-label="Trip sections" className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[var(--safe-b)] md:static md:order-first md:shrink-0 md:border-t-0 md:border-b md:pb-0">
+        <nav data-trip-tabs aria-label="Trip sections" className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[var(--safe-b)] md:static md:order-first md:shrink-0 md:border-t-0 md:border-b md:pb-0">
           <div ref={tabRow} className={cn("relative flex items-stretch px-1", WIDE_COLUMN, "@2xl/trip:px-2 @2xl/trip:gap-1")}>
             {tabs.map((t) => {
               const active = t.key === shown;

@@ -124,7 +124,7 @@ export const Ticket = forwardRef<TicketHandle, { children: ReactNode; stub?: Rea
   }
   const byHand = onPull && { onPointerDown: onDown, onPointerMove: onMove, onPointerUp: () => onEnd(true), onPointerCancel: () => onEnd(false), onClickCapture, onDragStart: (e: { preventDefault: () => void }) => e.preventDefault() };
   return (
-    <section ref={root} aria-label={label} className={cn("pp-tk", flat && "pp-tk-flat", !stub && "pp-tk-whole", className)}>
+    <section ref={root} data-ticket aria-label={label} className={cn("pp-tk", flat && "pp-tk-flat", !stub && "pp-tk-whole", className)}>
       <div ref={top} className={cn("pp-tk-top", row && "pp-tk-row")} aria-live={live ? "polite" : undefined}>
         {children}
       </div>
