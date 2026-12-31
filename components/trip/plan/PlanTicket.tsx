@@ -21,7 +21,7 @@ import { Kick, PaperButton, paperBtn, Ticket, type TicketHandle } from "../../pa
 import { Icon } from "../../ui/Icon";
 import { useTripData } from "../TripContext";
 import type { PlanActs } from "./acts";
-import { nextUp, ticketWay, type NextUp } from "./late";
+import { hasStub, nextUp, ticketWay, type NextUp } from "./late";
 import { StopPic } from "./StopPic";
 import { going } from "@/lib/skipped";
 
@@ -255,16 +255,18 @@ function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, next, far
       live
       label={here ? "Planned for now" : "Next stop"}
       stub={
-        <>
-          {/* One gold button: the thing to do now. It is Navigate, until the stop looks over or nothing comes after it. */}
-          <div className="pp-acts">{doneFirst ? [done, go] : [go, done]}</div>
-          {pass && (
-            <button type="button" onClick={() => acts.viewDoc(pass)} className="pl-tk-line">
-              <Icon name={VAULT_STYLE[pass.category]?.icon ?? "ticket"} className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
-              <span className="min-w-0 [overflow-wrap:anywhere]">{pass.code ? `Show booking ${pass.code}` : `Show ${pass.title}`}</span>
-            </button>
-          )}
-        </>
+        hasStub(way, canEdit, !!pass) && (
+          <>
+            {/* One gold button: the thing to do now. It is Navigate, until the stop looks over or nothing comes after it. */}
+            <div className="pp-acts">{doneFirst ? [done, go] : [go, done]}</div>
+            {pass && (
+              <button type="button" onClick={() => acts.viewDoc(pass)} className="pl-tk-line">
+                <Icon name={VAULT_STYLE[pass.category]?.icon ?? "ticket"} className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{pass.code ? `Show booking ${pass.code}` : `Show ${pass.title}`}</span>
+              </button>
+            )}
+          </>
+        )
       }
     >
       <h2 className="flex-1 min-w-0">

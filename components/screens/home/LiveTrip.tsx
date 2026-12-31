@@ -14,7 +14,7 @@ import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { DayBars, Facts, Img, Kick, PaperButton, PaperHead, PaperRow, People, RoundButton, StatusPill, Ticket, paperBtn, useTripPicture, type TicketHandle } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { toast, toastError } from "../../ui/Toast";
-import { nextUp, ticketWay, type NextUp } from "../../trip/plan/late";
+import { hasStub, nextUp, ticketWay, type NextUp } from "../../trip/plan/late";
 import { placesOf, PlacesLine, TripHero } from "./TripHero";
 import { openTrip } from "./open";
 
@@ -125,6 +125,7 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
   // The way to a stop is news only while the group still has to go it
   const leg = here ? next?.leg : earlier ? null : today.leg;
   const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
+  const buttons = !stop || hasStub(ticketWay(stop, here, !!says?.over, next), canEdit);
   const ahead = rest?.next ? dayView(trip, today.day + 1) : null;
   const span = tripSpan(trip);
   return (
@@ -147,15 +148,17 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
         live
         label={stop ? "Next stop" : "Today"}
         stub={
-          <div className="pp-acts">
-            {stop ? (
-              <StopButtons stop={stop} here={here} next={next} over={!!says?.over} canEdit={canEdit} place={stopPlace(stop, en)} onDone={() => markDone(stop)} />
-            ) : (
-              <PaperButton tone="gold" onClick={rest!.step.go}>
-                {rest!.step.label}
-              </PaperButton>
-            )}
-          </div>
+          buttons && (
+            <div className="pp-acts">
+              {stop ? (
+                <StopButtons stop={stop} here={here} next={next} over={!!says?.over} canEdit={canEdit} place={stopPlace(stop, en)} onDone={() => markDone(stop)} />
+              ) : (
+                <PaperButton tone="gold" onClick={rest!.step.go}>
+                  {rest!.step.label}
+                </PaperButton>
+              )}
+            </div>
+          )
         }
       >
         {stop ? (
@@ -256,6 +259,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
   const next = here ? nextUp(shown, now, en) : null;
   // The way to a stop is news only while the group still has to go it
   const leg = here ? next?.leg : earlier ? null : today.leg;
+  const buttons = !stop || hasStub(ticketWay(stop, here, !!says?.over, next), canEdit);
   const places = placesOf(trip);
   const span = tripSpan(trip);
   return (
@@ -292,15 +296,17 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
         row
         label={`Next stop, ${trip.name}`}
         stub={
-          <div className="pp-acts">
-            {stop ? (
-              <StopButtons stop={stop} here={here} next={next} over={!!says?.over} canEdit={canEdit} place={stopPlace(stop, en)} onDone={() => markDone(stop)} />
-            ) : (
-              <PaperButton tone="gold" onClick={rest!.step.go}>
-                {rest!.step.label}
-              </PaperButton>
-            )}
-          </div>
+          buttons && (
+            <div className="pp-acts">
+              {stop ? (
+                <StopButtons stop={stop} here={here} next={next} over={!!says?.over} canEdit={canEdit} place={stopPlace(stop, en)} onDone={() => markDone(stop)} />
+              ) : (
+                <PaperButton tone="gold" onClick={rest!.step.go}>
+                  {rest!.step.label}
+                </PaperButton>
+              )}
+            </div>
+          )
         }
       >
         <button type="button" tabIndex={-1} aria-hidden onClick={() => openTrip(trip)} className="pp-tk-pic" data-trip-photo={trip.id}>

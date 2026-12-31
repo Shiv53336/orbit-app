@@ -1,6 +1,9 @@
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { Ticket } from "../components/paper/Ticket";
 import { leaveCard } from "../components/screens/home/leave";
-import { dayLateLine, leaveSentence, nextUp, ticketWay } from "../components/trip/plan/late";
+import { dayLateLine, hasStub, leaveSentence, nextUp, ticketWay } from "../components/trip/plan/late";
 import { sortStops } from "./dates";
 import { dayRoute } from "./geo";
 import { roadKey } from "./roads";
@@ -117,5 +120,18 @@ describe("what comes next, on the ticket of Home and of the Plan", () => {
     // Next has no place on the map: no button to a wrong one
     const rest = nextUp(trip([tea, stop("Dinner, rest", "20:00")]), now(10, 30), false);
     expect(ticketWay(tea, true, false, rest)).toMatchObject({ url: null, main: false });
+  });
+
+  it("ends the ticket after its words when there is no button to put on it", () => {
+    const nowhere = ticketWay(tea, true, false, nextUp(trip([tea, stop("Dinner, rest", "20:00")]), now(10, 30), false));
+    expect(hasStub(nowhere, false)).toBe(false);
+    // Whoever runs the plan ticks it, a ticket to show stays in reach, and a way there is a button
+    expect(hasStub(nowhere, true)).toBe(true);
+    expect(hasStub(nowhere, false, true)).toBe(true);
+    expect(hasStub(ticketWay(tea, false, false, null), false)).toBe(true);
+    const draw = (stub: ReactNode) => renderToStaticMarkup(createElement(Ticket, { stub, children: "Tea" }));
+    expect(draw(hasStub(nowhere, false) && "Navigate")).not.toContain("pp-tk-stub");
+    expect(draw(hasStub(nowhere, false) && "Navigate")).toContain("pp-tk-whole");
+    expect(draw(hasStub(nowhere, true) && "Mark done")).toContain("pp-tk-stub");
   });
 });

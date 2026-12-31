@@ -177,6 +177,14 @@ export function ticketWay(stop: NextUp["to"], here: boolean, over: boolean, next
   return { url, to: next?.name, main: !!url && !over && (!here || !!next) };
 }
 
+/**
+ * Whether a live ticket has anything on its stub: Navigate, "Mark done" for whoever may tick, or a paper to show
+ * (`paper`). With none of them the ticket ends after its words, with no line to tear and no empty strip.
+ */
+export function hasStub(way: { url: string | null }, canEdit: boolean, paper = false): boolean {
+  return !!way.url || canEdit || paper;
+}
+
 /** The same in one sentence, for the foot of "Running late?"; null when the group is late already, which the sheet says itself. */
 export function leaveSentence(trip: Trip, now: Date, en: boolean): string | null {
   const l = leaveFor(trip, now, en);
