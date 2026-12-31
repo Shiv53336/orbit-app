@@ -4,6 +4,7 @@ import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { useOverlayStatusIcons } from "../../trip/parts";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../../ui/Sheet";
 import { cn } from "../../ui/cn";
+import { useLeaving } from "../../ui/leave";
 
 /**
  * A full screen over the app that is not a sheet: New trip and Import a plan. It behaves like a dialog all the
@@ -14,6 +15,7 @@ import { cn } from "../../ui/cn";
 export function FullPage({ labelledBy, onBack, onClickCapture, children, className }: { labelledBy: string; onBack: () => void; /** See useQuiet */ onClickCapture?: (e: MouseEvent) => void; children: ReactNode; className?: string }) {
   const page = useRef<HTMLDivElement>(null);
   useEscape(true, onBack);
+  useLeaving(page, "fade");
   // White status bar icons: the picture and the navy bar are dark in both themes
   useOverlayStatusIcons("light");
   useEffect(() => {

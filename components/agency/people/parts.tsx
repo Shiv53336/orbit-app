@@ -12,6 +12,7 @@ import { initialOf } from "../../ui/Avatar";
 import { Icon, type IconName } from "../../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../../ui/Sheet";
 import { cn } from "../../ui/cn";
+import { useLeaving } from "../../ui/leave";
 import { useOverlayStatusIcons } from "../../ui/statusIcons";
 import { Glyph } from "../manage/bits";
 import "./people.css";
@@ -118,6 +119,7 @@ export function HeldUp({ title, onClose, foot, children }: { title: string; onCl
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
+  useLeaving(box, "fade");
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const marked: Element[] = [];

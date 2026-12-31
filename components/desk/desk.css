@@ -39,13 +39,15 @@
   /* ---- Full-screen pages drawn into the overlay layer (Travellers, Payments, the invite, the upgrade page):
      a page in the middle of the window with the rest dimmed, instead of a phone screen stretched across it.
      These are the layer's direct children that are dialogs themselves; sheets have a backdrop around theirs.
+     A page on its way out (.orbit-leaving, components/ui/leave.ts) stands where it stood.
      The photo viewer (.bg-obsidian) and the full-screen map ([data-whole-window]) keep the whole window. ---- */
-  #orbit-overlay-root > [role="dialog"]:not(.bg-obsidian, [data-whole-window]) {
+  :is(#orbit-overlay-root, .orbit-leaving) > :is([role="dialog"], [data-leaving="page"]):not(.bg-obsidian, [data-whole-window]) {
     inset: 1.5rem 0;
     width: min(40rem, 100%);
     margin-inline: auto;
     clip-path: inset(0 round 1.25rem);
   }
+  .orbit-leaving[data-dim]::before,
   #orbit-overlay-root:has(> [role="dialog"]:not(.bg-obsidian, [data-whole-window]))::before {
     content: "";
     position: absolute;
@@ -54,19 +56,19 @@
   }
   /* Short windows: the page takes the full height rather than losing 48 px of it */
   @media (max-height: 40rem) {
-    #orbit-overlay-root > [role="dialog"]:not(.bg-obsidian, [data-whole-window]) {
+    :is(#orbit-overlay-root, .orbit-leaving) > :is([role="dialog"], [data-leaving="page"]):not(.bg-obsidian, [data-whole-window]) {
       inset: 0;
       clip-path: none;
     }
   }
 
   /* ---- Bottom sheets (components/ui/Sheet.tsx, and the import flow's own): a dialog in the middle ---- */
-  #orbit-overlay-root > .items-end {
+  :is(#orbit-overlay-root, .orbit-leaving) > .items-end {
     align-items: center;
     justify-content: center;
     padding: 1.5rem;
   }
-  #orbit-overlay-root > .items-end > [role="dialog"] {
+  :is(#orbit-overlay-root, .orbit-leaving) > .items-end > :is([role="dialog"], .sheet-panel) {
     width: 100%;
     max-width: 32rem;
     max-height: 100%;
@@ -96,7 +98,7 @@
 }
 
 @media (min-width: 48rem) and (prefers-reduced-motion: reduce) {
-  #orbit-overlay-root > .items-end > [role="dialog"] {
+  :is(#orbit-overlay-root, .orbit-leaving) > .items-end > :is([role="dialog"], .sheet-panel) {
     animation: none;
   }
 }

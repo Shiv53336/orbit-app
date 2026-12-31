@@ -27,6 +27,7 @@ import { Icon } from "../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
+import { useLeaving } from "../ui/leave";
 import { useOverlayStatusIcons } from "../ui/statusIcons";
 import { JoinCard } from "./home/JoinCard";
 import { HomeIcon } from "./home/icons";
@@ -275,6 +276,8 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
   const alertsOff = !!alerts && alerts !== "on";
   const heading = useRef<HTMLHeadingElement>(null);
   useScreen(heading, onClose);
+  const page = useRef<HTMLDivElement>(null);
+  useLeaving(page, "right");
   const { needs, news } = splitActivity(items);
   const live = trips.filter((t) => leaveCard(t, now, false));
   // One trip needs no name on every line
@@ -304,7 +307,7 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
   );
   return (
     <Overlay>
-      <div className="hm-page" role="dialog" aria-modal="true" aria-labelledby="hm-news-h">
+      <div ref={page} className="hm-page animate-drawer motion-reduce:animate-none" role="dialog" aria-modal="true" aria-labelledby="hm-news-h">
         <div>
           <header className="pp-bar pp-bar-on">
             <RoundButton label="Back to Home" icon="chevronLeft" onClick={onClose} />

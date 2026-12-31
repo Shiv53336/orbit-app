@@ -690,13 +690,6 @@
   background: var(--color-warmbg);
   color: var(--color-ink);
   outline: none;
-  animation: hm-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-@keyframes hm-in {
-  from {
-    transform: translateX(32px);
-    opacity: 0;
-  }
 }
 .hm-page .pp-bar {
   margin-bottom: 0;

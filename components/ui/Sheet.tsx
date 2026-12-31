@@ -6,9 +6,10 @@ import { WIDE_MIN } from "@/lib/desk";
 import { isMinWidth, useMinWidth } from "../desk/useMinWidth";
 import { IconButton } from "./Button";
 import { cn } from "./cn";
+import { leaveCopy, openUnder, OVERLAY_ROOT_ID } from "./leave";
 import { reducedMotion, springTo } from "./motion";
 
-export const OVERLAY_ROOT_ID = "orbit-overlay-root";
+export { OVERLAY_ROOT_ID };
 
 /**
  * Renders into the app's overlay layer (not <body>): it covers the screen on a phone and the whole window on
@@ -210,37 +211,6 @@ export function useDialog(open: boolean, backdrop: RefObject<HTMLDivElement | nu
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-}
-
-/**
- * A choice in a sheet closes it by taking it off the page at once, while its X slides it down. This leaves a copy of it
- * behind that slides down in the same way: only a picture, which nothing can tap, find or read.
- */
-function slideAway(wrap: HTMLElement, box: HTMLElement) {
-  const root = document.getElementById(OVERLAY_ROOT_ID);
-  if (!root?.parentElement || reducedMotion()) return;
-  const ghost = wrap.cloneNode(true) as HTMLElement;
-  const panel = ghost.children[Array.from(wrap.children).indexOf(box)] as HTMLElement | undefined;
-  if (!panel) return;
-  ghost.setAttribute("aria-hidden", "true");
-  ghost.setAttribute("inert", "");
-  ghost.dataset.leaving = "";
-  for (const el of [panel, ...Array.from(ghost.querySelectorAll<HTMLElement>("[id], [role], [autofocus]"))]) for (const a of ["id", "role", "aria-modal", "aria-labelledby", "autofocus"]) el.removeAttribute(a);
-  const layer = document.createElement("div");
-  layer.className = "absolute inset-0 z-50 pointer-events-none overflow-hidden";
-  layer.append(ghost);
-  // Before the sheets' own layer, so the next sheet comes up over it
-  root.before(layer);
-  // A copy starts at the top of its lists
-  const lists = Array.from(box.querySelectorAll<HTMLElement>("*"));
-  const copies = panel.querySelectorAll<HTMLElement>("*");
-  lists.forEach((el, i) => el.scrollTop && copies[i] && (copies[i].scrollTop = el.scrollTop));
-  panel.style.animation = "none";
-  ghost.style.animation = "none";
-  const how = isMinWidth(WIDE_MIN) ? [{ opacity: 1 }, { opacity: 0 }] : [{ translate: panel.style.translate || "0 0" }, { translate: "0 100%" }];
-  panel.animate(how, { duration: 200, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
-  ghost.animate([{}, { backgroundColor: "transparent" }], { duration: 200, easing: "ease-out", fill: "forwards" });
-  setTimeout(() => layer.remove(), 200);
 }
 
 /** Drag the handle or title down to close: more than 80 px, or a quick flick. */
@@ -624,9 +594,11 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
   useLayoutEffect(() => {
     if (!open || variant === "drawer") return;
     const [wrap, box] = [backdrop.current, panel.current];
+    const before = openUnder(wrap);
     slid.current = false;
+    // Its X slides it down; a choice in it takes it off the page at once, and then a copy of it slides down in the same way
     return () => {
-      if (wrap && box && !slid.current) slideAway(wrap, box);
+      if (wrap && box && !slid.current) leaveCopy(wrap, box, "down", before);
     };
   }, [open, variant]);
   if (!open) return null;
@@ -727,6 +699,12 @@ export function CenterModal({ open, onClose, children, label, labelledBy, descri
   const backdrop = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   useDialog(open, backdrop, panel);
+  useLayoutEffect(() => {
+    const [wrap, box] = [backdrop.current, panel.current];
+    if (!open || !wrap || !box) return;
+    const before = openUnder(wrap);
+    return () => leaveCopy(wrap, box, "fade", before);
+  }, [open]);
   if (!open) return null;
   return (
     <Overlay>

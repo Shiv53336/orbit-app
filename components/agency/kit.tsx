@@ -9,6 +9,7 @@ import { greetName } from "@/lib/names";
 import { Icon, type IconName } from "../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { cn } from "../ui/cn";
+import { useLeaving } from "../ui/leave";
 import { useOverlayStatusIcons } from "../ui/statusIcons";
 
 /** Orbit's deep navy for the strong buttons (Add, Record, Call); a lighter navy in dark mode so it still reads. */
@@ -32,6 +33,8 @@ export function AgencyPage({ title, onClose, action, footer, dock, children, bac
   useEscape(true, onClose);
   // The page is cream (navy on the dark theme) up to the top edge, whatever picture is on the trip behind it
   useOverlayStatusIcons("page");
+  const page = useRef<HTMLDivElement>(null);
+  useLeaving(page, "right");
   const titleId = useId();
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -54,7 +57,7 @@ export function AgencyPage({ title, onClose, action, footer, dock, children, bac
   }, []);
   return (
     <Overlay>
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="absolute inset-0 isolate bg-warmbg text-ink flex flex-col animate-drawer motion-reduce:animate-none">
+      <div ref={page} role="dialog" aria-modal="true" aria-labelledby={titleId} className="absolute inset-0 isolate bg-warmbg text-ink flex flex-col animate-drawer motion-reduce:animate-none">
         <header className="shrink-0 flex items-center gap-3 px-4 pt-[max(1rem,calc(var(--safe-t)+0.5rem))] pb-2">
           <button type="button" onClick={onClose} aria-label={backLabel} className="press w-11 h-11 rounded-full bg-card shadow-xs text-ink flex items-center justify-center shrink-0">
             <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />

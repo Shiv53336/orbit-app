@@ -7,6 +7,7 @@ import { IconButton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../../ui/Sheet";
 import { cn } from "../../ui/cn";
+import { useLeaving } from "../../ui/leave";
 import { useOverlayStatusIcons } from "../../ui/statusIcons";
 import "./paywall.css";
 
@@ -46,6 +47,7 @@ export function FullScreen({ label, page = "", onClose, className, children }: {
   useEscape(true, onClose);
   useOverlayStatusIcons("light");
   const box = useRef<HTMLDivElement>(null);
+  useLeaving(box, "down");
   useEffect(() => {
     const el = box.current;
     if (!el) return;
