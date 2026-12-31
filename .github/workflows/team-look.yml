@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [shots1, shots2, films1, films2, speed, ui, ux, vqa, motion, perf, a11y, product]
+        part: [money, sights, names]
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
