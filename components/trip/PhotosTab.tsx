@@ -27,6 +27,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { Overlay, useEscape } from "../ui/Sheet";
 import { toastError } from "../ui/Toast";
 import { reducedMotion } from "../ui/motion";
+import { useKeepPlace } from "../ui/useKeepPlace";
 import { Face, InfoRow } from "./info/rows";
 import { AddButton, TabBody, TripHeader, useStopIndex } from "./parts";
 import { AlbumStatus, albumUrgent, CloudNote, LostCard, many, NeedsDay, QueueCard, SignalNote, WaitingCard } from "./photos/AlbumStatus";
@@ -298,6 +299,8 @@ export function PhotosTab() {
   }, [picking, pickable]);
   // Back, and Escape, leave select mode and nothing else (the bar is one of the app's overlays, see lib/router.ts)
   useEscape(picking, endPicking);
+  // "Select photos" goes while picking, and the bar goes after it: a screen reader is put on the one that is there
+  useKeepPlace(picking ? "picking" : "looking", () => document.getElementById(picking ? "ph-pickbar" : "ph-select"));
   const allPicked = pickable.length > 0 && pickable.every((id) => picked.includes(id));
 
   const save = (list: Photo[], name: string) => savePhotos(list, name, `${trip.name} photos`);
@@ -549,7 +552,7 @@ export function PhotosTab() {
                     setFinding(true);
                   }}
                 />
-                <InfoRow icon="check" title="Select photos" sub="Move, save or share several" onClick={startPicking} />
+                <InfoRow id="ph-select" icon="check" title="Select photos" sub="Move, save or share several" onClick={startPicking} />
                 <InfoRow icon="download" title="Save all photos" sub={`${many(photos.length, "photo")}, ${formatBytes(photos.reduce((n, p) => n + (p.originalKey || !p.compressed ? p.originalBytes : p.storedBytes), 0))}`} onClick={() => void save(photos, fileOf("photos"))} />
               </div>
             )}
@@ -559,7 +562,7 @@ export function PhotosTab() {
 
       {picking && (
         <Overlay>
-          <div role="toolbar" aria-label="Selected photos" className="ph-pickbar animate-fade-up motion-reduce:animate-none" style={{ "--share-bar": document.querySelector("[data-share-dock]>*") ? "7.5rem" : "0rem" } as CSSProperties}>
+          <div id="ph-pickbar" role="toolbar" aria-label="Selected photos" className="ph-pickbar animate-fade-up motion-reduce:animate-none" style={{ "--share-bar": document.querySelector("[data-share-dock]>*") ? "7.5rem" : "0rem" } as CSSProperties}>
             <div className="ph-pickbar-t">
               <b aria-live="polite">{picked.length ? `${picked.length} selected` : "Tap the photos you want"}</b>
               <button type="button" onClick={() => setPicked(allPicked ? [] : pickable)}>

@@ -26,6 +26,7 @@ import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
+import { useKeepPlace } from "../ui/useKeepPlace";
 import { AccountSheet } from "./AccountSheet";
 import { driveOff } from "./driveOff";
 import { EmailAsk, EmailFinish } from "./EmailLink";
@@ -84,6 +85,9 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
     // Signed in some other way while a link was waiting: it has nothing left to do
     if (signedIn && emailLink) clearIncomingEmailLink();
   }, [signedIn, emailLink]);
+
+  // Each step below is a screen of its own
+  useKeepPlace(user ? (outcome?.kind ?? (user.profileCheck ? "check" : "profile")) : emailLink ? "email" : intro && !inviteCode ? "intro" : "login");
 
   if (user && outcome?.kind === "requested") return <RequestedStep user={user} tripId={outcome.tripId} />;
   // New on this phone: the account's own profile first, so nobody is asked for a name they already gave

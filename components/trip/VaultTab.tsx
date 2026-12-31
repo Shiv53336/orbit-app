@@ -14,6 +14,7 @@ import { PaperButton, PaperHead, PaperRow } from "../paper";
 import { Icon } from "../ui/Icon";
 import { reducedMotion } from "../ui/motion";
 import { toast } from "../ui/Toast";
+import { toHeading, useKeepPlace } from "../ui/useKeepPlace";
 import { DocSheet, type DocPreset } from "./DocSheet";
 import { DocViewer } from "./DocViewer";
 import { AddButton, TabBody, TripHeader } from "./parts";
@@ -110,6 +111,8 @@ export function VaultTab() {
   const isHere = (d: TripDoc) => !d.file || checking || !!cached?.has(d.file.blobKey);
   const missing = checking ? 0 : docs.filter((d) => !isHere(d)).length;
   const n = docs.length;
+  // A paper that was deleted takes its row along: a screen reader goes to the page's heading, which says how many are left
+  useKeepPlace(n, toHeading);
   const papers = (x: number) => `${x} ${x === 1 ? "paper" : "papers"}`;
   const heading = !n ? "Nothing here yet" : checking ? papers(n) : missing ? `${n - missing} of ${papers(n)} safe` : `${papers(n)} safe`;
   const sub = checking ? "Saving to this phone" : missing ? `${missing} not on this phone yet` : "Works with no internet";

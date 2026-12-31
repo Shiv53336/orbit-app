@@ -15,6 +15,7 @@ import { PaperHead } from "../paper";
 import { Icon } from "../ui/Icon";
 import { reducedMotion, useFlip } from "../ui/motion";
 import { toast } from "../ui/Toast";
+import { toHeading, useKeepPlace } from "../ui/useKeepPlace";
 import { DocSheet, type DocPreset } from "./DocSheet";
 import { DocViewer } from "./DocViewer";
 import { AddButton, TabBody, TripHeader } from "./parts";
@@ -113,6 +114,9 @@ export function TodoTab() {
     room.current = 0;
     if (h && !reducedMotion()) below.current?.animate?.([{ transform: `translateY(${h}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
   }, [urgent.length, urgentLines.length]);
+
+  // The button on the red card goes with it: a screen reader is put on the heading, which counts what is left
+  useKeepPlace(`${urgent.length}+${urgentLines.length}`, toHeading);
 
   function setStatus(b: Booking, status: BookingStatus) {
     const was = bookingStatus(b);

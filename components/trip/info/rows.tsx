@@ -57,7 +57,7 @@ export function InviteCode({ code }: { code: string }) {
 }
 
 /** A row in a white card. With `onClick` it is a button with an arrow; without, it only says something. */
-export function InfoRow({ face, icon, title, sub, label, tag, onClick, chevron = true, red }: { face?: ReactNode; icon?: IconName; title?: ReactNode; sub?: ReactNode; /** A small label over the value, as in "Dates" over "27 to 30 December" */ label?: ReactNode; tag?: ReactNode; onClick?: () => void; chevron?: boolean; red?: boolean }) {
+export function InfoRow({ id, face, icon, title, sub, label, tag, onClick, chevron = true, red }: { id?: string; face?: ReactNode; icon?: IconName; title?: ReactNode; sub?: ReactNode; /** A small label over the value, as in "Dates" over "27 to 30 December" */ label?: ReactNode; tag?: ReactNode; onClick?: () => void; chevron?: boolean; red?: boolean }) {
   const inside = (
     <>
       {face}
@@ -73,11 +73,11 @@ export function InfoRow({ face, icon, title, sub, label, tag, onClick, chevron =
   );
   const cls = cn("in-row", red && "in-row-red");
   return onClick ? (
-    <button type="button" onClick={onClick} className={cls}>
+    <button id={id} type="button" onClick={onClick} className={cls}>
       {inside}
     </button>
   ) : (
-    <div className={cls}>{inside}</div>
+    <div id={id} className={cls}>{inside}</div>
   );
 }
 

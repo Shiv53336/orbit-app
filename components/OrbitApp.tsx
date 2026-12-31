@@ -34,6 +34,7 @@ import { SAVE_FAILED, saveFailedWords, type SaveFailed } from "@/lib/repo/saved"
 import { followClock, useClock24 } from "@/lib/clock";
 import { installLanguages } from "./ui/languages";
 import { toast, toastError } from "./ui/Toast";
+import { useKeepPlace } from "./ui/useKeepPlace";
 
 const INTRO_KEY = "orbit.v1.introSeen";
 
@@ -168,6 +169,9 @@ function Router() {
     if (ready) void startPush(ready, (title, body) => toast(body ? `${title}: ${body}` : title));
   }, [ready]);
 
+  // A new screen starts at its heading for a screen reader. LoginFlow and Home look after their own changes
+  useKeepPlace(!user || !user.profileCompletedAt || outcome ? "login" : route.name === "trip" ? `trip/${route.tripId}/${route.tab}` : route.name === "join" ? `join/${route.code}` : "home");
+
   // Login, first-time profile and the welcome / access-requested screens
   if (!user || !user.profileCompletedAt || outcome) {
     return <LoginFlow user={user} inviteCode={route.name === "join" ? route.code : null} />;
@@ -206,6 +210,7 @@ function Home({ user }: { user: AppUser }) {
     document.addEventListener("visibilitychange", onFront);
     return () => document.removeEventListener("visibilitychange", onFront);
   }, [user.id]);
+  useKeepPlace(setup ? "setup" : agency && mode === "agency" ? "agency" : "own");
   if (setup) return <AgencySetup user={user} agency={agency} />;
   if (agency && mode === "agency") return <AgencyHome user={user} agency={agency} />;
   return <HubScreen user={user} />;
