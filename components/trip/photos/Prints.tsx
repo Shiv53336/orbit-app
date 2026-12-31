@@ -100,11 +100,11 @@ const Print = memo(function Print({ photo, wide, top, sharp, land, onTap, ...loo
 });
 
 /** Prints on a page, two across, wide ones in a row of their own. */
-export function PrintPage({ photos, look, onTap, sharp, land, ranked, className }: { photos: Photo[]; look: (p: Photo) => PrintLook; onTap: (p: Photo) => void; /** Wide prints may fetch the bigger copy */ sharp: boolean; land?: (p: Photo) => number | undefined; /** The order is the point (Loved): the first goes across the page and the rest two by two, whatever their shape */ ranked?: boolean; className?: string }) {
+export function PrintPage({ photos, upTo, look, onTap, sharp, land, ranked, className }: { photos: Photo[]; /** Only the first so many, laid out as they will be with the rest */ upTo?: number; look: (p: Photo) => PrintLook; onTap: (p: Photo) => void; /** Wide prints may fetch the bigger copy */ sharp: boolean; land?: (p: Photo) => number | undefined; /** The order is the point (Loved): the first goes across the page and the rest two by two, whatever their shape */ ranked?: boolean; className?: string }) {
   const spots = ranked ? photos.map((photo, i) => ({ photo, wide: i === 0 })) : layPrints(photos);
   return (
     <div className={cn("ph-page", className)}>
-      {spots.map(({ photo, wide }) => (
+      {spots.slice(0, upTo).map(({ photo, wide }) => (
         <Print key={photo.id} photo={photo} wide={wide} top={ranked && wide} sharp={sharp} land={land?.(photo)} onTap={onTap} {...look(photo)} />
       ))}
     </div>

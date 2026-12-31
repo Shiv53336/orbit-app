@@ -6,11 +6,13 @@ import { currencyOf, expenseShares, formatMoney, splitLabel } from "@/lib/money"
 import { byDay, dayLabel } from "@/lib/moneyView";
 import { expenseCategoryLabel } from "@/lib/theme";
 import type { CurrencyCode, Expense } from "@/lib/types";
-import { useTripUI } from "@/lib/ui-state";
+import { rowsIn } from "@/lib/moreRows";
+import { savedScroll, useTripUI } from "@/lib/ui-state";
 import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 import { useFlip } from "../../ui/motion";
 import { useTripData } from "../TripContext";
+import { useMore } from "../useMore";
 import { CATEGORY_ORDER, longest } from "./look";
 import { Picture, useNames, type useExpenseArt } from "./parts";
 
@@ -20,8 +22,12 @@ const FILTER_FROM = 7;
 /** Too long to stand beside its amount: the name has the whole line. Any other amount goes under it by itself where there is no room (money.css .mn-ex). */
 const isLong = (title: string) => title.length > 36;
 
-/** The expenses by day, the latest day first, each day with its own total. */
-export function ExpenseList({ cur, many, artOf, onOpen, onAll }: { cur: CurrencyCode; many: boolean; artOf: ReturnType<typeof useExpenseArt>; onOpen: (e: Expense) => void; onAll: () => void }) {
+/** How many are drawn to begin with, and added at a time; and the least height of one, in px */
+const ROWS = 30;
+const ROW_PX = 56;
+
+/** The expenses by day, the latest day first, each day with its own total. `show`: the one just saved, drawn however far down it is. */
+export function ExpenseList({ cur, many, artOf, show, onOpen, onAll }: { show: string | null; cur: CurrencyCode; many: boolean; artOf: ReturnType<typeof useExpenseArt>; onOpen: (e: Expense) => void; onAll: () => void }) {
   const { trip, expenses } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   // With more than one currency, the list follows the card in front of the wallet
@@ -29,9 +35,6 @@ export function ExpenseList({ cur, many, artOf, onOpen, onAll }: { cur: Currency
   const filter = ui.expCategory;
   const groups = useMemo(() => byDay(inCur.filter((e) => filter === "All" || e.category === filter)), [inCur, filter]);
   const types = CATEGORY_ORDER.filter((c) => c === filter || inCur.some((e) => e.category === c));
-  // Days rise in one after another; only the first few wait their turn
-  let n = 0;
-
   return (
     <>
       {(filter !== "All" || (inCur.length >= FILTER_FROM && types.length > 1)) && (
@@ -57,22 +60,37 @@ export function ExpenseList({ cur, many, artOf, onOpen, onAll }: { cur: Currency
           </div>
         </div>
       ) : (
-        <div key={`${cur}-${filter}`} className="stagger">
-          {groups.map((g) => (
-            <Day key={g.day ?? 0} group={g} cur={cur} artOf={artOf} onOpen={onOpen} style={{ "--i": Math.min(4, n++) } as CSSProperties} />
-          ))}
-        </div>
+        <Days key={`${cur}-${filter}`} groups={groups} cur={cur} artOf={artOf} show={show} onOpen={onOpen} />
       )}
     </>
   );
 }
 
-function Day({ group: g, cur, artOf, onOpen, style }: { group: ReturnType<typeof byDay>[number]; cur: CurrencyCode; artOf: ReturnType<typeof useExpenseArt>; onOpen: (e: Expense) => void; style: CSSProperties }) {
+function Days({ groups, cur, artOf, show, onOpen }: { groups: ReturnType<typeof byDay>; cur: CurrencyCode; artOf: ReturnType<typeof useExpenseArt>; show: string | null; onOpen: (e: Expense) => void }) {
+  const { trip } = useTripData();
+  const ids = useMemo(() => groups.flatMap((g) => g.items.map((e) => e.id)), [groups]);
+  const { upTo, more } = useMore(ids.length, ROWS, { scrolled: savedScroll(trip.id, "expenses"), row: ROW_PX, show: show ? ids.indexOf(show) : -1 });
+  const rows = rowsIn(groups.map((g) => g.items.length), upTo);
+  return (
+    <>
+      <div className="stagger">
+        {/* Days rise in one after another; only the first few wait their turn */}
+        {groups.map((g, i) => rows[i] > 0 && <Day key={g.day ?? 0} group={g} rows={rows[i]} upTo={upTo} cur={cur} artOf={artOf} onOpen={onOpen} style={{ "--i": Math.min(4, i) } as CSSProperties} />)}
+      </div>
+      {more}
+    </>
+  );
+}
+
+/** `rows`: how many of the day's are drawn so far, of a list drawn as far as `upTo` */
+function Day({ group: g, rows, upTo, cur, artOf, onOpen, style }: { rows: number; upTo: number; group: ReturnType<typeof byDay>[number]; cur: CurrencyCode; artOf: ReturnType<typeof useExpenseArt>; onOpen: (e: Expense) => void; style: CSSProperties }) {
   const { trip, me } = useTripData();
   const names = useNames();
   // A new expense drops in and the rows under it make room on a spring (FLIP)
   const box = useRef<HTMLDivElement>(null);
-  useFlip(box, [g.items.map((e) => e.id).join()]);
+  const items = g.items.slice(0, rows);
+  // Rows that come with scrolling are not new ones: they are just there
+  useFlip(box, [items.map((e) => e.id).join()], String(upTo));
   const solo = trip.members.length === 1;
   return (
     <section style={style}>
@@ -84,7 +102,7 @@ function Day({ group: g, cur, artOf, onOpen, style }: { group: ReturnType<typeof
         <b>{formatMoney(g.total, cur)}</b>
       </div>
       <div ref={box} className="mn-box">
-        {g.items.map((e) => {
+        {items.map((e) => {
           const c = currencyOf(e);
           // Your own part at a glance: what you lent if you paid, or your share if someone else did
           const mine = expenseShares(e, trip.members)[me.id] ?? 0;

@@ -93,8 +93,10 @@ export function ExpensesTab() {
   const heading = useFit<HTMLSpanElement>(ledger.totalPaise, cur, loading);
   // Just saved: shown, whatever the list was showing before
   const landOn = useRef<string | null>(null);
+  const [justSaved, setJustSaved] = useState<string | null>(null);
   function saved(e: Pick<Expense, "id" | "category">) {
     landOn.current = e.id;
+    setJustSaved(e.id);
     if (ui.expCategory !== "All" && ui.expCategory !== e.category) setUI({ expCategory: "All" });
   }
   useEffect(() => {
@@ -103,7 +105,7 @@ export function ExpensesTab() {
     if (!row) return;
     landOn.current = null;
     row.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [expenses, edit, ui.expCategory, ui.expCurrency]);
+  }, [expenses, edit, justSaved, ui.expCategory, ui.expCurrency]);
 
   const bar = useRef<HTMLDivElement>(null);
   /** Where to scroll to once the next view is on the page (setting it sooner is lost while the old one goes) */
@@ -157,7 +159,7 @@ export function ExpensesTab() {
             {many && <CurrencyWallet cards={cards} value={cur} onChange={(c) => setUI({ expCurrency: c })} />}
             <ViewSwitch options={VIEWS} value={ui.expView} onChange={setView} label="Expenses view" barRef={bar} />
             <div key={ui.expView} className="animate-fade-up [animation-duration:0.18s]">
-              {ui.expView === "expenses" && <ExpenseList cur={cur} many={many} artOf={artOf} onOpen={setDetail} onAll={() => setUI({ expCategory: "All" })} />}
+              {ui.expView === "expenses" && <ExpenseList cur={cur} many={many} artOf={artOf} show={justSaved} onOpen={setDetail} onAll={() => setUI({ expCategory: "All" })} />}
               {ui.expView === "balances" && <Balances ledger={ledger} cur={cur} onSettle={(t) => setBill({ first: { transfer: t, currency: cur } })} onCollect={(t) => setUpi({ transfer: t, mode: "collect" })} onShare={() => setSummary(true)} />}
               {ui.expView === "breakdown" && (
                 <Breakdown

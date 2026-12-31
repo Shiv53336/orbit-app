@@ -8,6 +8,7 @@ import { dateOf } from "@/lib/planWords";
 import { useBlobUrl, useNow } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { greetName } from "@/lib/names";
+import { rowsIn } from "@/lib/moreRows";
 import { freeData } from "@/lib/net";
 import { clockTime, placedAt, takenWall } from "@/lib/photoDay";
 import { photoName, toggleFavorite } from "@/lib/photos";
@@ -16,7 +17,7 @@ import { dayTitle, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
 import { viewMorph } from "@/lib/router";
 import type { Photo } from "@/lib/types";
-import { useTripUI } from "@/lib/ui-state";
+import { savedScroll, useTripUI } from "@/lib/ui-state";
 import { zonesReady } from "@/lib/tripClock";
 import { buildStory, videoDays } from "@/lib/video/story";
 import { mayDeletePhoto } from "@/lib/whose";
@@ -36,6 +37,7 @@ import { removePhotos, savePhotos, sharePhotos } from "./photos/takeOut";
 import { Viewer } from "./photos/Viewer";
 import { onTheWay, photoPlace, shortPlace } from "./placeName";
 import { useTripData } from "./TripContext";
+import { useMore } from "./useMore";
 import { VideoSheet } from "./VideoSheet";
 import "./photos/photos.css";
 
@@ -46,6 +48,10 @@ const VIEWS: { key: AlbumView; label: string }[] = [
   { key: "all", label: "All" },
   { key: "loved", label: "Loved" },
 ];
+
+/** How many photos are drawn to begin with, and added at a time; and the least height one takes, in px (three across on a narrow phone) */
+const PHOTOS = 24;
+const PHOTO_PX = 35;
 
 /** The view each trip was left on, while the app is open */
 const left = new Map<string, AlbumView>();
@@ -225,6 +231,10 @@ export function PhotosTab() {
 
   // ---------- Opening one, and closing it again
   const order = useMemo(() => (view === "album" ? days.flatMap((d) => printOrder(d.items)) : (view === "loved" ? loved : all).map((p) => p.id)), [view, days, loved, all]);
+  /** One that was just added and is to be seen: on the page however far down it is */
+  const [seen, setSeen] = useState<string | null>(null);
+  const { upTo, more } = useMore(order.length, PHOTOS, { scope: view, scrolled: savedScroll(trip.id, "photos"), row: PHOTO_PX, show: seen ? order.indexOf(seen) : -1 });
+  const inDay = rowsIn(days.map((d) => d.items.length), upTo);
   /** The tapped photo grows from its print into the viewer (lib/router viewMorph); a plain open where that can't run */
   function openPhoto(id: string, list = order.includes(id) ? order : [id, ...order]) {
     const t0 = performance.now();
@@ -336,6 +346,7 @@ export function PhotosTab() {
       } else if (next === "all") setUI(aside.current);
     }
     setTab(next);
+    setSeen(null);
     // Far down one view, the next one starts at its own top, with the tabs just under the bar. Measured from the
     // ticket above them, as the tabs themselves move with the page while they stick.
     const main = page.current;
@@ -352,6 +363,7 @@ export function PhotosTab() {
     show("album");
     const added = have.current.filter((p) => ids.includes(p.id));
     const print = added.filter((p) => p.day !== null).at(-1)?.id;
+    setSeen(print ?? null);
     const at = print ? `[data-photo-id="${print}"]` : added.length ? "[data-needs-day]" : "[data-only-here]";
     requestAnimationFrame(() => document.querySelector(at)?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" }));
   }
@@ -443,7 +455,8 @@ export function PhotosTab() {
             {says}
 
             {view === "album" &&
-              days.map(({ day, items }) => {
+              days.map(({ day, items }, i) => {
+                if (!inDay[i]) return null;
                 const date = dayDate(trip, day);
                 const title = dayTitle(trip.days[day - 1] ?? { title: "" }, en) || `Day ${day}`;
                 return (
@@ -460,7 +473,7 @@ export function PhotosTab() {
                         </button>
                       }
                     />
-                    <PrintPage photos={items} look={look} onTap={onTap} sharp={sharp} land={land} />
+                    <PrintPage photos={items} upTo={inDay[i]} look={look} onTap={onTap} sharp={sharp} land={land} />
                   </section>
                 );
               })}
@@ -497,7 +510,7 @@ export function PhotosTab() {
                   </div>
                 )}
                 {all.length ? (
-                  <PhotoGrid photos={all} look={look} onTap={onTap} />
+                  <PhotoGrid photos={all.slice(0, upTo)} look={look} onTap={onTap} />
                 ) : (
                   <p className="ph-none">
                     <b>No photos match</b>
@@ -513,7 +526,7 @@ export function PhotosTab() {
                   The group&apos;s favourites
                 </h2>
                 {loved.length ? (
-                  <PrintPage photos={loved} look={look} onTap={onTap} sharp={sharp} ranked className="ph-page-loved" />
+                  <PrintPage photos={loved} upTo={upTo} look={look} onTap={onTap} sharp={sharp} ranked className="ph-page-loved" />
                 ) : (
                   <p className="ph-none">
                     <b>Nothing loved yet</b>
@@ -523,6 +536,7 @@ export function PhotosTab() {
               </section>
             )}
 
+            {more}
             {!urgent && <AlbumStatus />}
             {!picking && (
               <div className="ph-tools pp-card">
