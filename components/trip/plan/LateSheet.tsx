@@ -12,7 +12,7 @@ import { useOnline } from "@/lib/hooks";
 import { currentTrip, editStop, moveStopToDay, setTimes, undoAll } from "@/lib/ops";
 import { openUnlock } from "@/lib/paywall";
 import { dayStay, stopPlace, usePlanEnglish } from "@/lib/planText";
-import { sayDay } from "@/lib/planWords";
+import { nowAndWas, sayDay } from "@/lib/planWords";
 import { tripHasPro } from "@/lib/plans";
 import { notifyTrip } from "@/lib/push";
 import { repo } from "@/lib/repo";
@@ -274,8 +274,9 @@ export function LateSheet({ day, onClose }: { day: number; onClose: () => void }
         <ul className="pl-lt pt-1.5" aria-label="New times">
           {rows.map(({ s, to, fixed, here, away, c }) => (
             <li key={s.id} className={cn(to === null && "pl-sk")}>
-              <span>
+              <span className="relative">
                 {nameOf(s)}
+                {to !== null && !(here && !fixed) && to !== minutesOf(s.time) && <span className="sr-only">{nowAndWas(fmtMinutes(to), fmtMinutes(minutesOf(s.time)))}</span>}
                 {fixed && <small>Fixed time</small>}
                 {c && to !== null && <small className={cn(shutBy(c) && "pl-red")}>{shutBy(c) ? `Closes ${fmtMinutes(c.closes)}, missed` : `Closes ${fmtMinutes(c.closes)}, tight`}</small>}
               </span>
@@ -286,7 +287,7 @@ export function LateSheet({ day, onClose }: { day: number; onClose: () => void }
               ) : to === minutesOf(s.time) ? (
                 <b>{fmtMinutes(to)}</b>
               ) : (
-                <b>
+                <b aria-hidden>
                   <s>{fmtMinutes(minutesOf(s.time))}</s> {fmtMinutes(to)}
                 </b>
               )}

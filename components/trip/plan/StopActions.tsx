@@ -105,7 +105,13 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
     switchTab(trip.id, "photos");
   }
 
-  const heading = <span className="pl-sht">{moving ? `Move ${name}` : sayDay(dayDate(trip, day))}</span>;
+  // The stop's name is under the date, with its picture: a screen reader hears it first, as the sheet's name
+  const heading = (
+    <span className="pl-sht">
+      {!moving && <span className="sr-only">{name}, </span>}
+      {moving ? `Move ${name}` : sayDay(dayDate(trip, day))}
+    </span>
+  );
   if (moving)
     return (
       <Sheet open onClose={onClose} title={heading}>

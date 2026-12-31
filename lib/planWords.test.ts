@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastRide, leavingBy, sayStop, stopIcon } from "./planWords";
+import { lastRide, leavingBy, nowAndWas, sayStop, stopIcon } from "./planWords";
 import type { Stop } from "./types";
 
 const s = (place: string, time = "09:00", x: Partial<Stop> = {}): Stop => ({ id: place, time, place, note: "", ...x });
@@ -41,5 +41,11 @@ describe("stopIcon", () => {
     expect(stopIcon(s("Trek to Namche Bazaar"))).toBe("flag");
     expect(stopIcon(s("Kashi Vishwanath Temple"))).toBe("pin");
     expect(stopIcon(s("काशी", "09:00", { placeEn: "Godowlia Market" }))).toBe("bag");
+  });
+});
+
+describe("nowAndWas", () => {
+  it("tells the new time from the old one in words", () => {
+    expect(`Pushkar Lake${nowAndWas("12:00 PM", "11:30 AM")}`).toBe("Pushkar Lake, now 12:00 PM, was 11:30 AM");
   });
 });

@@ -1368,7 +1368,9 @@
   background: var(--color-orbit-600);
   color: #dfe6f3;
 }
-.pl-ady button[aria-checked="true"] b {
+/* The blue is lighter in the dark theme: a pale blue weekday was too faint on it */
+.pl-ady button[aria-checked="true"] b,
+.dark .pl-ady button[aria-checked="true"] {
   color: #fff;
 }
 .pl-srch {

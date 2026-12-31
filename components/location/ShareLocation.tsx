@@ -101,24 +101,25 @@ function MarkerBar({ trip, sharing, audience, className }: { trip: Runs; sharing
   const blocked = state.paused === "permission" && !!state.blocked;
   const paused = blocked ? pausedForGood() : state.paused && state.paused !== "hidden" ? PAUSE_TEXT[state.paused] : null;
   const waiting = state.paused === "permission" || state.paused === "location-off";
+  // Large text: the words have the card's width, and the buttons go under them
   return (
-    <div role="status" className={cn("rounded-card border px-3.5 py-2.5 flex items-center gap-3", waiting ? "bg-gold-50 border-gold-200" : "bg-success-tint border-success-line", className)}>
+    <div role="status" className={cn("rounded-card border px-3.5 py-2.5 flex items-center gap-3 in-data-big:flex-wrap", waiting ? "bg-gold-50 border-gold-200" : "bg-success-tint border-success-line", className)}>
       <span aria-hidden className={cn("relative w-9 h-9 rounded-full flex items-center justify-center shrink-0", waiting ? "bg-gold-400 text-ongold" : "bg-success text-white dark:text-obsidian")}>
         <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.4} />
       </span>
-      <span className="flex-1 min-w-0">
+      <span className="flex-1 min-w-0 in-data-big:basis-[calc(100%-3rem)]">
         <span className="block t-body font-semibold text-ink">{paused && waiting ? "Location sharing is paused" : onText(audience, trip)}</span>
         <span className="block t-label text-muted mt-0.5">{paused ?? (state.rough ? "Approximate only: your phone gives Orbit an area, not a point. Stops at midnight." : "Only while Orbit is open. Stops at midnight.")}</span>
       </span>
       {state.paused === "permission" && (
-        <Button variant="primary" size="sm" className="min-h-12 shrink-0" onClick={() => void sharing.allow()}>
+        <Button variant="primary" size="sm" className="min-h-12 shrink-0 in-data-big:grow" onClick={() => void sharing.allow()}>
           {blocked ? "Try again" : "Allow"}
         </Button>
       )}
       <Button
         variant="secondary"
         size="sm"
-        className="min-h-12 shrink-0"
+        className="min-h-12 shrink-0 in-data-big:grow"
         loading={stopping}
         aria-label={audience === "leader" ? "Stop sharing your location" : "Stop showing your position"}
         onClick={async () => {
@@ -173,15 +174,15 @@ export function ShareLocationCard({ trip, uid, audience = "leader", kind, quiet 
   const text = !sharing.window ? "You can turn this on during the trip." : audience === "leader" ? "Off. You choose, and you can stop at any time." : kind === "bus" ? "Off. When it's on, everyone on this trip sees where the bus is." : "Off. When it's on, everyone on this trip sees where you are.";
   return (
     <section aria-label={title} className={cn("bg-card rounded-card border border-line shadow-xs px-3.5 py-3 space-y-2", className)}>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 in-data-big:flex-wrap">
         <span aria-hidden className="w-9 h-9 rounded-xl bg-orbit-50 text-orbit-700 flex items-center justify-center shrink-0">
           <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.2} />
         </span>
-        <span className="flex-1 min-w-0">
+        <span className="flex-1 min-w-0 in-data-big:basis-[calc(100%-3rem)]">
           <span className="block t-body font-semibold text-ink">{title}</span>
           <span className="block t-label text-muted mt-0.5">{state.ended ? `${END_TEXT[state.ended]} You can turn it on again.` : text}</span>
         </span>
-        <Button variant="secondary" size="sm" className="min-h-12 shrink-0" disabled={!sharing.window} loading={busy && !asking} onClick={() => (sharing.agreed ? void turnOn() : setAsking(true))}>
+        <Button variant="secondary" size="sm" className="min-h-12 shrink-0 in-data-big:grow" disabled={!sharing.window} loading={busy && !asking} onClick={() => (sharing.agreed ? void turnOn() : setAsking(true))}>
           Turn on
         </Button>
       </div>

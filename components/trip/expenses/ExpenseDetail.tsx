@@ -61,7 +61,13 @@ export function ExpenseDetail({ expense, art, onClose, onEdit }: { expense: Expe
     <Sheet
       open
       onClose={onClose}
-      title={<SheetTitle>{day ? dayLabel(dayDate(trip, day)) : "No day"}</SheetTitle>}
+      title={
+        // What it was for is under the date, with its picture: a screen reader hears it first, as the sheet's name
+        <SheetTitle>
+          <span className="sr-only">{e.title}, </span>
+          {day ? dayLabel(dayDate(trip, day)) : "No day"}
+        </SheetTitle>
+      }
       footer={
         <div className="pp-acts mn-dock">
           <PaperButton icon="pencil" onClick={() => onEdit(e)}>

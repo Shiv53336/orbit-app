@@ -86,7 +86,7 @@
   color: var(--color-ink);
 }
 .ah-ntk textarea::placeholder {
-  color: var(--color-control);
+  color: var(--color-placeholder);
   opacity: 1;
 }
 .ah-ntk textarea:focus {

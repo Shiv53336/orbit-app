@@ -12,6 +12,9 @@ export function sayDay(d: Date): string {
   return `${weekdayOf(d)} ${fmtSpan(iso, iso)}`;
 }
 
+/** After a place's name, for a screen reader: a line through the old time is not read out */
+export const nowAndWas = (now: string, was: string): string => `, now ${now}, was ${was}`;
+
 /** "Mon", or "Monday". On a trip without dates "Day" (dateOf has its number), or "Day 2" */
 export function weekdayOf(d: Date, form: "short" | "long" = "short"): string {
   const day = dayWithoutDate(d);

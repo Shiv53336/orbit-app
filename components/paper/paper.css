@@ -34,9 +34,10 @@
 }
 
 /* ---------- The picture ---------- */
+/* As tall as its words need: at a larger text size a long name went up under Back and Add, or down behind the ticket */
 .pp-hero {
   position: relative;
-  height: clamp(292px, 47dvh, 372px);
+  min-height: clamp(292px, 47dvh, 372px);
   padding-top: var(--safe-t);
   color: #fff;
   background: var(--color-navy);
@@ -46,9 +47,7 @@
   flex: none;
   isolation: isolate;
 }
-/* As tall as its words need: at a larger text size a long name went up under Back and Add, and the dates behind the ticket */
 .pp-hero-sm {
-  height: auto;
   min-height: clamp(236px, 37dvh, 268px);
 }
 .pp-hero-sm .pp-hero-text {
@@ -139,6 +138,10 @@
   color: #dfe6f3;
   font-weight: 500;
 }
+/* Large text: the people go under the dates, not off the screen */
+[data-big] .pp-hero-sub {
+  flex-wrap: wrap;
+}
 /* The people going, as overlapping initials */
 .pp-ppl {
   flex: none;
@@ -179,6 +182,21 @@
   color: var(--color-navy);
   font-size: 0.9375rem;
   font-weight: 700;
+}
+/* Large text: in the bar only its sign shows, so the page's name has the room. The word is still its name for a screen reader. */
+[data-big] .pp-bar .pp-add {
+  position: relative;
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+}
+[data-big] .pp-bar .pp-add > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 /* Round buttons on the picture */
 .pp-round {
@@ -403,6 +421,15 @@
   padding: 3px 9px;
   font-weight: 700;
   white-space: nowrap;
+}
+/* Large text: the time goes under the words when it has no room beside them, and is never cut off */
+[data-big] .pp-kick {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+[data-big] .pp-tint {
+  flex-shrink: 1;
+  white-space: normal;
 }
 .pp-tk-title {
   margin-top: 7px;

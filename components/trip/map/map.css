@@ -151,18 +151,18 @@
 }
 .om-num {
   position: absolute;
-  right: -7px;
-  top: -7px;
-  min-width: 24px;
-  height: 24px;
+  /* It grows with its number when the phone's text is large (--tz, lib/textSize.ts): up and outwards, off the picture */
+  right: calc(-7px * var(--tz, 1));
+  bottom: calc(100% - 17px);
+  min-width: calc(20px * var(--tz, 1) + 4px);
   padding: 0 6px;
-  border-radius: 12px;
+  border-radius: 9999px;
   border: 2px solid #fff;
   background: var(--day);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
-  line-height: 20px;
+  line-height: calc(20 / 13);
   text-align: center;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -179,7 +179,6 @@
   position: static;
   border: 0;
   background: none;
-  height: auto;
   padding: 0;
 }
 .dark .om-face {

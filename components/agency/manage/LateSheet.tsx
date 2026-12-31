@@ -10,6 +10,7 @@ import { lateChoices, latePlan, laterPoints, lateSoFar, trainNext } from "@/lib/
 import { lateWords } from "@/lib/manage";
 import { currentTrip } from "@/lib/ops";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
+import { nowAndWas } from "@/lib/planWords";
 import { notifyTrip } from "@/lib/push";
 import { withTimes } from "@/lib/reorder";
 import { repo } from "@/lib/repo";
@@ -158,9 +159,12 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
               return (
                 <li key={stop.id}>
                   <p>
-                    <span>{stopPlace(stop, en)}</span>
-                    {time !== stop.time && <s aria-label={`was ${fmtTime(stop.time)}`}>{fmtTime(stop.time)}</s>}
-                    <b>{fmtTime(time)}</b>
+                    <span className="relative">
+                      {stopPlace(stop, en)}
+                      {time !== stop.time && <span className="sr-only">{nowAndWas(fmtTime(time), fmtTime(stop.time))}</span>}
+                    </span>
+                    {time !== stop.time && <s aria-hidden>{fmtTime(stop.time)}</s>}
+                    <b aria-hidden={time !== stop.time || undefined}>{fmtTime(time)}</b>
                   </p>
                   {fixed && <small className="!text-muted">Fixed time</small>}
                   {c && <small>{shutBy(c) ? `Closed by then: it shuts at ${fmtMinutes(c.closes)}` : `Tight: it shuts at ${fmtMinutes(c.closes)}`}</small>}
