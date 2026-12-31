@@ -1,6 +1,6 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DAWN, FIRST_ART, FIRST_STEP, FRIEND_SIZE, FULL_DAY, HOLD, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, STROLL, UNIT, WORDS, WORLD_ART, markAt, markLeft, openingAfter, opensAt, paintWorld, pose, strideFor, turnMark, walkOn, worldView } from "./littleWorld";
+import { DAWN, FIRST_ART, FIRST_STEP, FRIEND_SIZE, FULL_DAY, HOLD, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, MORNING, NIGHT_ART, SHARPEST, SOFTEST, STROLL, UNIT, WORDS, WORLD_ART, artWidth, markAt, markLeft, openingAfter, opensAt, paceAfter, paintWorld, pose, sharpnessAfter, strideFor, turnMark, walkOn, worldView } from "./littleWorld";
 import { TURN_MS, leaveSplash, splashTurn } from "./splashTurn";
 
 const STEPS = 480;
@@ -86,6 +86,104 @@ describe("the pictures", () => {
     }
     expect(calls.length).toBeGreaterThan(500);
     expect(calls.every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe("the memory the pictures take", () => {
+  /** The width and height in a webp file with see-through parts (VP8X), 24 bits each, one less than they are */
+  const size = (name: string) => {
+    const f = readFileSync(`public/welcome/${name}.webp`);
+    expect(f.toString("latin1", 12, 16)).toBe("VP8X");
+    return [f.readUIntLE(24, 3) + 1, f.readUIntLE(27, 3) + 1];
+  };
+  const round = ["world", "near", "far", "lights"] as const;
+  it("is what the screen can show: small phones unpack the big round ones smaller", () => {
+    for (const name of round) {
+      const [w, h] = size(name);
+      expect(w).toBe(h);
+      const small = artWidth(name, 360, 640, 2);
+      // Never larger than the file, never smaller than it is drawn
+      if (small) expect(small).toBeLessThan(w);
+      expect(small ?? w).toBeGreaterThanOrEqual(Math.min(w, Math.floor(worldView(360, 640, false).r * 4.0323 * 2)));
+    }
+    const mb = (w: number, h: number, sharp: number) => round.reduce((sum, name) => sum + (artWidth(name, w, h, sharp) ?? size(name)[0]) ** 2 * 4, 0) / 1e6;
+    expect(mb(1280, 800, 2)).toBeCloseTo(77.5, 0);
+    expect(mb(360, 640, 2)).toBeLessThan(55);
+    expect(mb(412, 915, 1.5)).toBeLessThan(58);
+  });
+  it("is enough for the phone turned on its side, and leaves the small ones as they are", () => {
+    expect(artWidth("world", 640, 360, 2)).toBe(artWidth("world", 360, 640, 2));
+    // The friends are cut out of theirs by the pixel
+    for (const name of WORLD_ART) if (!(round as readonly string[]).includes(name)) expect(artWidth(name, 320, 568, 1), name).toBeUndefined();
+  });
+  it("gets less in the morning: nothing of the night is drawn from then on", () => {
+    const drawn = (opening: number) => {
+      const seen = new Set<unknown>();
+      const c = new Proxy({} as Record<string, unknown>, {
+        get: (_, k) => (String(k).startsWith("create") ? () => ({ addColorStop: () => {} }) : (what: unknown) => void (k === "drawImage" && seen.add(what))),
+        set: () => true,
+      }) as unknown as CanvasRenderingContext2D;
+      const art = Object.fromEntries(WORLD_ART.map((a) => [a, a as unknown as CanvasImageSource]));
+      paintWorld(c, art, { ...worldView(360, 640, false), turn: -70, start: -62, t: 3, opening, shown: opening, came: 0, steps: FIRST_STEP, stride: 1, facing: 1 }, "copy" as unknown as CanvasImageSource);
+      return [...NIGHT_ART, "copy"].filter((a) => seen.has(a));
+    };
+    expect(drawn(WORDS)).toEqual([...NIGHT_ART, "copy"]);
+    expect(drawn(MORNING)).toEqual([]);
+    expect(drawn(FULL_DAY)).toEqual([]);
+  });
+});
+
+describe("a slow phone", () => {
+  const softenedAfter = (gap: number) => {
+    let q = { sharp: SHARPEST, late: 0 };
+    for (let ms = gap; ms < 20_000; ms += gap) {
+      q = sharpnessAfter(q, gap);
+      if (q.sharp < SHARPEST) return { ms, sharp: q.sharp };
+    }
+    return null;
+  };
+  it("gets a softer picture within a second, the slowest one the softest at once", () => {
+    expect(softenedAfter(1000 / 60)).toBeNull();
+    expect(softenedAfter(1000 / 45)).toBeNull();
+    expect(softenedAfter(40)!.ms).toBeLessThan(1000);
+    for (const gap of [120, 250, 340]) {
+      expect(softenedAfter(gap)!.ms).toBeLessThan(1200);
+      expect(softenedAfter(gap)!.sharp).toBe(SOFTEST);
+    }
+  });
+  it("isn't judged by one late frame, and never gets softer than the softest", () => {
+    expect(sharpnessAfter({ sharp: SHARPEST, late: 0 }, 400).sharp).toBe(SHARPEST);
+    expect(sharpnessAfter({ sharp: SOFTEST, late: 0.9 }, 400).sharp).toBe(SOFTEST);
+    expect(sharpnessAfter({ sharp: 1, late: 0.9 }, 400).sharp).toBe(1); // a plain screen
+  });
+  it("opens in the same time as a quick one", () => {
+    const takes = (gap: number) => {
+      let at = 0;
+      let ms = 0;
+      while (at < WORDS) {
+        at = openingAfter(at, gap / 1000, true, false);
+        ms += gap;
+      }
+      return ms;
+    };
+    for (const gap of [120, 250, 340]) expect(takes(gap) - takes(16)).toBeLessThan(gap + 16);
+  });
+});
+
+describe("a welcome left open", () => {
+  it("comes gently to rest, and sets off again at a touch", () => {
+    let pace = 1;
+    let s = 0;
+    for (; pace > 0; s += 1 / 60) {
+      const next = paceAfter(pace, 1 / 60, true);
+      expect(pace - next).toBeLessThan(0.01);
+      pace = next;
+    }
+    expect(s).toBeGreaterThan(2);
+    expect(s).toBeLessThan(5);
+    for (s = 0; pace < 1; s += 1 / 60) pace = paceAfter(pace, 1 / 60, false);
+    expect(s).toBeLessThan(1);
+    expect(paceAfter(1, 1, false)).toBe(1);
   });
 });
 

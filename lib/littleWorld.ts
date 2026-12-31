@@ -14,6 +14,9 @@ export const WORLD_ART: WorldArt[] = ["world", "night", "friends", "lights", "ne
 /** What the night opens with: the mark waits for these */
 export const FIRST_ART: WorldArt[] = ["world", "night", "friends", "near"];
 
+/** Only the night is drawn with these: they go once it is morning, and a picture that starts as the day never has them */
+export const NIGHT_ART: WorldArt[] = ["night", "lights"];
+
 /** How far the world is turned (degrees) when it opens with this place coming under the friends' feet */
 const OPENS_AT: Record<HomePlace, number> = { palace: -62, tower: -236, pyramids: -286, pagoda: -322 };
 export const opensAt = (place: HomePlace) => OPENS_AT[place];
@@ -29,6 +32,8 @@ export const LAPPED = 1;
 export const DAWN = 2.1;
 export const LIGHT = 2.7;
 export const WORDS = 3.05;
+/** Nothing of the night is drawn from here on */
+export const MORNING = 4;
 export const FULL_DAY = 99;
 
 /** Where the opening is after `passed` more seconds: the mark waits at HOLD until the pictures are in, and a tap goes to DAWN and on from there. */
@@ -89,6 +94,29 @@ export const strideFor = (speed: number) => 1 + 0.9 * Math.max(0, Math.min(1, (M
 export function walkOn(steps: readonly number[], degrees: number, stride: number): number[] {
   const ground = (Math.abs(degrees) * Math.PI) / 180 / UNIT;
   return steps.map((s, i) => (s + ground / (STRIDE * FRIEND_SIZE[i] * stride)) % 1);
+}
+
+/** With nobody touching it the world comes to rest after this many seconds, and takes this long to slow down and to set off again */
+export const REST_AFTER = 30;
+const SLOWS_IN = 3;
+const SETS_OFF_IN = 0.8;
+/** How fast everything moves, from 1 at a stroll to 0 at rest, `dt` seconds on */
+export const paceAfter = (pace: number, dt: number, resting: boolean): number => (resting ? Math.max(0, pace - dt / SLOWS_IN) : Math.min(1, pace + dt / SETS_OFF_IN));
+
+/** On a slow phone the picture gets a little softer before it gets jerky */
+export const SHARPEST = 2;
+export const SOFTEST = 1.25;
+/** How sharp the picture is, in canvas pixels to a CSS pixel, and how much of the last while its frames came late (0 to 1) */
+export interface Sharpness {
+  sharp: number;
+  late: number;
+}
+/** After a frame that took `gap` ms. A very late one counts for more, or the slowest phones would be the last to be helped, and they go all the way at once. */
+export function sharpnessAfter({ sharp, late }: Sharpness, gap: number): Sharpness {
+  const kept = 0.95 ** Math.max(1, gap / 50);
+  const now = late * kept + (gap > 24 ? 1 - kept : 0);
+  if (now <= 0.6 || sharp <= SOFTEST) return { sharp, late: now };
+  return { sharp: gap > 100 ? SOFTEST : Math.max(SOFTEST, sharp - 0.25), late: 0 };
 }
 
 type Joint = "thighN" | "thighF" | "shinN" | "shinF" | "shoeN" | "shoeF" | "armN" | "armF" | "foreN" | "foreF" | "body" | "hair";
@@ -220,6 +248,21 @@ const BIRDS = [
 
 /** The world picture's side, in the world's radius */
 const PICTURE = 4.0323;
+
+/** The sides of the big round pictures, in their own pixels */
+const ART_SIDE: Partial<Record<WorldArt, number>> = { world: 2800, near: 2300, far: 2000, lights: 1500 };
+/**
+ * How many pixels wide a round picture is unpacked for a screen of `w` by `h` that is drawn `sharp`: unpacked whole they
+ * take 78 MB, and a small phone can show only two thirds of that. Enough for the phone turned on its side too.
+ * Undefined: as it is.
+ */
+export function artWidth(name: WorldArt, w: number, h: number, sharp: number): number | undefined {
+  const side = ART_SIDE[name];
+  if (!side) return undefined;
+  const r = Math.max(...[false, true].flatMap((wide) => [worldView(w, h, wide).r, worldView(h, w, wide).r]));
+  const need = Math.ceil(r * PICTURE * sharp);
+  return need < side * 0.95 ? need : undefined;
+}
 
 /** A CSS timing curve as a function */
 export function bezier(x1: number, y1: number, x2: number, y2: number): (x: number) => number {
