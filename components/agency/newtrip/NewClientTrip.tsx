@@ -29,6 +29,7 @@ import { HILLS } from "../home/Hero";
 import { CheckStops, type CheckStop } from "./CheckStops";
 import { createClientTrip, type NewPlan } from "./createTrip";
 import { ImportSheet, sampleSource } from "./ImportSheet";
+import { forgetClientTrip, goOn, hasClientWork, keepClientTrip, keptClientTrip, type ClientTripInMaking } from "./kept";
 import { PlanStep } from "./PlanStep";
 import { pinSearchMs, readPlan, ReadProblem, type PlanSource } from "./readPlan";
 import type { Reading } from "./ReadingRow";
@@ -43,13 +44,13 @@ export interface NewTripStart {
   how?: "import" | "sample" | "blank";
 }
 
-type Step = "plan" | "when" | "who";
+export type Step = "plan" | "when" | "who";
 const STEPS: Step[] = ["plan", "when", "who"];
 const QUESTION: Record<Step, string> = { plan: "Start with a plan", when: "When does it start?", who: "Who is coming?" };
 const NEXT: Record<Step, string> = { plan: "Next: dates", when: "Next: travellers", who: "Create trip" };
 
 /** What the trip will be made from. An itinerary's stops are kept apart, since their map pins arrive one by one. */
-type Plan =
+export type Plan =
   | { src: "import"; label: string; draft: ImportDraft; byAi: boolean; pdf: File | null; /** Its text, to read again with the trip's own AI imports */ source: PlanSource; aiProblem: string }
   | { src: "copy"; trip: Trip }
   | { src: "blank" }
@@ -76,52 +77,96 @@ function useSettled(value: string, ms = 700): string {
 
 /**
  * New client trip: three questions (the plan, the dates, the people) under a ticket that fills in as they are
- * answered, then the finished ticket with its stamp. Nothing is saved until "Create trip".
+ * answered, then the finished ticket with its stamp. Nothing is saved until "Create trip". Closed half way, it is
+ * all there the next time (kept.ts). `onAgain` opens the page anew with what is kept, or empty when nothing is.
  */
-export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stamp: TripAgency; /** The agency's own trips: to copy from, and to see which dates are taken */ trips: Trip[]; start?: NewTripStart; onClose: () => void }) {
+export function NewClientTrip({ user, stamp, trips, start = {}, onAgain, onClose }: { user: AppUser; stamp: TripAgency; /** The agency's own trips: to copy from, and to see which dates are taken */ trips: Trip[]; start?: NewTripStart; onAgain: () => void; onClose: () => void }) {
   const now = useNow(60_000);
   const today = toISODate(now);
   const first = trips.find((t) => t.id === start.copy);
+  /** Opened as it is, it goes on with the trip that was half made; opened for another one, that one is a tap away */
+  const plainly = !start.copy && !start.how;
+  const [before] = useState(() => keptClientTrip(user.id));
+  const [was] = useState(() => (plainly && before ? goOn(before, today, trips) : null));
   // Opened from a trip ("Copy this trip"): the first question is answered, the dates come next
-  const [step, setStep] = useState<Step>(first ? "when" : "plan");
-  const [plan, setPlan] = useState<Plan | null>(first ? { src: "copy", trip: first } : start.how === "blank" ? { src: "blank" } : null);
-  const [name, setName] = useState(first?.name ?? "");
+  const [step, setStep] = useState<Step>(was ? was.step : first ? "when" : "plan");
+  const [plan, setPlan] = useState<Plan | null>(was ? was.plan : first ? { src: "copy", trip: first } : start.how === "blank" ? { src: "blank" } : null);
+  const [name, setName] = useState(was?.name ?? first?.name ?? "");
   /** The name was typed here, so picking another plan leaves it alone */
-  const [own, setOwn] = useState(false);
-  const [startDate, setStartDate] = useState<string | null>(null);
+  const [own, setOwn] = useState(was?.own ?? false);
+  const [startDate, setStartDate] = useState<string | null>(was?.startDate ?? null);
   /** "I don't have dates yet": the trip is made without them (lib/dates.ts NO_DATES), and the agency picks them later */
-  const [unsure, setUnsure] = useState(false);
+  const [unsure, setUnsure] = useState(was?.unsure ?? false);
   /** What is saved as the trip's first day; null: still to be answered */
   const begins = unsure ? NO_DATES : startDate;
-  const [view, setView] = useState(() => monthOf(today));
-  const [days, setDays] = useState(3);
-  const [names, setNames] = useState("");
+  const [view, setView] = useState(() => monthOf(was?.startDate ?? today));
+  const [days, setDays] = useState(was?.days ?? 3);
+  const [names, setNames] = useState(was?.names ?? "");
   /** How many can come, as typed. A copy is sold for as many as the trip before it. */
-  const [seats, setSeats] = useState(first?.agency?.seats ? String(first.agency.seats) : "");
+  const [seats, setSeats] = useState(was ? was.seats : first?.agency?.seats ? String(first.agency.seats) : "");
   const usual = useMemo(() => lastCurrency(trips) ?? phoneCurrency(), [trips]);
-  const [currency, setCurrency] = useState<CurrencyCode>(first?.pay?.currency ?? usual);
-  const [price, setPrice] = useState(first?.pay ? paiseToInput(first.pay.price) : "");
+  const [currency, setCurrency] = useState<CurrencyCode>(was?.currency ?? first?.pay?.currency ?? usual);
+  const [price, setPrice] = useState(was ? was.price : first?.pay ? paiseToInput(first.pay.price) : "");
   /** Pay by, asked only when the date a copy brought along has gone */
-  const [payBy, setPayBy] = useState("");
+  const [payBy, setPayBy] = useState(was?.payBy ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [paywall, setPaywall] = useState(false);
   const [made, setMade] = useState<{ trip: Trip; pay: TripPay | null; plan: Plan; notes: string[] } | null>(null);
-  /** A date, a length or a price was chosen here: work that is asked about before it goes */
-  const [touched, setTouched] = useState(false);
+  /** A date, a length or a price was chosen here: work that is worth keeping */
+  const [touched, setTouched] = useState(was?.touched ?? false);
 
   // Reading an itinerary
   const [importing, setImporting] = useState<"ways" | "paste" | null>(start.how === "import" ? "ways" : null);
-  /** The pasted text stays until the page is closed: after a failed read, a Cancel, or the sheet pulled down */
-  const [pasted, setPasted] = useState("");
+  /** The pasted text stays: after a failed read, a Cancel, or the sheet pulled down */
+  const [pasted, setPasted] = useState(was?.pasted ?? "");
   const [reading, setReading] = useState<Reading | null>(null);
   const [problem, setProblem] = useState<{ text: string; later: PlanSource | null; /** It was pasted text, which can be put right */ pasted: boolean } | null>(null);
-  const [stops, setStops] = useState<CheckStop[]>([]);
-  const [keepPdf, setKeepPdf] = useState(true);
+  const [stops, setStops] = useState<CheckStop[]>(was?.stops ?? []);
+  const [keepPdf, setKeepPdf] = useState(was?.keepPdf ?? true);
   const [checking, setChecking] = useState(false);
   const run = useRef<AbortController | null>(null);
   const { settle, onClickCapture } = useQuiet();
   useEffect(() => () => run.current?.abort(), []);
+
+  /* ---------- Kept while the app is open ---------- */
+
+  const filled: ClientTripInMaking = { step, plan, name, own, startDate, unsure, days, names, seats, currency, price, payBy, pasted, stops, keepPdf, touched };
+  const work = hasClientWork(filled, start.copy);
+  /** What is kept is this trip, not one from before that is still waiting */
+  const mine = useRef(!!was);
+  /** Made, or started over: nothing of this page is kept any more */
+  const over = useRef(false);
+  useEffect(() => {
+    if (over.current) return;
+    if (work) keepClientTrip(user.id, filled);
+    else if (mine.current) forgetClientTrip(user.id);
+    if (work) mine.current = true;
+  });
+  function startOver() {
+    over.current = true;
+    forgetClientTrip(user.id);
+    onAgain();
+    toast("All cleared", {
+      label: "Undo",
+      run: () => {
+        keepClientTrip(user.id, filled);
+        onAgain();
+      },
+    });
+  }
+  useEffect(() => {
+    if (plainly || !before) return;
+    toast(`${before.name.trim() || "The trip you started"} is still here`, {
+      label: "Go back to it",
+      run: () => {
+        over.current = true;
+        keepClientTrip(user.id, before);
+        onAgain();
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const entitlement = useEntitlement(user.id);
   const nameBox = useRef<HTMLTextAreaElement>(null);
@@ -205,8 +250,11 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
   }
   // Straight to the name, once the ticket is there: when it is picked, and when Home opened it this way
   const blank = plan?.src === "blank";
+  const wasBlank = useRef(was?.plan?.src === "blank");
   useEffect(() => {
-    if (!blank || step !== "plan") return;
+    // It is as it was left: nothing to type first
+    if (!blank) wasBlank.current = false;
+    if (!blank || wasBlank.current || step !== "plan") return;
     nameBox.current?.closest("[data-paper-scroll]")?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
     nameBox.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -224,6 +272,17 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
     clearTimeout(cap);
     setStops((all) => all.map((s) => (s.looking ? { ...s, looking: false } : s)));
   }
+
+  // The page was closed while its stops were still being looked for
+  useEffect(() => {
+    const left = was?.stops.filter((s) => s.looking) ?? [];
+    if (!left.length || was?.plan?.src !== "import") return;
+    const ctrl = new AbortController();
+    run.current = ctrl;
+    if (!navigator.onLine) ctrl.abort();
+    void findPins(left, was.plan.draft.days, ctrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function read(source: PlanSource) {
     run.current?.abort();
@@ -354,6 +413,9 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
               : { src: "blank", days };
       const { trip, notes } = await createClientTrip(user, stamp, { name, startDate: begins, plan: make, people, seats: readSeats(seats), pay: priced.pay });
       run.current?.abort();
+      // Made: the next new trip starts empty
+      over.current = true;
+      if (mine.current) forgetClientTrip(user.id);
       // Dates that had gone and were not picked again: said on the ticket too, before anyone waits for a reminder
       const undated = priced.pay && copiedPay ? (copiedPay.later ? PAY_DATES_LATER : payDatesNote(askPayBy && !payBy, stepsKept ? copiedPay.steps : 0)) : "";
       setMade({ trip, pay: priced.pay, plan, notes: undated ? [...notes, undated] : notes });
@@ -369,11 +431,8 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
   async function back() {
     const i = STEPS.indexOf(step);
     if (i > 0) return go(STEPS[i - 1]);
-    // An itinerary, a name, dates, people or a price is work: asked about once before it goes
-    if (reading || plan?.src === "import" || plan?.src === "later" || pasted.trim() || names.trim() || (own && name.trim()) || touched) {
-      const leave = await confirmAction({ title: "Leave this trip?", message: "It is not made yet. What you filled in will be gone.", confirmLabel: "Leave" });
-      if (!leave) return;
-    }
+    // What is filled in stays (kept.ts); only an itinerary that is being read would have to be read again
+    if (reading && !(await confirmAction({ title: "Stop reading?", message: "Orbit is still reading your itinerary. Anything else you filled in stays here.", confirmLabel: "Stop" }))) return;
     onClose();
   }
 
@@ -497,6 +556,7 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
               onCheck={plan?.src === "import" ? { label: `Check the ${plural(stops.length, "stop")}`, run: () => setChecking(true) } : null}
               onCopy={pickCopy}
               onBlank={pickBlank}
+              onStartOver={work ? startOver : null}
             />
           )}
           {step === "when" && (

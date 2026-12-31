@@ -56,6 +56,7 @@ export function PlanStep({
   onCheck,
   onCopy,
   onBlank,
+  onStartOver,
 }: {
   trips: Trip[];
   read: Read | null;
@@ -76,6 +77,8 @@ export function PlanStep({
   onCheck: { label: string; run: () => void } | null;
   onCopy: (t: Trip) => void;
   onBlank: () => void;
+  /** Empties the page; null while there is nothing to empty */
+  onStartOver: (() => void) | null;
 }) {
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState("");
@@ -175,6 +178,11 @@ export function PlanStep({
         </span>
         {!blank && <Icon name="chevronRight" strokeWidth={1.9} />}
       </button>
+      {onStartOver && (
+        <button type="button" onClick={onStartOver} className="ah-more">
+          Start over
+        </button>
+      )}
     </>
   );
 }

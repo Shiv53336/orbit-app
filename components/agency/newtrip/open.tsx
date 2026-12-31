@@ -15,7 +15,7 @@ import { NewClientTrip, type NewTripStart } from "./NewClientTrip";
  * trip away. Now it stands by itself, beside the screens (components/OrbitApp.tsx), and stays until it is closed.
  */
 interface Opened {
-  /** Another one each time, so a new trip starts empty */
+  /** Another one each time, so the page begins anew: with what was kept of a half-made trip (kept.ts), or empty */
   key: number;
   uid: string;
   stamp: TripAgency;
@@ -71,13 +71,13 @@ function Open({ user, at }: { user: AppUser; at: Opened }) {
     return from && !mine.some((t) => t.id === from.id) ? [from, ...mine] : mine;
   }, [all, at, user.id]);
   useStillBehind();
-  return <NewClientTrip user={user} stamp={at.stamp} trips={trips} start={at.start} onClose={close} />;
+  return <NewClientTrip user={user} stamp={at.stamp} trips={trips} start={at.start} onAgain={() => openNewTrip({ uid: at.uid, stamp: at.stamp, trips, start: {} })} onClose={close} />;
 }
 
 export function NewClientTripHost({ user }: { user: AppUser }) {
   const at = useSyncExternalStore(subscribe, () => opened, () => null);
   const joining = useRoute().name === "join";
-  // An invite link opened meanwhile has the screen; and nothing half-filled is left for whoever signs in next
+  // An invite link opened meanwhile has the screen; and nothing half-filled is on it for whoever signs in next
   useEffect(() => {
     if (joining) close();
   }, [joining]);
