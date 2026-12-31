@@ -143,4 +143,12 @@ describe("who took it (PHO-39, 53)", () => {
     expect([a.uploaderMemberId, b.uploaderMemberId]).toEqual(["new", "m2"]);
     expect(photoSays(photo({ uploaderMemberId: "m2", fileName: "IMG_1.jpg" }), "Chandrapur", members, "new")).toBe("Photo at Chandrapur, by Ravi");
   });
+
+  it("tells photos without a caption apart by their number and time", () => {
+    const p = photo({ uploaderMemberId: "m2" });
+    expect(photoSays(p, "", members, "new", { n: 3, of: 12, time: "9:40 AM" })).toBe("Photo 3 of 12, 9:40 AM, by Ravi");
+    expect(photoSays(p, "Chandrapur", members, "new", { n: 4, of: 12 })).toBe("Photo 4 of 12 at Chandrapur, by Ravi");
+    expect(photoSays(p, "", members, "new", { n: 1, of: 2, day: "Dec 29", time: "9:40 AM" })).toBe("Photo 1 of 2 on Dec 29, 9:40 AM, by Ravi");
+    expect(photoSays(photo({ uploaderMemberId: "m2", caption: "Tea" }), "", members, "new", { n: 5, of: 12, time: "5:10 PM" })).toBe("Tea, 5:10 PM, by Ravi");
+  });
 });

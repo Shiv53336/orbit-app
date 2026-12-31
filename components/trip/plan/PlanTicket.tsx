@@ -269,7 +269,8 @@ function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, next, far
       <button type="button" className="pl-tk-open" onClick={() => acts.openStop(stop, day)}>
         {pic}
         <span className="pl-tk-body block">
-          <Kick tint={here || earlier ? undefined : `in ${fmtClimbTime(wait)}`}>{kick}</Kick>
+          {/* The minutes are not read out with the ticket, as on Home: they change all the time, and the time itself is on it too */}
+          <Kick tint={here || earlier ? undefined : <span aria-hidden>{`in ${fmtClimbTime(wait)}`}</span>}>{kick}</Kick>
           <span className="pp-tk-title pl-tk-3">{place}</span>
           <span className="pp-note block">
             {/* The way there is news only while the group still has to go it */}

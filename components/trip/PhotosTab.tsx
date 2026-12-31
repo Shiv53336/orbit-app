@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
-import { albumDays, albumFrom, clock, photoSays, soFar } from "@/lib/album";
+import { albumDays, albumFrom, clock, photoSays, soFar, type PhotoTurn } from "@/lib/album";
 import { dateStyle, dayDate, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, hasDates, minutesOf, tripPhase } from "@/lib/dates";
 import { dateOf } from "@/lib/planWords";
 import { useBlobUrl, useNow } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { greetName } from "@/lib/names";
 import { freeData } from "@/lib/net";
-import { placedAt } from "@/lib/photoDay";
+import { clockTime, placedAt, takenWall } from "@/lib/photoDay";
 import { photoName, toggleFavorite } from "@/lib/photos";
 import { photoMatches } from "@/lib/photoSearch";
 import { dayTitle, stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -195,19 +195,32 @@ export function PhotosTab() {
     }
     return note;
   }, [days, placeOf]);
+  /** Its number in its day, in the order of the album's page, and its time: for a screen reader */
+  const turns = useMemo(() => {
+    const turn = new Map<string, PhotoTurn>();
+    for (const d of days) {
+      const byId = new Map(d.items.map((p) => [p.id, p]));
+      printOrder(d.items).forEach((id, i) => {
+        const wall = takenWall(byId.get(id)!, trip);
+        turn.set(id, { n: i + 1, of: d.items.length, time: wall ? clockTime(wall) : undefined, day: view === "album" ? undefined : fmtMonthDay(dayDate(trip, d.day)) });
+      });
+    }
+    return turn;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days, trip, view, zoned]);
   const [burst, setBurst] = useState<string | null>(null);
   const look = useCallback(
     (p: Photo): PrintLook => {
       const loves = lovesOf(p);
       return {
-        label: `${photoSays(p, placeOf(p), trip.members, me.id)}${loves ? `, ${many(loves, "person", "people")} loved it` : ""}`,
+        label: `${photoSays(p, placeOf(p), trip.members, me.id, turns.get(p.id))}${loves ? `, ${many(loves, "person", "people")} loved it` : ""}`,
         caption: p.caption || placeNote.get(p.id) || "",
         loves,
         picked: picking ? picked.includes(p.id) : undefined,
         burst: burst === p.id,
       };
     },
-    [trip.members, me.id, placeOf, placeNote, picking, picked, burst],
+    [trip.members, me.id, placeOf, placeNote, turns, picking, picked, burst],
   );
 
   // ---------- Opening one, and closing it again

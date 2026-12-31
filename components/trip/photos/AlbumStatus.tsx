@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { photoSays } from "@/lib/album";
+import { photoSays, type PhotoTurn } from "@/lib/album";
 import { fmtMonthDay } from "@/lib/dates";
 import { useBlobUrl, useBlobUrlState, useMissingFiles, useOnline, usePendingPhotos, useWaitingPhotos } from "@/lib/hooks";
 import { doneAdding } from "@/lib/inbox";
 import { openUnlock } from "@/lib/paywall";
+import { takenWall, takenWords } from "@/lib/photoDay";
 import { dismissQueue, dropWaiting, setQueuePaused, useLostPhotos, useUploadQueue } from "@/lib/photos";
 import { photosKeptUntil, photoStop, tripHasPro, tripLimits } from "@/lib/plans";
 import { repo } from "@/lib/repo";
@@ -105,11 +106,17 @@ export function AlbumStatus() {
   );
 }
 
-function WaitingThumb({ photo, onOpen }: { photo: Photo; onOpen: () => void }) {
+/** Its number in a row of photos without a day, and the date and time that are in it */
+function turnOf(p: Photo, i: number, of: number, trip: Trip): PhotoTurn {
+  const wall = takenWall(p, trip);
+  return { n: i + 1, of, time: wall ? takenWords(wall, trip) : undefined };
+}
+
+function WaitingThumb({ photo, turn, onOpen }: { photo: Photo; turn: { i: number; of: number }; onOpen: () => void }) {
   const url = useBlobUrl(photo.thumbKey);
   const { trip, me } = useTripData();
   return (
-    <button type="button" aria-label={`${photoSays(photo, "", trip.members, me.id)}, only on your phone. Look at it`} onClick={onOpen}>
+    <button type="button" aria-label={`${photoSays(photo, "", trip.members, me.id, turnOf(photo, turn.i, turn.of, trip))}, only on your phone. Look at it`} onClick={onOpen}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url && <img src={url} alt="" className="opacity-70" />}
       <span className="absolute right-1 bottom-1 w-5 h-5 rounded-full bg-card text-muted flex items-center justify-center" aria-hidden>
@@ -174,8 +181,8 @@ export function WaitingCard() {
               : `This trip is full${limits ? ` at ${limits.photos} photos` : ""}. Delete some to make room.`}
       </p>
       <div className="ph-strip-s">
-        {stuck.slice(0, 20).map((p) => (
-          <WaitingThumb key={p.id} photo={p} onOpen={() => setOpen(p)} />
+        {stuck.slice(0, 20).map((p, i) => (
+          <WaitingThumb key={p.id} photo={p} turn={{ i, of: stuck.length }} onOpen={() => setOpen(p)} />
         ))}
         {stuck.length > 20 && <span className="shrink-0 self-center px-2 t-body font-semibold text-muted">+{stuck.length - 20}</span>}
       </div>
@@ -332,8 +339,8 @@ export function NeedsDay({ photos, picked, onTap, onAll }: { photos: Photo[]; /*
         </button>
       </div>
       <div className="ph-strip-s">
-        {photos.map((p) => (
-          <button key={p.id} type="button" onClick={() => onTap(p)} data-photo-id={p.id} aria-pressed={picked?.(p)} aria-label={`${photoSays(p, "", trip.members, me.id)}. ${picked ? "Select" : "Look at it and pick a day"}`}>
+        {photos.map((p, i) => (
+          <button key={p.id} type="button" onClick={() => onTap(p)} data-photo-id={p.id} aria-pressed={picked?.(p)} aria-label={`${photoSays(p, "", trip.members, me.id, turnOf(p, i, photos.length, trip))}. ${picked ? "Select" : "Look at it and pick a day"}`}>
             <PhotoThumb photo={p} />
           </button>
         ))}

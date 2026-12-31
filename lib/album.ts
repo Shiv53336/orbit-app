@@ -97,10 +97,25 @@ export function soFar<T extends Pick<Trip, "startDate" | "days">>(trip: T, now: 
   return (seen > 0 || photos.some((p) => p.day !== null)) && seen < all ? { ...trip, days } : null;
 }
 
-/** A photo in words, for someone who can't see it: what is written on it or where it is, and whose it is. Never its file name. */
-export function photoSays(p: Pick<Photo, "caption" | "uploaderMemberId">, place: string, members: Pick<Member, "id" | "name">[], meId: string): string {
+/** Which of the photos on the page this is, so that no two of them sound the same */
+export interface PhotoTurn {
+  n: number;
+  of: number;
+  /** "Dec 29", where the page doesn't say the day itself */
+  day?: string;
+  /** "9:40 AM", for a photo that has its time */
+  time?: string;
+}
+
+/**
+ * A photo in words, for someone who can't see it: what is written on it or where it is, and whose it is. Never its
+ * file name. Among others (`turn`), its number and time too: "Photo 3 of 12, 9:40 AM, by Vikram".
+ */
+export function photoSays(p: Pick<Photo, "caption" | "uploaderMemberId">, place: string, members: Pick<Member, "id" | "name">[], meId: string, turn?: PhotoTurn): string {
   const by = members.find((m) => m.id === p.uploaderMemberId);
-  return `${p.caption || (place ? `Photo at ${place}` : "Photo")}, by ${p.uploaderMemberId === meId ? "you" : by ? greetName(by.name) : "a former member"}`;
+  const which = turn ? `Photo ${turn.n} of ${turn.of}${turn.day ? ` on ${turn.day}` : ""}` : "Photo";
+  const what = p.caption || (place ? `${which} at ${place}` : which);
+  return `${what}${turn?.time ? `, ${turn.time}` : ""}, by ${p.uploaderMemberId === meId ? "you" : by ? greetName(by.name) : "a former member"}`;
 }
 
 /** "0:23" */
