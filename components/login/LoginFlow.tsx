@@ -3,7 +3,7 @@
 import { useOverlayStatusIcons } from "../ui/statusIcons";
 import { agencyIntent, setAgencyIntent } from "@/lib/agency";
 import { track } from "@/lib/analytics";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { auth } from "@/lib/auth";
 import { emailLinkEnabled, type EmailLink } from "@/lib/authEmail";
 import { clearIncomingEmailLink, clearPendingEmail, readPendingEmail, useIncomingEmailLink } from "@/lib/emailLinkInbox";
@@ -15,7 +15,8 @@ import { codeFromInput, navigate, type Route } from "@/lib/router";
 import { googleProblemText } from "@/lib/signInProblem";
 import { NAME_MAX } from "@/lib/names";
 import type { AppUser, Trip } from "@/lib/types";
-import { CodeInput, NO_CODE } from "../join/CodeInput";
+import { NO_CODE } from "../join/CodeInput";
+import { CodeSheet } from "../join/CodeSheet";
 import { freeNames, organiserOf } from "../join/WhichTraveller";
 import { Kick, PaperButton, Ticket } from "../paper";
 import { Face } from "../trip/info/rows";
@@ -293,7 +294,7 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, af
         </div>
       </div>
 
-      {codeOpen && <CodeSheet initial={invite.status === "missing" ? invite.code : ""} onClose={() => setCodeOpen(false)} />}
+      {codeOpen && <CodeBefore initial={invite.status === "missing" ? invite.code : ""} onClose={() => setCodeOpen(false)} />}
       {emailOpen && (
         <Sheet open onClose={() => setEmailOpen(false)} title="Sign in with your email">
           <EmailAsk ask={emailAsk} initialEmail={emailAgain ?? ""} autoFocus />
@@ -581,50 +582,21 @@ function LegalLine({ lead, className = "px-4" }: { lead: string; className?: str
 }
 
 /** Type or paste an invite code before signing in: it opens the same join screen an invite link does. */
-function CodeSheet({ initial, onClose }: { initial: string; onClose: () => void }) {
-  const [text, setText] = useState(initial);
-  const [error, setError] = useState(false);
-  const code = codeFromInput(text);
+function CodeBefore({ initial, onClose }: { initial: string; onClose: () => void }) {
+  const [error, setError] = useState<ReactNode>(null);
   return (
-    <Sheet open onClose={onClose} title={<span className="t-headline">Which trip is it?</span>}>
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!/^ORB-[A-Z0-9]{2,12}$/.test(code)) return setError(true);
-          onClose();
-          navigate({ name: "join", code });
-        }}
-        className="space-y-1"
-      >
-        <p className="t-body text-muted">Type the code, or paste the invite you were sent. You&apos;ll sign in next.</p>
-        {/* The code goes on a ticket, and Continue is its stub */}
-        <Ticket
-          flat
-          className="!mx-0"
-          stub={
-            <PaperButton tone="navy" type="submit" disabled={text.trim().length < 3} className="w-full">
-              Continue
-            </PaperButton>
-          }
-        >
-          <CodeInput
-            id="login-code"
-            label="Invite code"
-            value={text}
-            onChange={(v) => {
-              setText(v);
-              setError(false);
-            }}
-            errorId={error ? "login-code-error" : undefined}
-          />
-          {error && (
-            <p id="login-code-error" role="alert" className="nt-err mt-2">
-              {NO_CODE}
-            </p>
-          )}
-        </Ticket>
-      </form>
-    </Sheet>
+    <CodeSheet
+      initial={initial}
+      note="You'll sign in next."
+      error={error}
+      onError={setError}
+      onCode={(text) => {
+        const code = codeFromInput(text);
+        if (!/^ORB-[A-Z0-9]{2,12}$/.test(code)) return setError(NO_CODE);
+        onClose();
+        navigate({ name: "join", code });
+      }}
+      onClose={onClose}
+    />
   );
 }

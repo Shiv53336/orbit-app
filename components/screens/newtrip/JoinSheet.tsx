@@ -4,37 +4,35 @@ import { useState, type ReactNode } from "react";
 import { track } from "@/lib/analytics";
 import { tripSpan } from "@/lib/dates";
 import { slotFor } from "@/lib/members";
-import { isNative } from "@/lib/native";
 import { setOutcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
 import { codeFromInput, navigate } from "@/lib/router";
 import type { AppUser, Trip } from "@/lib/types";
-import { CodeInput, NO_CODE } from "../../join/CodeInput";
+import { NO_CODE } from "../../join/CodeInput";
+import { CodeSheet } from "../../join/CodeSheet";
 import { freeNames, organiserOf, PICK_NAME, WhichTraveller } from "../../join/WhichTraveller";
 import { TripThumb, PaperButton } from "../../paper";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import "./newtrip.css";
 
-/** The button is only there where it can paste: the Android app is never let near what was copied, and Firefox isn't either */
-const mayPaste = () => !isNative() && typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
-
 /** Join by invite code or a pasted WhatsApp invite link. */
 export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () => void }) {
-  const [code, setCode] = useState("");
+  /** What was looked up, for when they come back from the names */
+  const [typed, setTyped] = useState("");
   const [error, setError] = useState<ReactNode>(null);
   const [found, setFound] = useState<Trip | null>(null);
   /** The name on the list they are, or "new"; empty until they say so */
   const [claim, setClaim] = useState("");
   const [busy, setBusy] = useState(false);
-  const [canPaste] = useState(mayPaste);
 
   function openTrip(t: Trip) {
     onClose();
     navigate({ name: "trip", tripId: t.id, tab: "itinerary" });
   }
 
-  async function lookup(input = code) {
+  async function lookup(input: string) {
+    setTyped(codeFromInput(input) || input.trim());
     if (input.trim().length < 3) {
       setError("Type the code from your invite, or paste the whole message.");
       return;
@@ -74,18 +72,6 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
     }
     setClaim(slotFor(t.members, user.name)?.id ?? "");
     setFound(t);
-  }
-
-  async function paste() {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (!text.trim()) return setError("Nothing copied yet. Copy your invite first.");
-      setCode(codeFromInput(text) || text.trim());
-      await lookup(text);
-    } catch {
-      // Said under the box, not in a note that would lie over it
-      setError("Your browser didn't let Orbit read what you copied. Hold the box and tap Paste.");
-    }
   }
 
   async function join() {
@@ -146,41 +132,5 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
     );
   }
 
-  return (
-    <Sheet open onClose={onClose} title={<span className="t-headline">Join a trip</span>}>
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          void lookup();
-        }}
-      >
-        <label htmlFor="nt-code" className="block t-body">
-          Enter the code from your invite.
-        </label>
-        <CodeInput
-          id="nt-code"
-          value={code}
-          onChange={(v) => {
-            setCode(v);
-            setError(null);
-          }}
-          errorId={error ? "nt-code-error" : undefined}
-        />
-        {error && (
-          <p id="nt-code-error" role="alert" className="nt-err mt-2">
-            {error}
-          </p>
-        )}
-        <PaperButton tone="navy" type="submit" loading={busy} className="w-full mt-3">
-          Join trip
-        </PaperButton>
-        {canPaste && (
-          <PaperButton tone="text" icon="copy" className="w-full mt-1" onClick={() => void paste()}>
-            Paste from my invite
-          </PaperButton>
-        )}
-      </form>
-    </Sheet>
-  );
+  return <CodeSheet initial={typed} error={error} busy={busy} onError={setError} onCode={(text) => void lookup(text)} onClose={onClose} />;
 }
