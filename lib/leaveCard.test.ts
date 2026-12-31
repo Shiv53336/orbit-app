@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { leaveCard } from "../components/screens/home/leave";
-import { dayLateLine, leaveSentence } from "../components/trip/plan/late";
+import { dayLateLine, leaveSentence, nextUp, ticketWay } from "../components/trip/plan/late";
 import { sortStops } from "./dates";
 import { dayRoute } from "./geo";
 import type { MeetingPoint, Stop, Trip } from "./types";
@@ -76,5 +76,41 @@ describe("the same rule in the Plan's Running late", () => {
   });
   it("says nothing once the group is late: the sheet has its own words for that", () => {
     expect(say(trip([boat, stop("temple", "09:00", at(25.4))]), 8, 58)).toBeNull();
+  });
+});
+
+describe("what comes next, on the ticket of Home and of the Plan", () => {
+  const tea = stop("Tea stop", "10:15", at(26.4));
+  const lake = stop("Lake", "11:30", at(26.5));
+  const t = trip([boat, tea, lake]);
+  it("leads to the very stop the card in Notifications leads to, and says the same time", () => {
+    const next = nextUp(t, now(10, 30), false)!;
+    const card = leaveCard(t, now(10, 30), false)!;
+    expect(next.to).toBe(card.to);
+    expect(plain(next.text)).toBe(`Next: Lake, ${card.title.replace("Leave", "leave")}`);
+    expect(next.leg?.km).toBe(card.leg?.km);
+  });
+  it("goes where the group meets, when that comes first", () => {
+    const next = nextUp(trip([boat, tea, lake], { leavesAt: "10:45" }), now(10, 30), false)!;
+    expect([next.name, plain(next.text), next.leg]).toEqual(["Gate 2", "Next: Gate 2, the group leaves at 10:45 AM", null]);
+  });
+  it("still names the next stop when nobody knows the way or the time to leave", () => {
+    expect(plain(nextUp(trip([tea, stop("Dinner", "20:00")]), now(10, 30), false)?.text)).toBe("Next: Dinner at 8:00 PM");
+    expect(nextUp(t, now(11, 29), false)?.text).toBe("Next: Lake, leave now");
+    expect(nextUp(trip([boat, tea]), now(10, 30), false)).toBeNull();
+  });
+  it("makes Navigate the main button only while it leads somewhere new", () => {
+    const next = nextUp(t, now(10, 30), false);
+    expect(ticketWay(tea, false, false, null)).toMatchObject({ main: true, to: undefined });
+    expect(ticketWay(tea, true, false, next)).toMatchObject({ main: true, to: "Lake" });
+    expect(decodeURIComponent(ticketWay(tea, true, false, next).url!)).toContain("26.5");
+    // Over: "Yes, done" is the main button
+    expect(ticketWay(tea, true, true, next).main).toBe(false);
+    // The day's last stop: still a way to it, but not in gold
+    const last = ticketWay(tea, true, false, null);
+    expect([!!last.url, last.main]).toEqual([true, false]);
+    // Next has no place on the map: no button to a wrong one
+    const rest = nextUp(trip([tea, stop("Dinner, rest", "20:00")]), now(10, 30), false);
+    expect(ticketWay(tea, true, false, rest)).toMatchObject({ url: null, main: false });
   });
 });

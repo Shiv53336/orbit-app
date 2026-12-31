@@ -1,7 +1,7 @@
 import { lateLine, liveDelay, wayTo, type LateLine, type ShiftPlan } from "@/lib/cutoff";
 import { fmtDuration, fmtTime, minutesOf } from "@/lib/dates";
 import { lastArrival } from "@/lib/dayTimes";
-import { dayRoute } from "@/lib/geo";
+import { dayRoute, navigateUrl, type LegInfo } from "@/lib/geo";
 import { dueAt, keepsTime } from "@/lib/fixedTime";
 import { asksEarlier, oneLine, todayView } from "@/lib/homeTrip";
 import { currentMeetingPoint, meetingPointsOn } from "@/lib/location/meetingPoint";
@@ -119,6 +119,51 @@ export function leaveFor(trip: Trip, now: Date, en: boolean): Leave | null {
   const left = between(minutesOf(stops[stops.indexOf(next) - 1].time), at - 1);
   if (meets || left || asksEarlier(next, due)) return { kind: "words", next, note: stopNote(next, en), meets, left };
   return line && { kind: "by", next, line };
+}
+
+/** Where the group goes after the stop whose time has come */
+export interface NextUp {
+  /** "Pushkar Lake" */
+  name: string;
+  /** What Navigate leads to: the stop, or where the group meets first */
+  to: Pick<Stop, "place" | "coords"> & Partial<Pick<Stop, "placeEn" | "pinQuery">>;
+  /** "Next: Pushkar Lake, leave by 11:15 AM" */
+  text: string;
+  /** The way there from the stop before it; null for a meeting point, and when it isn't known */
+  leg: LegInfo | null;
+}
+
+/**
+ * What comes after the stop the group is at, for the ticket on Home and on the Plan: by the very rule of the card in
+ * Notifications (leaveFor), so Navigate leads to one place everywhere. Null after the day's last stop.
+ */
+export function nextUp(trip: Trip, now: Date, en: boolean): NextUp | null {
+  const today = todayView(trip, now);
+  if (!today) return null;
+  const leave = leaveFor(trip, now, en);
+  if (leave?.kind === "meet") {
+    const { name, coords, leavesAt } = leave.point;
+    return { name, to: { place: name, coords }, text: `Next: ${name}, the group leaves at ${oneLine(fmtTime(leavesAt!))}`, leg: null };
+  }
+  const { stops } = today;
+  const legs = dayRoute(stops).legs;
+  const next = headingTo(stops, legs, today.at.nowMin)?.next;
+  if (!next) return null;
+  const name = shortPlace(stopPlace(next, en));
+  const when =
+    leave?.kind === "late" ? ", leave now" : leave?.kind === "by" ? `, ${oneLine(leave.line.text.split(" for ")[0].replace("Leave", "leave"))}` : ` at ${oneLine(fmtTime(next.time))}`;
+  const leg = legs[stops.indexOf(next) - 1];
+  return { name, to: next, text: `Next: ${name}${when}`, leg: leg && !leg.suspect ? leg : null };
+}
+
+/**
+ * Navigate on a live ticket. Before a stop's time it leads there. Once its time has come it leads to what comes next,
+ * and is left out when that has no place on the map; after the last stop it still leads there, but is no longer the
+ * main thing to do. `main`: it is the gold button.
+ */
+export function ticketWay(stop: NextUp["to"], here: boolean, over: boolean, next: NextUp | null): { url: string | null; to?: string; main: boolean } {
+  const url = navigateUrl(next ? next.to : stop);
+  return { url, to: next?.name, main: !!url && !over && (!here || !!next) };
 }
 
 /** The same in one sentence, for the foot of "Running late?"; null when the group is late already, which the sheet says itself. */

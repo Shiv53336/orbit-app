@@ -2,6 +2,7 @@
 
 import { guests } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
+import { ticketSays } from "@/lib/cutoff";
 import { longDuration } from "@/lib/clientTrip";
 import { fmtTime, fmtWeekdayMonthDay, hasDates, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase, tripSpan } from "@/lib/dates";
 import { liveStop } from "@/lib/liveStop";
@@ -38,7 +39,7 @@ export function LiveTicket({ trip, now, onRollCall, onOpen }: { trip: Trip; now:
       }
     >
       {stop && at ? (
-        <Kick tint={at.here ? `since ${fmtTime(stop.time)}` : `in ${longDuration(at.wait)}`}>{at.here ? "Here now" : "Next stop"}</Kick>
+        <Kick tint={at.here ? undefined : `in ${longDuration(at.wait)}`}>{ticketSays(stop, at.here, at.nowMin, false).kick}</Kick>
       ) : (
         <Kick>Today</Kick>
       )}

@@ -21,6 +21,7 @@ import { Kick, PaperButton, paperBtn, Ticket, type TicketHandle } from "../../pa
 import { Icon } from "../../ui/Icon";
 import { useTripData } from "../TripContext";
 import type { PlanActs } from "./acts";
+import { nextUp, ticketWay, type NextUp } from "./late";
 import { StopPic } from "./StopPic";
 import { going } from "@/lib/skipped";
 
@@ -208,6 +209,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
       nowMin={live.nowMin}
       en={en}
       pic={pic}
+      next={live.here ? nextUp(trip, now, en) : null}
       far={wayTo(trip.days[day - 1].stops, s, unit)}
       docs={docs.filter((d) => d.stopId === s.id)}
       acts={acts}
@@ -224,22 +226,23 @@ function wayTo(dayStops: Stop[], stop: Stop, unit: ReturnType<typeof useDistance
   return leg && !leg.suspect ? fmtKm(leg.km, leg.estimated, unit) : "";
 }
 
-function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; wait: number; earlier: boolean; nowMin: number; en: boolean; pic: React.ReactNode; far: string; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
+function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, next, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; wait: number; earlier: boolean; nowMin: number; en: boolean; pic: React.ReactNode; next: NextUp | null; far: string; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
   const { over, closes, kick } = ticketSays(stop, here, nowMin, canEdit, earlier);
   const place = stopPlace(stop, en);
   // One thing that can't wait stays in view: the booking to show at the gate, a closing time close by, a rule ("No phones")
   const pass = docs.find((d) => d.code) ?? docs[0];
   const rule = (stop.chips ?? []).find((c) => (c.tone ?? chipToneFor(c.text)) === "rose");
   // "Dinner, rest" with no pin is nowhere to navigate to
-  const way = navigateUrl(stop);
-  const go = way && (
-    <a key="go" href={way} target="_blank" rel="noopener noreferrer" className={paperBtn(over ? "line" : "gold")}>
+  const way = ticketWay(stop, here, over, next);
+  const go = way.url && (
+    <a key="go" href={way.url} target="_blank" rel="noopener noreferrer" className={paperBtn(way.main ? "gold" : "line")} aria-label={way.to && `Navigate to ${way.to}`}>
       <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
       Navigate
     </a>
   );
+  const doneFirst = over || (here && !way.main);
   const done = canEdit && (
-    <PaperButton key="done" tone={over ? "gold" : "line"} icon="check" aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`} onClick={() => acts.toggleDone(stop)}>
+    <PaperButton key="done" tone={doneFirst ? "gold" : "line"} icon="check" aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`} onClick={() => acts.toggleDone(stop)}>
       {over ? "Yes, done" : "Mark done"}
     </PaperButton>
   );
@@ -248,11 +251,11 @@ function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, far, docs
       ref={ticket}
       row
       live
-      label={here ? "Here now" : "Next stop"}
+      label={here ? "Planned for now" : "Next stop"}
       stub={
         <>
-          {/* One gold button: the thing to do now. It is Navigate, until the stop looks over; then it is "Yes, done". */}
-          <div className="pp-acts">{over ? [done, go] : [go, done]}</div>
+          {/* One gold button: the thing to do now. It is Navigate, until the stop looks over or nothing comes after it. */}
+          <div className="pp-acts">{doneFirst ? [done, go] : [go, done]}</div>
           {pass && (
             <button type="button" onClick={() => acts.viewDoc(pass)} className="pl-tk-line">
               <Icon name={VAULT_STYLE[pass.category]?.icon ?? "ticket"} className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
@@ -274,6 +277,7 @@ function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, far, docs
             {(closes || (rule && !pass)) && (
               <span className="pl-tk-warn block font-bold">{[closes ? `Closes ${fmtTime(stop.closesAt!)}` : "", rule && !pass ? chipParts(rule.text).label.trim() : ""].filter(Boolean).join(", ")}</span>
             )}
+            {next && <span className="block font-bold text-ink">{next.text}</span>}
           </span>
         </span>
       </button>

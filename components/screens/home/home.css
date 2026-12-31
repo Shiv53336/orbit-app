@@ -211,6 +211,11 @@
   font-weight: 700;
   color: var(--pp-warn-ink);
 }
+/* "Next: Pushkar Lake, leave by 11:15 AM": where Navigate leads */
+.hm-next {
+  font-weight: 700;
+  color: var(--color-ink);
+}
 .hm-tap {
   position: relative;
   text-align: left;

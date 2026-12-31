@@ -480,14 +480,15 @@ export function probablyOver(stop: Pick<Stop, "time" | "closesAt" | "done">, now
 const CLOSES_SOON = 60;
 
 /**
- * What a ticket says about the stop the group is at or goes to next, on Home and on the Plan alike. `over`: it has
+ * What a ticket says about the stop the group is at or goes to next, on Home, on the Plan and on an agency's Home alike.
+ * Only the clock says its time has come, so it never says that the group is there. `over`: it has
  * most likely moved on, or the stop is an earlier one still open (`earlier`), so the ticket asks. `closes`: the closing time is worth a line.
  */
 export function ticketSays(stop: Pick<Stop, "time" | "closesAt" | "stayMin" | "done">, here: boolean, nowMin: number, canEdit: boolean, earlier = false): { over: boolean; closes: boolean; kick: string } {
   const over = canEdit && (earlier || (here && probablyOver(stop, nowMin)));
   const closing = closingMin(stop);
   const closes = closing !== null && !over && (nowMin < minutesOf(stop.time) ? closesTooSoon(stop) : closing - nowMin <= CLOSES_SOON);
-  return { over, closes, kick: over ? "Done with this stop?" : here ? "Here now" : "Next stop" };
+  return { over, closes, kick: over ? "Done with this stop?" : here ? "Planned for now" : "Next stop" };
 }
 
 /**

@@ -130,11 +130,11 @@ describe("what a ticket says about the stop, on Home and on the Plan", () => {
   const say = (h: number, m: number, canEdit = true) => ticketSays(temple, at(h, m) >= at(9), at(h, m), canEdit);
   it("asks once it has closed, and names the closing time in the last hour", () => {
     expect(say(8, 20)).toEqual({ over: false, closes: false, kick: "Next stop" });
-    expect(say(9, 10)).toEqual({ over: false, closes: false, kick: "Here now" });
-    expect(say(10, 5)).toEqual({ over: false, closes: true, kick: "Here now" });
+    expect(say(9, 10)).toEqual({ over: false, closes: false, kick: "Planned for now" });
+    expect(say(10, 5)).toEqual({ over: false, closes: true, kick: "Planned for now" });
     expect(say(11, 5)).toEqual({ over: true, closes: false, kick: "Done with this stop?" });
     // Someone who can't tick it off is not asked
-    expect(say(11, 5, false).kick).toBe("Here now");
+    expect(say(11, 5, false).kick).toBe("Planned for now");
   });
   it("asks about an earlier stop that is still open", () => {
     expect(ticketSays({ time: "17:00" }, false, at(18), true, true)).toMatchObject({ over: true, kick: "Done with this stop?" });

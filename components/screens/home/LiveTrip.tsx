@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { canEditPlan } from "@/lib/agency";
 import { ticketSays } from "@/lib/cutoff";
 import { dayProgress, fmtTime, minutesOf, tripSpan } from "@/lib/dates";
-import { fmtKm, navigateUrl } from "@/lib/geo";
+import { fmtKm } from "@/lib/geo";
 import { dayView, inWords, oneLine, shortClock, todayOver, todayView, type TodayView } from "@/lib/homeTrip";
 import { patchStop, patchStopNow } from "@/lib/ops";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -14,6 +14,7 @@ import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { DayBars, Facts, Img, Kick, PaperButton, PaperHead, PaperRow, People, RoundButton, StatusPill, Ticket, paperBtn, useTripPicture, type TicketHandle } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { toast, toastError } from "../../ui/Toast";
+import { nextUp, ticketWay, type NextUp } from "../../trip/plan/late";
 import { placesOf, PlacesLine, TripHero } from "./TripHero";
 import { openTrip } from "./open";
 
@@ -51,27 +52,22 @@ function useTicks(trip: Trip, ticket: RefObject<TicketHandle | null>, name: (s: 
   return { shown, markDone };
 }
 
-/** The button that takes the group to the stop, in the maps app */
-function NavigateLink({ stop, tone }: { stop: Stop; tone: "gold" | "line" }) {
-  const way = navigateUrl(stop);
-  if (!way) return null;
-  return (
-    <a href={way} target="_blank" rel="noopener noreferrer" className={paperBtn(tone)}>
+/** One gold button: the thing to do now. It is Navigate, until the stop looks over or nothing comes after it; then it is the one that ticks it, as on the Plan. */
+function StopButtons({ stop, here, next, over, canEdit, place, onDone }: { stop: Stop; here: boolean; next: NextUp | null; over: boolean; canEdit: boolean; place: string; onDone: () => void }) {
+  const way = ticketWay(stop, here, over, next);
+  const doneFirst = over || (here && !way.main);
+  const go = way.url && (
+    <a key="go" href={way.url} target="_blank" rel="noopener noreferrer" className={paperBtn(way.main ? "gold" : "line")} aria-label={way.to && `Navigate to ${way.to}`}>
       <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
       Navigate
     </a>
   );
-}
-
-/** One gold button: the thing to do now. It is Navigate, until the stop looks over; then it is "Yes, done", as on the Plan. */
-function StopButtons({ stop, over, canEdit, place, onDone }: { stop: Stop; over: boolean; canEdit: boolean; place: string; onDone: () => void }) {
-  const go = <NavigateLink key="go" stop={stop} tone={over ? "line" : "gold"} />;
   const done = canEdit && (
-    <PaperButton key="done" tone={over ? "gold" : undefined} icon="check" onClick={onDone} aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`}>
+    <PaperButton key="done" tone={doneFirst ? "gold" : undefined} icon="check" onClick={onDone} aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`}>
       {over ? "Yes, done" : "Mark done"}
     </PaperButton>
   );
-  return <>{over ? [done, go] : [go, done]}</>;
+  return <>{doneFirst ? [done, go] : [go, done]}</>;
 }
 
 /** The closing time, once it can't wait */
@@ -125,6 +121,9 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
   const { stop, here, earlier, nowMin } = today.at;
   const says = stop && ticketSays(stop, here, nowMin, canEdit, earlier);
   const note = stop ? stopNote(stop, en) : "";
+  const next = here ? nextUp(shown, now, en) : null;
+  // The way to a stop is news only while the group still has to go it
+  const leg = here ? next?.leg : earlier ? null : today.leg;
   const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
   const ahead = rest?.next ? dayView(trip, today.day + 1) : null;
   const span = tripSpan(trip);
@@ -150,7 +149,7 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
         stub={
           <div className="pp-acts">
             {stop ? (
-              <StopButtons stop={stop} over={!!says?.over} canEdit={canEdit} place={stopPlace(stop, en)} onDone={() => markDone(stop)} />
+              <StopButtons stop={stop} here={here} next={next} over={!!says?.over} canEdit={canEdit} place={stopPlace(stop, en)} onDone={() => markDone(stop)} />
             ) : (
               <PaperButton tone="gold" onClick={rest!.step.go}>
                 {rest!.step.label}
@@ -161,7 +160,7 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
       >
         {stop ? (
           <>
-            <Kick tint={says?.over ? undefined : here ? `since ${fmtTime(stop.time)}` : <Countdown minutes={today.at.wait} />}>{says?.kick}</Kick>
+            <Kick tint={says?.over || here ? undefined : <Countdown minutes={today.at.wait} />}>{says?.kick}</Kick>
             <h3 className="pp-tk-title" dir="auto">
                 {stopPlace(stop, en)}
               </h3>
@@ -171,11 +170,12 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
                 </p>
               )}
             {says?.closes && <Closes stop={stop} />}
+            {next && <p className="pp-note hm-next">{next.text}</p>}
             <Facts
               items={[
                 { label: "Time", value: oneLine(fmtTime(stop.time)) },
                 // Left out when Orbit can't know it: the day's first stop, a stop without a pin
-                ...(today.leg ? [{ label: "Distance", value: oneLine(fmtKm(today.leg.km, today.leg.estimated, unit)) }] : []),
+                ...(leg ? [{ label: here ? "To next" : "Distance", value: oneLine(fmtKm(leg.km, leg.estimated, unit)) }] : []),
                 { label: "Stop", value: oneLine(`${today.index + 1} of ${today.stops.length}`) },
               ]}
             />
@@ -252,6 +252,9 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
   const says = stop && ticketSays(stop, here, nowMin, canEdit, earlier);
   const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
   const note = stop ? stopNote(stop, en) : "";
+  const next = here ? nextUp(shown, now, en) : null;
+  // The way to a stop is news only while the group still has to go it
+  const leg = here ? next?.leg : earlier ? null : today.leg;
   const places = placesOf(trip);
   const span = tripSpan(trip);
   return (
@@ -290,7 +293,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
         stub={
           <div className="pp-acts">
             {stop ? (
-              <StopButtons stop={stop} over={!!says?.over} canEdit={canEdit} place={stopPlace(stop, en)} onDone={() => markDone(stop)} />
+              <StopButtons stop={stop} here={here} next={next} over={!!says?.over} canEdit={canEdit} place={stopPlace(stop, en)} onDone={() => markDone(stop)} />
             ) : (
               <PaperButton tone="gold" onClick={rest!.step.go}>
                 {rest!.step.label}
@@ -310,8 +313,8 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
                 {stopPlace(stop, en)}
               </h3>
               <p className="pp-note">
-                {here && !says?.over ? `Since ${fmtTime(stop.time)}` : fmtTime(stop.time)}
-                {today.leg && `, ${fmtKm(today.leg.km, today.leg.estimated, unit)}`}
+                {fmtTime(stop.time)}
+                {!here && leg && `, ${fmtKm(leg.km, leg.estimated, unit)}`}
               </p>
               {note && (
                 <p className="pp-note line-clamp-2" dir="auto">
@@ -319,6 +322,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
                 </p>
               )}
               {says?.closes && <Closes stop={stop} />}
+              {next && <p className="pp-note hm-next">{next.text}</p>}
             </>
           ) : (
             <>
