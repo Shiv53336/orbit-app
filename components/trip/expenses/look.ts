@@ -1,9 +1,8 @@
 import type { CSSProperties } from "react";
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/types";
 
-/** Orbit's own drawing for each type of expense (public/art, made for this app: no credit needed). Each says its type anywhere in the world. */
-export const CATEGORY_ART: Record<ExpenseCategory, string> = {
-  Food: "/art/cost-food.jpg",
+/** Orbit's own drawing for each type of expense (public/art, made for this app: no credit needed). Each says its type anywhere in the world; food is drawn as it is where the trip is (lib/stopArt.ts mealArt). */
+export const CATEGORY_ART: Record<Exclude<ExpenseCategory, "Food">, string> = {
   Stay: "/art/cost-stay.jpg",
   Travel: "/art/cost-travel.jpg",
   Tickets: "/art/cost-tickets.jpg",

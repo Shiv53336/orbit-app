@@ -7,30 +7,24 @@ import type { BadgeColor, ChipTone, ExpenseCategory, MemberColor, VaultCategory 
 // (members, trip badges, expense categories, document bands). Status colours never come from
 // here: they use the tokens in globals.css (success, danger, live).
 
-/** White letters stand on these, small ones too: each is dark enough for them (4.5 to 1, lib/theme.test.ts) */
-export const MEMBER_COLOR_CLASS: Record<MemberColor, string> = {
-  indigo: "bg-orbit-600 text-white",
-  violet: "bg-violet-600 text-white",
-  sky: "bg-sky-700 text-white",
-  rose: "bg-rose-600 text-white",
-  amber: "bg-amber-700 text-white",
-  emerald: "bg-emerald-700 text-white",
-  pink: "bg-pink-600 text-white",
+/**
+ * Each person's own colour, the same on every screen, in both themes and in the trip video: the soft set of the paper
+ * look. White letters stand on these, small ones too: each is dark enough for them (4.5 to 1, lib/theme.test.ts).
+ */
+export const MEMBER_HEX: Record<MemberColor, string> = {
+  indigo: "#3f5a8a",
+  violet: "#6a4a8c",
+  sky: "#1f6480",
+  rose: "#8d3a4d",
+  amber: "#9a5a14",
+  emerald: "#1d6b4a",
+  pink: "#8c3a72",
   // Stored name kept for older trips; the colour is no longer teal
-  teal: "bg-orange-700 text-white",
+  teal: "#7a4a2e",
 };
 
-/** The same colours where there are no classes: the trip video, painted on a canvas */
-export const MEMBER_HEX: Record<MemberColor, string> = {
-  indigo: "#1F3A68",
-  violet: "#7F22FE",
-  sky: "#0069A8",
-  rose: "#EC003F",
-  amber: "#BB4D00",
-  emerald: "#007A55",
-  pink: "#E60076",
-  teal: "#CA3500",
-};
+/** The colour of a person who may have left the trip, or was saved with a colour this version doesn't know */
+export const memberHex = (color?: MemberColor): string => (color && MEMBER_HEX[color]) || MEMBER_HEX.indigo;
 
 export const CATEGORY_STYLE: Record<ExpenseCategory, { icon: IconName; bar: string; soft: string }> = {
   "Fuel & FASTag": { icon: "fuel", bar: "bg-amber-500", soft: "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300" },

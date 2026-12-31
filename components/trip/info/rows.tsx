@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
-import type { Member, MemberColor } from "@/lib/types";
+import { memberHex } from "@/lib/theme";
+import type { Member } from "@/lib/types";
 import { initialOf } from "../../ui/Avatar";
 import { Icon, type IconName } from "../../ui/Icon";
 import { OVERLAY_ROOT_ID } from "../../ui/Sheet";
@@ -9,12 +10,9 @@ import { cn } from "../../ui/cn";
 import { useFit } from "../../ui/useFit";
 import "./info.css";
 
-/** The paper look's own shade for each person's colour */
-const SHADE: Record<MemberColor, string> = { indigo: "--in-a0", rose: "--in-a1", emerald: "--in-a2", amber: "--in-a3", violet: "--in-a4", sky: "--in-a5", pink: "--in-a6", teal: "--in-a7" };
-
 export function Face({ member, text, small, className }: { member: Pick<Member, "name" | "color">; /** Instead of the initial, such as "+12" */ text?: string; small?: boolean; className?: string }) {
   return (
-    <span aria-hidden className={cn("in-av", small && "in-av-s", className)} style={{ "--av": `var(${SHADE[member.color] ?? "--in-a0"})` } as CSSProperties}>
+    <span aria-hidden className={cn("in-av", small && "in-av-s", className)} style={{ "--av": memberHex(member.color) } as CSSProperties}>
       {text ?? initialOf(member.name)}
     </span>
   );

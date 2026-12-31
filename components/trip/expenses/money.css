@@ -480,31 +480,9 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--mn-who, #3f5a8a);
   color: #fff;
   font-size: 0.9375rem;
   font-weight: 700;
-}
-.mn-av[data-c="violet"] {
-  --mn-who: #6a4a8c;
-}
-.mn-av[data-c="sky"] {
-  --mn-who: #2f6787;
-}
-.mn-av[data-c="rose"] {
-  --mn-who: #8d3a4d;
-}
-.mn-av[data-c="amber"] {
-  --mn-who: #9a5a14;
-}
-.mn-av[data-c="emerald"] {
-  --mn-who: #1d6b4a;
-}
-.mn-av[data-c="pink"] {
-  --mn-who: #96407c;
-}
-.mn-av[data-c="teal"] {
-  --mn-who: #a04a22;
 }
 
 /* ---------- Balances ---------- */

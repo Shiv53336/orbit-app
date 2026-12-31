@@ -76,7 +76,7 @@ describe("trip video storyboard", () => {
     const [sri, own] = s.days[0].photos;
     expect(sri).toMatchObject({ name: "Chandrapur", number: 2 });
     expect(sri.photos.map((p) => p.id)).toEqual(["p2", "p1", "p3"]);
-    expect(sri.photos[0]).toMatchObject({ caption: "Darshan", by: { initial: "P", name: "Priya", color: "#EC003F" }, time: "11:15 AM" });
+    expect(sri.photos[0]).toMatchObject({ caption: "Darshan", by: { initial: "P", name: "Priya", color: "#8d3a4d" }, time: "11:15 AM" });
     expect(own).toMatchObject({ name: "", photos: [{ id: "p5" }] });
     expect(s.totals).toMatchObject({ km: 288, minutes: 390, stops: 3, planned: 3, photos: 4, days: 1 });
     expect(s.days[0].at).toEqual([0, 1, 2]);

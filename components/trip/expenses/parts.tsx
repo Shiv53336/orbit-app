@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { formerNames, memberNow } from "@/lib/money";
 import { shortNames } from "@/lib/moneyView";
-import { aroundOf, filedArt, stopArt } from "@/lib/stopArt";
-import { expenseCategoryLabel } from "@/lib/theme";
+import { aroundOf, filedArt, mealArt, stopArt } from "@/lib/stopArt";
+import { expenseCategoryLabel, memberHex } from "@/lib/theme";
 import type { Expense, Member } from "@/lib/types";
 import { Img } from "../../paper";
 import { initialOf } from "../../ui/Avatar";
@@ -16,7 +16,7 @@ import { CATEGORY_ART } from "./look";
 /** A person's initial on their own colour. Decoration: the name is always beside it. */
 export function Face({ member, name }: { member: Member | undefined; name?: string }) {
   return (
-    <span className="mn-av" data-c={member?.color} aria-hidden>
+    <span className="mn-av" style={{ background: memberHex(member?.color) }} aria-hidden>
       {initialOf(member?.name ?? name ?? "?")}
     </span>
   );
@@ -69,11 +69,12 @@ export function useExpenseArt(): (e: Expense) => string | null {
   }, [trip, stops]);
 }
 
-/** The square picture of an expense or of a type of expense. */
+/** The square picture of an expense or of a type of expense: food looks as it does where the trip is. */
 export function Picture({ category, art, className }: { category: Expense["category"]; art?: string | null; className?: string }) {
+  const { trip } = useTripData();
   return (
     <span className={cn("pp-thumb", className)} aria-hidden>
-      <Img sources={[art ?? CATEGORY_ART[category] ?? CATEGORY_ART.Misc]} />
+      <Img sources={[art ?? (category === "Food" ? mealArt(trip) : CATEGORY_ART[category]) ?? CATEGORY_ART.Misc]} />
     </span>
   );
 }
