@@ -181,6 +181,11 @@
   --color-art-grey: #5b6780;
 }
 
+/* The map with a pin is painted on pale paper: in the dark it has its own copy (scripts/draw-stops.mjs) */
+.dark img[src$="/art/own-stop.jpg"] {
+  content: url("/art/own-stop-dark.jpg");
+}
+
 /* Dark mode: the mid blue is a button colour. As text on a card it is only 3.7:1, so links take the light blue (8:1) */
 .dark :is(.text-orbit-600, .text-orbit-500, .hover\:text-orbit-600:hover) {
   color: var(--color-orbit-300);
