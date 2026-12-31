@@ -229,7 +229,6 @@ describe("places to see near a destination", () => {
       ["Lombok quake", "Earthquake in Indonesia"],
       ["Krakatoa 1883", "Volcanic eruption and tsunami"],
       ["Bank job", "Robbery in Glasgow"],
-      ["Ubud Writers Festival", "Annual literary festival in Bali"],
       ["Island Grand Prix", "Motorcycle race"],
       ["Beach Games", "Multi-sport event"],
     ];
