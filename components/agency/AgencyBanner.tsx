@@ -47,15 +47,22 @@ const and = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names
  * A traveller's phone gets only their own part of the payments and answers (lib/agencyPrivate.ts), and nothing here
  * reads another traveller's. Whoever runs the trip sees on their own Plan what everyone gets; with "See it as a
  * traveller" they see one traveller's rows as that traveller does (see/Look.tsx), and can change nothing.
- * `rateAbove`: the Plan already shows <RateTicket> as the trip's own ticket.
+ * `rateAbove`: the Plan already shows <RateTicket> as the trip's own ticket. `children`: where the group meets today,
+ * under the message, which is the one thing nobody may miss.
  */
-export function AgencyBanner({ rateAbove }: { rateAbove?: boolean } = {}) {
+export function AgencyBanner({ rateAbove, children }: { rateAbove?: boolean; children?: ReactNode }) {
   const { trip } = useTripData();
   // A part of its own, so a trip among friends never opens a safety file it does not have
-  return trip.agency ? <Banner agency={trip.agency} rateAbove={rateAbove} /> : null;
+  return trip.agency ? (
+    <Banner agency={trip.agency} rateAbove={rateAbove}>
+      {children}
+    </Banner>
+  ) : (
+    children
+  );
 }
 
-function Banner({ agency, rateAbove }: { agency: TripAgency; rateAbove?: boolean }) {
+function Banner({ agency, rateAbove, children }: { agency: TripAgency; rateAbove?: boolean; children?: ReactNode }) {
   const { trip, user, me, docs, photos } = useTripData();
   const [ui] = useTripUI(trip.id);
   const now = useNow(60_000);
@@ -152,6 +159,7 @@ function Banner({ agency, rateAbove }: { agency: TripAgency; rateAbove?: boolean
     return (
       <div className="see">
         {message}
+        {children}
         <SeeBox label={`Trip by ${agency.name}`}>{agencyRow(leaders.length ? `Your travellers see this name, and ${and(leaders.map((m) => greetName(m.name)))} as tour leader${leaders.length === 1 ? "" : "s"}` : "Your travellers see this name")}</SeeBox>
         {known}
       </div>
@@ -201,6 +209,7 @@ function Banner({ agency, rateAbove }: { agency: TripAgency; rateAbove?: boolean
     <div className="see">
       {as}
       {message}
+      {children}
       {before && todo}
       <SeeBox title="Yours">
         {rooms.map((r) => (

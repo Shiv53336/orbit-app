@@ -209,8 +209,7 @@ export function ItineraryTab() {
                     onChange={(v) => setEn(v === "en")}
                   />
                 )}
-                {today !== null && <TodayMeetingPoint day={today} onMap={() => openMap(today)} />}
-                <AgencyBanner rateAbove={!!rate} />
+                <AgencyBanner rateAbove={!!rate}>{today !== null && <TodayMeetingPoint day={today} onMap={() => openMap(today)} />}</AgencyBanner>
                 {/* During the trip today's plan comes first */}
                 {today === null && <NotifyCard />}
               </div>
