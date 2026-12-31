@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { splitByDefault } from "@/lib/agency";
+import { newSplit } from "@/lib/agency";
 import { amountMarks, rawAmount, readableAmount } from "@/lib/amountInput";
 import { track } from "@/lib/analytics";
 import { dayDate, tripPhase } from "@/lib/dates";
@@ -93,8 +93,7 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
     Object.fromEntries(trip.members.map((m) => [m.id, expense?.exactShares?.[m.id] ? paiseToInput(expense.exactShares[m.id]) : ""])),
   );
   const [units, setUnits] = useState<Record<string, number>>(() => {
-    // A new expense on an agency trip starts between the travellers, without the agency's own people
-    const startIn = splitByDefault(trip);
+    const startIn = newSplit(trip, me.id);
     const among = (expense?.splitAmong ?? []).filter((id) => trip.members.some((m) => m.id === id));
     return Object.fromEntries(
       trip.members.map((m) => {
@@ -108,7 +107,8 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
   /** Minus and plus for each person, instead of who is in and who is not */
   const [steps, setSteps] = useState(() => Object.values(units).some((n) => n > 1));
   const big = trip.members.length > BIG;
-  const [listed, setListed] = useState(!big);
+  // On an agency trip a new one is only for this person: the names are there to add who shares it
+  const [listed, setListed] = useState(!big || (!expense && !!trip.agency));
   const [receipt, setReceipt] = useState<{ blob: Blob; bytes: number } | null>(null);
   const [dropReceipt, setDropReceipt] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -273,7 +273,7 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
   // Whole coins may leave some people one paisa more than others: "about" then, never a rounded figure as if it were exact
   const each = Object.values(unitShares);
   const eachText = each.length && Math.min(...each) > 0 ? `${Math.min(...each) === Math.max(...each) ? "" : "about "}${fm(Math.min(...each))} each` : "";
-  const splitTitle = mode === "exact" ? "Split by exact amounts" : !totalUnits ? "Split between" : even ? `Split between ${unitRows.length}${eachText ? `, ${eachText}` : ""}` : `Split by shares, ${totalUnits} in all`;
+  const splitTitle = mode === "exact" ? "Split by exact amounts" : !totalUnits ? "Split between" : unitRows.length === 1 ? `Only for ${names.you(unitRows[0][0])}` : even ? `Split between ${unitRows.length}${eachText ? `, ${eachText}` : ""}` : `Split by shares, ${totalUnits} in all`;
   const cta = busy ? "Saving" : unusual && bigOk === paise ? `Tap again to save ${fm(paise)}` : `${expense ? "Save" : "Add"} ${paise ? fm(paise) : "expense"}`;
   const grouped = trip.members.length > 8;
   // Tapping changes an expense as much as typing does: closing asks about both

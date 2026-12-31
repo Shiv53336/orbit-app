@@ -526,13 +526,20 @@ export function isGuest(trip: Pick<Trip, "members" | "agency" | "ownerId">, memb
 }
 
 /**
- * Who a new expense is split between to begin with. On an agency trip that is the travellers: the agency and
- * its tour leaders have no Expenses tab and are not part of the clients' shared costs, so they start out of
- * the split (anyone can still be put in). On a friends trip it is everyone.
+ * Who shares a trip's costs. On an agency trip that is the travellers: the agency and its tour leaders have no
+ * Expenses tab and are not part of the clients' shared costs. On a friends trip it is everyone.
  */
 export function splitByDefault(trip: Pick<Trip, "members" | "agency" | "ownerId">): Set<string> {
   const among = trip.agency ? guests(trip) : trip.members;
   return new Set((among.length ? among : trip.members).map((m) => m.id));
+}
+
+/**
+ * Who a new expense is split between to begin with. Friends share: everyone. The travellers of an agency don't know
+ * each other, so there it is only for the person who adds it, until they pick who shares it.
+ */
+export function newSplit(trip: Pick<Trip, "members" | "agency" | "ownerId">, meId: string): Set<string> {
+  return trip.agency ? new Set([meId]) : splitByDefault(trip);
 }
 
 export function rollCallState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "rollCall">): { here: Member[]; missing: Member[]; total: number } {

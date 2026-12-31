@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asTravellerView, agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyExtras, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, splitByDefault, ticketsFor, tripsToRefresh, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
+import { asTravellerView, agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyExtras, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, newSplit, splitByDefault, ticketsFor, tripsToRefresh, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
 import type { Member, Trip } from "./types";
 
 const m = (id: string, name: string, userId: string | null, role: Member["role"] = "member"): Member => ({ id, name, color: "indigo", userId, role });
@@ -132,15 +132,18 @@ describe("copying an earlier trip", () => {
   });
 });
 
-describe("who a new expense starts split between", () => {
+describe("who shares a trip's costs, and who a new expense starts with", () => {
   const m = (id: string, userId: string | null): Member => ({ id, name: id, color: "indigo", userId, role: "member" });
   it("on an agency trip: the travellers, without the agency and its tour leaders", () => {
     const trip = { ownerId: "agency", agency: { ownerId: "agency", name: "Sahyadri", leaders: ["lead"] }, members: [m("m0", "agency"), m("m1", "lead"), m("m2", "asha"), m("m3", null)] } as unknown as Trip;
     expect([...splitByDefault(trip)].sort()).toEqual(["m2", "m3"]);
+    // They don't know each other: a new expense is only for the one who adds it
+    expect([...newSplit(trip, "m2")]).toEqual(["m2"]);
   });
   it("on a friends trip: everyone", () => {
     const trip = { ownerId: "asha", members: [m("m1", "asha"), m("m2", "ravi"), m("m3", null)] } as unknown as Trip;
     expect([...splitByDefault(trip)].sort()).toEqual(["m1", "m2", "m3"]);
+    expect([...newSplit(trip, "m1")].sort()).toEqual(["m1", "m2", "m3"]);
   });
 });
 
