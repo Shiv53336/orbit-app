@@ -151,9 +151,9 @@ export function VaultTab() {
         ) : next ? (
           <NextPaperTicket key={next.doc.id} next={next} now={now} here={isHere(next.doc)} onShow={setView} />
         ) : linkedSome ? (
-          <QuietTicket title="No tickets left to show" note="Your other papers are below." action="Add a ticket" onAdd={() => setAdd({})} />
+          <QuietTicket title="Nothing left to show" note="Your papers are below." action="Add a paper" onAdd={() => setAdd({})} />
         ) : (
-          <QuietTicket title="No ticket to show next" note="Link a paper to a stop on the plan, and it comes up here when you need it." action="Add a ticket" onAdd={() => setAdd({})} />
+          <QuietTicket title="Nothing to show next" note="Link a paper to a stop on the plan, and it comes up here when you need it." action="Add a paper" onAdd={() => setAdd({})} />
         )}
 
         <MissingTickets stops={stops} now={now} onAdd={(b) => setAdd({ title: b.title, category: b.category, stopId: b.stopId && stops.has(b.stopId) ? b.stopId : null, day: b.day, bookingId: b.id })} />
@@ -175,10 +175,10 @@ export function VaultTab() {
         )}
 
         {(n > 1 || (n === 1 && !next)) && (
-          <section ref={wallet} aria-label="In your wallet" className="vt-wallet">
+          <section ref={wallet} aria-label="Your papers" className="vt-wallet">
             <div className="vt-sec">
               <PaperHead
-                title="In your wallet"
+                title="Your papers"
                 side={
                   <button
                     type="button"

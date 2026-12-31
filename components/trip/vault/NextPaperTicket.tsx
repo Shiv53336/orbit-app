@@ -74,7 +74,7 @@ export function NextPaperTicket({ next, now, here, onShow }: { next: NextPaper<T
         loud && (
           <button type="button" onClick={() => onShow(d)} aria-label={`${what} ${code}. Show it full screen`} className="vt-now-code">
             <FitCode code={code} />
-            {d.file && here && <small>Tap to show the ticket full screen</small>}
+            {d.file && here && <small>Tap to show it full screen</small>}
           </button>
         )
       )}

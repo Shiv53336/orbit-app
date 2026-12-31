@@ -36,9 +36,10 @@ const drafts = new Map<string, string>();
 
 /**
  * A checklist: tick what is done, tap the words for more, and the last row adds the next thing. `only`: the lines to
- * show ("Just me", and not the urgent ones, which have a red card); the count is always of all of them.
+ * show ("Just me", and not the urgent ones, which have a red card: `hasCard`). The count is of everybody's lines here,
+ * without those on a red card.
  */
-export function ListCard({ name, items, only, none, unfold, onTick, onAdd, onOpen, onManage }: { name: string; items: ChecklistItem[]; only: (i: ChecklistItem) => boolean; /** What to say when nothing is left to show */ none: string; /** See GroupCard */ unfold?: number; onTick: (item: ChecklistItem, done: boolean) => void; onAdd: (text: string) => void; onOpen: (item: ChecklistItem) => void; /** Rename or remove the list; not for someone whose list it isn't */ onManage?: () => void }) {
+export function ListCard({ name, items, only, hasCard, none, unfold, onTick, onAdd, onOpen, onManage }: { name: string; items: ChecklistItem[]; only: (i: ChecklistItem) => boolean; hasCard: (i: ChecklistItem) => boolean; /** What to say when nothing is left to show */ none: string; /** See GroupCard */ unfold?: number; onTick: (item: ChecklistItem, done: boolean) => void; onAdd: (text: string) => void; onOpen: (item: ChecklistItem) => void; /** Rename or remove the list; not for someone whose list it isn't */ onManage?: () => void }) {
   const { trip, canEdit: editsPlan } = useTripData();
   const canEdit = editsPlan || !trip.agency;
   const link = useItemLink();
@@ -54,6 +55,7 @@ export function ListCard({ name, items, only, none, unfold, onTick, onAdd, onOpe
   }
   const list = useRef<HTMLUListElement>(null);
   const done = items.filter((i) => i.done).length;
+  const above = items.filter(hasCard).length;
   // What is done goes to the end; within that, the order it was added
   const sorted = useMemo(() => [...items].sort((a, b) => Number(a.done) - Number(b.done) || a.createdAt - b.createdAt), [items]);
   const [steady, hold] = useSteady(sorted);
@@ -61,7 +63,7 @@ export function ListCard({ name, items, only, none, unfold, onTick, onAdd, onOpe
   useFlip(list, [shown.map((i) => i.id).join("|")]);
 
   return (
-    <GroupCard title={name} done={done} total={items.length} startFolded={done === items.length} unfold={unfold}>
+    <GroupCard title={name} done={done} total={items.length - above} above={above} startFolded={done === items.length} unfold={unfold}>
       <ul ref={list}>
         {shown.map((item) => {
           const sub = [canEdit ? doneByWords(trip, item) : "", item.staff ? "Only for us" : "", link(item)].filter(Boolean).join(", ");

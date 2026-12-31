@@ -31,6 +31,17 @@ export function todoHeading({ total, left }: { total: number; left: number }): s
   return left ? `${left} ${left === 1 ? "thing" : "things"} left` : "All set";
 }
 
+/**
+ * What stands beside the name of a group: how much of what is listed under it is done. `above`: how many of its tasks
+ * are urgent. They have a red card over the lists and are not under the name, so they are not counted here, and
+ * nothing is called done while one is open.
+ */
+export function groupCount(done: number, listed: number, above = 0): { text: string; all: boolean } {
+  if (!listed) return { text: "", all: false };
+  const all = done === listed && !above;
+  return { text: all ? "All done" : `${done} of ${listed}`, all };
+}
+
 export type PunchMark = "hole" | "open" | "urgent";
 
 /**

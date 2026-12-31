@@ -75,20 +75,20 @@ function PackBody() {
   const title: Record<PartId, string> = {
     map: "Map of the trip's area",
     plan: `Plan for ${plural(trip.days.length, "day")}`,
-    tickets: parts.tickets.count ? plural(parts.tickets.count, "ticket or document", "tickets and documents") : "Tickets and documents",
+    tickets: parts.tickets.count ? plural(parts.tickets.count, "paper") : "Papers",
     contacts: trip.agency ? "Contacts and leader's pack" : "Emergency contacts",
   };
   const detail: Record<PartId, string> = {
     map: parts.map.status === "none" ? "No stop has a map location yet" : `Roads, paths and place names${parts.map.total != null && parts.map.status !== "unavailable" ? ` · ${parts.map.estimated ? "about " : ""}${formatBytes(parts.map.total)}` : ""}`,
     plan: `${routes.legs ? `Every stop, with ${routes.saved} of ${plural(routes.legs, "drive")} drawn on the map` : "Every day and stop"}${lookedNear ? ` · places near ${plural(lookedNear, "stop")}` : ""}`,
-    tickets: parts.tickets.status === "none" ? "Nothing in the vault yet" : `From the vault · ${formatBytes(parts.tickets.total ?? 0)}`,
+    tickets: parts.tickets.status === "none" ? "Nothing in the Vault yet" : `From the Vault · ${formatBytes(parts.tickets.total ?? 0)}`,
     contacts: parts.contacts.status === "none" ? "None added yet" : plural(parts.contacts.count ?? 0, "number") + " to call",
   };
 
   async function remove() {
     const ok = await confirmAction({
       title: "Remove this trip pack?",
-      message: `The saved map and the pack's copy of the plan leave this phone${packBytes({ tripId: trip.id, tripName: trip.name, endISO: "", state }) > 0 ? `, freeing ${formatBytes(packBytes({ tripId: trip.id, tripName: trip.name, endISO: "", state }))}` : ""}. Your trip, tickets and photos stay as they are.`,
+      message: `The saved map and the pack's copy of the plan leave this phone${packBytes({ tripId: trip.id, tripName: trip.name, endISO: "", state }) > 0 ? `, freeing ${formatBytes(packBytes({ tripId: trip.id, tripName: trip.name, endISO: "", state }))}` : ""}. Your trip, papers and photos stay as they are.`,
       confirmLabel: "Remove",
       danger: true,
     });

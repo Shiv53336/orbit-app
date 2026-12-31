@@ -250,7 +250,7 @@ export function MoreFields({ f, stop, toDay, checkPin, near }: { f: ReturnType<t
       </div>
 
       <div>
-        <span className="pl-lab">Tickets for this stop</span>
+        <span className="pl-lab">Papers for this stop</span>
         {f.linked.map((d) => {
           const off = f.unlink.includes(d.id);
           return (
@@ -268,7 +268,7 @@ export function MoreFields({ f, stop, toDay, checkPin, near }: { f: ReturnType<t
         })}
         {attachable.length > 0 ? (
           <span className="relative block">
-            <select value={f.attach} onChange={(e) => f.setAttach(e.target.value)} aria-label="Attach a ticket from the Vault" className={cn("pl-wf", !f.attach && "!text-muted")}>
+            <select value={f.attach} onChange={(e) => f.setAttach(e.target.value)} aria-label="Attach a paper from the Vault" className={cn("pl-wf", !f.attach && "!text-muted")}>
               <option value="">{f.linked.length ? "Add another from the Vault" : "Add one from the Vault"}</option>
               {attachable.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -279,7 +279,7 @@ export function MoreFields({ f, stop, toDay, checkPin, near }: { f: ReturnType<t
             <Icon name="chevronDown" className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted pointer-events-none" strokeWidth={1.9} />
           </span>
         ) : (
-          !f.linked.length && <p className="pl-p mx-1">Add tickets in the Vault, then link them here.</p>
+          !f.linked.length && <p className="pl-p mx-1">Add papers in the Vault, then link them here.</p>
         )}
       </div>
     </div>

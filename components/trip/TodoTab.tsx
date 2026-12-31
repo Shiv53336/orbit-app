@@ -189,7 +189,8 @@ export function TodoTab() {
   const openItem = savedLines.find((i) => i.id === itemId);
   const link = useItemLink();
   // The red cards have what is urgent; under "Just me" the rest is what this person is on
-  const inList = (i: ChecklistItem) => (over || !isUrgentItem(i)) && forMe(i);
+  const hasCard = (i: ChecklistItem) => !over && isUrgentItem(i);
+  const inList = (i: ChecklistItem) => !hasCard(i) && forMe(i);
   const gone = (h: number) => {
     room.current = h;
     setStamp(null);
@@ -248,7 +249,7 @@ export function TodoTab() {
             </div>
           )}
           {bookings.length > 0 && (
-            <GroupCard title="Bookings" done={bookings.filter((b) => bookingStatus(b) === "booked").length} total={bookings.length} unfold={unfoldOf(BOOKINGS)}>
+            <GroupCard title="Bookings" done={inOrder.filter((b) => bookingStatus(b) === "booked").length} total={inOrder.length} above={urgent.length} unfold={unfoldOf(BOOKINGS)}>
               {rows.length ? (
                 <ul ref={list}>
                   {rows.map((b) => (
@@ -278,7 +279,8 @@ export function TodoTab() {
               name={name}
               items={items}
               only={inList}
-              none={items.some((i) => !over && isUrgentItem(i) && forMe(i)) ? "What is urgent is at the top." : NONE_MINE}
+              hasCard={hasCard}
+              none={items.some((i) => hasCard(i) && forMe(i)) ? "What is urgent is at the top." : NONE_MINE}
               unfold={unfoldOf(name)}
               onTick={tick}
               onAdd={(t) => addToList(name, t)}

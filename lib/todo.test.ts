@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { forgetDateStyle } from "./dates";
-import { guessCategory, hotelIn, isUrgent, neededBy, percentDone, punchMarks, todoCount, todoHeading, listChoices } from "./todo";
+import { groupCount, guessCategory, hotelIn, isUrgent, neededBy, percentDone, punchMarks, todoCount, todoHeading, listChoices } from "./todo";
 import type { Stop, Trip } from "./types";
 
 const stop = (id: string, time: string, extra: Partial<Stop> = {}): Stop => ({ id, time, place: id, note: "", ...extra });
@@ -20,6 +20,14 @@ afterAll(() => {
 });
 
 describe("to-do list", () => {
+  it("counts under a name only what is listed there, without what is on a red card above", () => {
+    // Four bookings, one of them urgent: three rows
+    expect(groupCount(1, 3, 1)).toEqual({ text: "1 of 3", all: false });
+    // The urgent one is all that is left: the list is not done yet
+    expect(groupCount(3, 3, 1)).toEqual({ text: "3 of 3", all: false });
+    expect(groupCount(4, 4)).toEqual({ text: "All done", all: true });
+    expect(groupCount(0, 0, 2)).toEqual({ text: "", all: false });
+  });
   it("counts bookings and checklist items together", () => {
     const bookings = [
       { tag: "Urgent", booked: false },

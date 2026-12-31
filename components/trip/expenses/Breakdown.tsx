@@ -47,7 +47,8 @@ export function Breakdown({ ledger, cur, onCategory }: { ledger: Ledger; cur: Cu
   const whole = (n: number) => fm(Math.round(n / 100) * 100);
   const facts = [
     { k: solo ? "Spent" : "Your share", v: fm(ledger.shares[me.id] ?? 0) },
-    { k: phase.phase === "live" ? "A day, so far" : "A day", v: whole(aDay) },
+    // Beside "Your share", which is one person's: this one is everybody's money
+    { k: !solo ? "Group, a day" : phase.phase === "live" ? "A day, so far" : "A day", v: whole(aDay) },
   ];
 
   const figures = useFit<HTMLDivElement>(facts[0].v, facts[1].v);
