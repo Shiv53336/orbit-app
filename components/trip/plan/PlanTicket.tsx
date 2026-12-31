@@ -73,7 +73,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
         stub={
           <div className="pp-acts">
             {at && (
-              <PaperButton tone="gold" onClick={() => acts.pick(at)}>
+              <PaperButton tone="gold" data-tip="start" onClick={() => acts.pick(at)}>
                 Pick sights
               </PaperButton>
             )}

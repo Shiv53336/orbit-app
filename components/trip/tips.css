@@ -50,6 +50,11 @@
   align-items: flex-start;
   animation: tp-up 0.42s cubic-bezier(0.3, 1.25, 0.4, 1) both;
 }
+/* It has its size before it is shown (Tips.tsx) */
+.tp-friend[data-wait] {
+  visibility: hidden;
+  animation: none;
+}
 .tp-friend > img {
   flex: none;
   width: 106px;
@@ -116,6 +121,17 @@
   font-size: 1rem;
   font-weight: 700;
   pointer-events: auto;
+}
+/* Large text: the words take the friend's place too, so that they and Skip stay on the screen */
+[data-big] .tp-friend {
+  padding-left: 14px;
+}
+[data-big] :is(.tp-friend > img, .tp-words > p::before) {
+  display: none;
+}
+/* The light round it says where the focus is */
+[data-tip-lit]:focus-visible {
+  outline: none !important;
 }
 /* The last word stands over the tabs, in the way of nothing */
 .tp-bye {

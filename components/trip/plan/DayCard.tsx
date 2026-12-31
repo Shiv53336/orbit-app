@@ -123,7 +123,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   const adds = !all.length && canEdit;
   const pickHere = canEdit && !!stay && online && dayNum === stay.range.from && !all.length;
   return (
-    <section data-day={dayNum} data-state={state} aria-labelledby={`day-h-${dayNum}`} className="pl-day">
+    <section data-day={dayNum} data-state={state} data-closed={(n > 0 && !open) || undefined} aria-labelledby={`day-h-${dayNum}`} className="pl-day">
       <div className="pl-dh">
         {/* The date: a tap shows just this day (or every day again) */}
         <button type="button" onClick={() => list.only(dayNum)} aria-pressed={only} aria-label={only ? "Show all days" : `Show only Day ${dayNum}, ${p.date}`} className="pl-dt">

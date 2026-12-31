@@ -29,7 +29,11 @@ export interface TipTrip {
   joined: boolean;
 }
 
-const DAY = `[data-day]:not([data-state="done"]) .pl-dh`;
+/** A day that is folded, with stops in it: the one that is open already shows them */
+const DAY = `[data-closed]:not([data-state="done"]) .pl-dh`;
+
+/** The gold button on the ticket of an empty plan: the sights near it, or without a place the import (plan/PlanTicket.tsx) */
+const GOLD = ['[data-tip="start"]', '[data-tip="import"]', ".pp-add"];
 
 export function tipsFor(t: TipTrip): Tip[] {
   const all: (Tip | false)[] =
@@ -42,14 +46,18 @@ export function tipsFor(t: TipTrip): Tip[] {
         ]
       : [
           t.planned && { id: "day", say: "Tap a day to see its stops.", tab: "itinerary", at: [DAY] },
-          t.canEdit && (t.planned ? { id: "add", say: "Something missing? Add it here.", tab: "itinerary", at: ['[data-tip="add"]', ".pp-add"] } : { id: "add", say: "Start here. Add your first stop.", tab: "itinerary", at: [DAY, ".pp-add"] }),
+          t.canEdit && (t.planned ? { id: "add", say: "Something missing? Add it here.", tab: "itinerary", at: ['[data-tip="add"]', ".pp-add"] } : { id: "add", say: "Start here.", tab: "itinerary", at: GOLD }),
           t.canEdit && !t.joined && { id: "ask", say: "Bring everyone in. They see the same plan.", tab: "itinerary", at: ['[data-tip="invite"]'] },
           { id: "split", say: "Paid for lunch? Orbit splits it.", at: ['[data-tab="expenses"]'] },
         ];
   return all.filter((x) => !!x);
 }
 
-export const LAST_WORDS: Record<TipSet, string> = { trip: "You’re ready to go!", agency: "Ready for your next group!" };
+/** What the friend says at the end. A tip is done once its button was tapped, so the plan can still be empty: then nobody is ready */
+export function lastWords({ set, canEdit, planned }: Pick<TipTrip, "set" | "canEdit" | "planned">): string {
+  if (!planned) return !canEdit ? "The plan is on its way." : set === "agency" ? "Add a plan when you’re ready." : "Add a stop when you’re ready.";
+  return set === "agency" ? "Ready for your next group!" : "You’re ready to go!";
+}
 
 const KEY = "orbit.v1.tips";
 /** What this phone knows: "seen", or the tips already tapped, to go on from there */
@@ -79,9 +87,38 @@ export interface Box {
   height: number;
 }
 
-/** Where the friend stands: under what is lit, or over it (from the foot of the screen up, as words grow) when there is no room below */
-export function friendAt(lit: Box, screen: number, friend: number): { top: number } | { bottom: number } {
-  const gap = 18;
-  const under = lit.top + lit.height + gap;
-  return under + friend <= screen - 8 ? { top: under } : { bottom: screen - lit.top + gap };
+/** A stretch of the screen, from the top down */
+export interface Room {
+  top: number;
+  bottom: number;
+}
+
+/** Between the light and the friend, and between either and the edge of its room */
+const GAP = 18;
+const EDGE = 8;
+
+/** Nothing lies over it. A thing taller than its room is as clear as it gets with its top in view */
+export const isClear = (lit: Box, page: Room): boolean => lit.top >= page.top - 1 && (lit.top + lit.height <= page.bottom + 1 || (lit.height > page.bottom - page.top && lit.top <= page.top + EDGE));
+
+const under = (lit: Box) => lit.top + lit.height + GAP;
+const over = (lit: Box, friend: number) => lit.top - GAP - friend;
+const fits = (lit: Box, room: Room, friend: number) => under(lit) + friend <= room.bottom - EDGE || over(lit, friend) >= room.top;
+
+/**
+ * How far to scroll until a thing is clear of the bars (`page`) with room for the friend (`room`): to the middle, higher
+ * when the friend would not fit under it there, and on a low screen down to the foot, so that the friend stands over it.
+ */
+export function scrollFor(lit: Box, page: Room, room: Room, friend: number): number {
+  if (isClear(lit, page) && fits(lit, room, friend)) return 0;
+  const lowest = page.bottom - EDGE - lit.height;
+  const high = Math.min((page.top + page.bottom - lit.height) / 2, lowest - GAP - friend);
+  return Math.round(lit.top - (high >= page.top + EDGE ? high : Math.max(page.top, lowest)));
+}
+
+/** Where the friend's top is: under what is lit, else over it, else as far from it as the screen allows. All of the friend stays on the screen */
+export function friendAt(lit: Box, room: Room, friend: number): number {
+  if (under(lit) + friend <= room.bottom - EDGE) return under(lit);
+  if (over(lit, friend) >= room.top) return over(lit, friend);
+  const above = lit.top - room.top >= room.bottom - lit.top - lit.height;
+  return above ? room.top : Math.max(room.top, room.bottom - EDGE - friend);
 }
