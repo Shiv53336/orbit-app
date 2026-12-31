@@ -120,6 +120,19 @@
   border-left: 2px dotted var(--pp-dash);
   padding-left: 18px;
 }
+/* Large text: one under the other, so a long amount has the whole width to grow in */
+[data-big] .mn-two {
+  flex-direction: column;
+}
+[data-big] .mn-two > div {
+  flex: none;
+}
+[data-big] .mn-two > div + div {
+  margin-top: 14px;
+  padding: 14px 0 0;
+  border-left: 0;
+  border-top: 2px dotted var(--pp-dash);
+}
 .mn-two span.mn-k {
   display: block;
   font-size: 0.875rem;

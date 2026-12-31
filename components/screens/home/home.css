@@ -1117,7 +1117,8 @@
 .hm-where {
   padding: 0 20px;
   font-family: Gloock, Georgia, serif;
-  font-size: clamp(21px, (100vw - 40px) / var(--em), 37px);
+  /* It fills the width over the train, so the phone's larger text is taken off again (--tz, lib/textSize.ts) */
+  font-size: calc(clamp(21px, (100vw - 40px) / var(--em), 37px) / var(--tz, 1));
   font-weight: 400;
   line-height: 1.15;
   letter-spacing: -0.012em;
@@ -1152,6 +1153,6 @@
     padding-right: 136px;
   }
   .hm-where {
-    font-size: 37px;
+    font-size: calc(37px / var(--tz, 1));
   }
 }

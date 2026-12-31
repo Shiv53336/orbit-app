@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { installErrorReporting } from "@/lib/analytics";
 import { paidPlansEnabled } from "@/lib/billing";
 import { useAuthUser, useMounted } from "@/lib/hooks";
@@ -11,6 +11,7 @@ import { initPurchases } from "@/lib/purchases";
 import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/router";
 import { followPhoneTheme } from "@/lib/storage";
+import { installTextSize } from "@/lib/textSize";
 import { DELETED_FLAG } from "@/lib/wipe";
 import { AGENCY_SAVE_FAILED, syncAgency, useAgencyState } from "@/lib/agency";
 import { onStorageFull } from "@/lib/repo/blobs";
@@ -108,6 +109,12 @@ function useServiceWorker() {
       /* sandboxed frames and some webviews refuse service workers — the app still works online */
     });
   }, []);
+}
+
+/** Stands before the screens, so the phone's text size is known when the first of them measures its words */
+function TextSize() {
+  useLayoutEffect(installTextSize, []);
+  return null;
 }
 
 function Router() {
@@ -282,6 +289,7 @@ export function OrbitApp() {
   }, []);
   return (
     <AppShell>
+      <TextSize />
       {mounted ? <Router /> : <Splash />}
       {mounted && intro !== "done" && <Splash intro leaving={intro === "leaving"} />}
     </AppShell>

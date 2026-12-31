@@ -328,6 +328,18 @@
 [data-measure] * {
   transition: none !important;
 }
+/* Two lines that are in the page only while the phone's text size is measured (lib/textSize.ts) */
+.text-probe {
+  position: absolute;
+  visibility: hidden;
+  line-height: 1;
+}
+.text-probe-px {
+  font-size: 100px;
+}
+.text-probe-rem {
+  font-size: 1rem;
+}
 
 /* On top of the route (components/trip/map/Marks.tsx): my own dot, the meeting point, places near a stop,
    and people who share where they are. Faded and grey always means "seen a while ago". */
@@ -461,7 +473,8 @@
   transform: translateY(18px);
   pointer-events: none;
 }
-/* --l is the size of the two large words; the mark, the name and the line above them go by it */
+/* --l is the size of the two large words; the mark, the name and the line above them go by it. They fill the width,
+   so the phone's larger text is taken off again (--tz, lib/textSize.ts). */
 .ij-title {
   --l: min(17.6vw, 9.4vh, 82px);
   left: 20px;
@@ -473,27 +486,27 @@
 .ij-lock {
   display: inline-flex;
   align-items: center;
-  gap: 0.42em;
+  gap: calc(var(--l) * 0.1134);
   font-weight: 700;
-  font-size: calc(var(--l) * 0.27);
+  font-size: calc(var(--l) * 0.27 / var(--tz, 1));
   line-height: 1;
   letter-spacing: -0.02em;
 }
 .ij-lock svg {
-  width: 1.5em;
-  height: 1.5em;
+  width: calc(var(--l) * 0.405);
+  height: calc(var(--l) * 0.405);
 }
 .ij-title h1 {
   margin-top: calc(var(--l) * 0.25);
   font-family: Gloock, Georgia, serif;
-  font-size: calc(var(--l) * 0.4);
+  font-size: calc(var(--l) * 0.4 / var(--tz, 1));
   font-weight: 400;
   line-height: 1.1;
 }
 .ij-title h1 b {
   display: block;
   margin-top: 0.02em;
-  font-size: var(--l);
+  font-size: calc(var(--l) / var(--tz, 1));
   font-weight: 400;
   line-height: 0.98;
   letter-spacing: -0.018em;
@@ -779,9 +792,10 @@
   gap: 16px;
   padding: max(8.5dvh, calc(var(--safe-t) + 40px)) 24px 0;
 }
+/* "in one place" is one piece, 5.4 em long: with the phone's text turned up it may fill the width, not more */
 .lg-title {
   font-family: Gloock, Georgia, serif;
-  font-size: clamp(2rem, min(10vw, 5.4dvh), 2.875rem);
+  font-size: min(clamp(2rem, min(10vw, 5.4dvh), 2.875rem), min(100vw - 48px, 420px) / 5.6 / var(--tz, 1));
   font-weight: 400;
   line-height: 1.08;
   letter-spacing: -0.012em;
@@ -838,7 +852,7 @@
   }
   .lg-title {
     max-width: 36vw;
-    font-size: clamp(2.5rem, 4.4vw, 4.125rem);
+    font-size: min(clamp(2.5rem, 4.4vw, 4.125rem), 36vw / 5.6 / var(--tz, 1));
     text-align: left;
   }
   .lg-top {
