@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { measured } from "@/lib/fit";
 
 /**
  * Sets the figures in a box as large as they fit, all of them the same size: everything marked [data-fit] is measured
@@ -12,12 +13,13 @@ export function useFit<T extends HTMLElement>(...deps: unknown[]): RefObject<T |
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const fit = () => {
-      const parts = [...el.querySelectorAll<HTMLElement>("[data-fit]")];
-      el.style.setProperty("--k", "1");
-      const k = Math.min(1, ...parts.map((p) => (p.parentElement!.clientWidth && p.scrollWidth > p.parentElement!.clientWidth ? (p.parentElement!.clientWidth / p.scrollWidth) * 0.98 : 1)));
-      el.style.setProperty("--k", k.toFixed(3));
-    };
+    const fit = () =>
+      measured(el, () => {
+        const parts = [...el.querySelectorAll<HTMLElement>("[data-fit]")];
+        el.style.setProperty("--k", "1");
+        const k = Math.min(1, ...parts.map((p) => (p.parentElement!.clientWidth && p.scrollWidth > p.parentElement!.clientWidth ? (p.parentElement!.clientWidth / p.scrollWidth) * 0.98 : 1)));
+        el.style.setProperty("--k", k.toFixed(3));
+      });
     fit();
     void document.fonts?.ready.then(fit);
     // A weight of the font that is used here for the first time comes later than that, and is wider

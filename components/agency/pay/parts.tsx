@@ -3,6 +3,7 @@
 /** Small pieces the payments screens share. */
 import "./pay.css";
 import { useLayoutEffect, useMemo, useRef, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { measured } from "@/lib/fit";
 import { amountChars, currencyMeta } from "@/lib/money";
 import { shareFiles } from "@/lib/native";
 import type { Standing, StepNow } from "@/lib/pay/plan";
@@ -26,16 +27,23 @@ export function FitAmount({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const [b, t] = [box.current, text.current];
     if (!b || !t) return;
-    const fit = () => {
-      t.style.fontSize = "";
-      const part = b.clientWidth / Math.max(1, t.offsetWidth);
-      if (part < 1) t.style.fontSize = `${Math.floor(part * 98)}%`;
-    };
+    const fit = () =>
+      measured(b, () => {
+        t.style.fontSize = "";
+        const part = b.clientWidth / Math.max(1, t.offsetWidth);
+        if (part < 1) t.style.fontSize = `${Math.floor(part * 98)}%`;
+      });
     fit();
-    if (typeof ResizeObserver === "undefined") return;
+    // The heavy weight of the font can come later, and is wider
+    document.fonts?.addEventListener?.("loadingdone", fit);
+    const done = () => document.fonts?.removeEventListener?.("loadingdone", fit);
+    if (typeof ResizeObserver === "undefined") return done;
     const ro = new ResizeObserver(fit);
     ro.observe(b);
-    return () => ro.disconnect();
+    return () => {
+      done();
+      ro.disconnect();
+    };
   }, [children]);
   return (
     <span ref={box} className="py-fit">

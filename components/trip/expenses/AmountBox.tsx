@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { shownAmount, typeAmount, type AmountMarks } from "@/lib/amountInput";
+import { measured } from "@/lib/fit";
 import { currencyChoices, currencyMeta, currencyName } from "@/lib/money";
 import { CURRENCIES, type CurrencyCode } from "@/lib/types";
 import { Icon } from "../../ui/Icon";
@@ -62,15 +63,16 @@ export function AmountBox({
   useLayoutEffect(() => {
     const el = row.current;
     if (!el) return;
-    const fit = () => {
-      const figure = el.children[0] as HTMLElement;
-      const side = (el.children[1] as HTMLElement).offsetWidth + 10;
-      el.style.setProperty("--k", "1");
-      const need = figure.offsetWidth;
-      const all = el.clientWidth;
-      const centred = (all - 2 * side) / need;
-      el.style.setProperty("--k", Math.min(1, centred >= SMALLEST_CENTRED ? centred : Math.min(SMALLEST_CENTRED, (all - side) / need)).toFixed(3));
-    };
+    const fit = () =>
+      measured(el, () => {
+        const figure = el.children[0] as HTMLElement;
+        const side = (el.children[1] as HTMLElement).offsetWidth + 10;
+        el.style.setProperty("--k", "1");
+        const need = figure.offsetWidth;
+        const all = el.clientWidth;
+        const centred = (all - 2 * side) / need;
+        el.style.setProperty("--k", Math.min(1, centred >= SMALLEST_CENTRED ? centred : Math.min(SMALLEST_CENTRED, (all - side) / need)).toFixed(3));
+      });
     fit();
     void document.fonts?.ready.then(fit);
     if (typeof ResizeObserver === "undefined") return;

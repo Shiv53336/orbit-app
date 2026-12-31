@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { guests, travellers } from "@/lib/agency";
 import { tripSpan } from "@/lib/dates";
+import { measured } from "@/lib/fit";
 import { softBreaks } from "@/lib/planText";
 import type { Trip } from "@/lib/types";
 import { TripThumb } from "../../paper";
@@ -25,15 +26,16 @@ export function MenuHead({ trip }: { trip: Trip }) {
   useLayoutEffect(() => {
     const [b, word] = [name.current, probe.current];
     if (!b || !word) return;
-    const fit = () => {
-      b.style.setProperty("--k", "1");
-      // In the page only while it is measured, so it never makes the sheet wider
-      word.style.display = "inline-block";
-      const [need, room] = [word.offsetWidth, b.parentElement!.clientWidth];
-      word.style.display = "";
-      const k = need > room ? (room / need) * 0.98 : 1;
-      if (k < 1 && k >= LEAST) b.style.setProperty("--k", k.toFixed(3));
-    };
+    const fit = () =>
+      measured(b, () => {
+        b.style.setProperty("--k", "1");
+        // In the page only while it is measured, so it never makes the sheet wider
+        word.style.display = "inline-block";
+        const [need, room] = [word.offsetWidth, b.parentElement!.clientWidth];
+        word.style.display = "";
+        const k = need > room ? (room / need) * 0.98 : 1;
+        if (k < 1 && k >= LEAST) b.style.setProperty("--k", k.toFixed(3));
+      });
     fit();
     void document.fonts?.ready.then(fit);
     document.fonts?.addEventListener?.("loadingdone", fit);

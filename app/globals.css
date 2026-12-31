@@ -323,6 +323,11 @@
     transition-duration: 0.01ms !important;
   }
 }
+/* A box while its text is measured to fit (lib/fit.ts): its sizes change at once, or the measuring reads the old one */
+[data-measure],
+[data-measure] * {
+  transition: none !important;
+}
 
 /* On top of the route (components/trip/map/Marks.tsx): my own dot, the meeting point, places near a stop,
    and people who share where they are. Faded and grey always means "seen a while ago". */
