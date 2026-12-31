@@ -1,0 +1,165 @@
+/* Tips on a first trip (Tips.tsx): one real button is lit, a friend says what it is for */
+.tp-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+  --tp-paper: #fffdf7;
+  --tp-ink: #14213d;
+  --tp-dim: rgba(16, 24, 46, 0.7);
+}
+.dark .tp-layer {
+  --tp-paper: #24324f;
+  --tp-ink: #f4f1e8;
+  --tp-dim: rgba(3, 7, 16, 0.76);
+}
+.tp-shut {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+.tp-hole {
+  position: absolute;
+  box-shadow:
+    0 0 0 3px var(--color-gold-400),
+    0 0 0 200vmax var(--tp-dim);
+  animation: tp-on 0.28s ease-out;
+  transition: all 0.35s cubic-bezier(0.3, 0.8, 0.2, 1);
+}
+.tp-hole > i {
+  position: absolute;
+  inset: -3px;
+  border: 3px solid var(--color-gold-400);
+  animation: tp-ring 1.7s ease-out infinite;
+}
+.tp-hole > i[data-nudge] {
+  animation:
+    tp-nudge 0.42s ease-out,
+    tp-ring 1.7s ease-out 0.42s infinite;
+}
+.tp-friend {
+  position: absolute;
+  left: 0;
+  right: 0;
+  max-width: 34rem;
+  min-height: 142px;
+  margin-inline: auto;
+  padding-right: 14px;
+  display: flex;
+  align-items: flex-start;
+  animation: tp-up 0.42s cubic-bezier(0.3, 1.25, 0.4, 1) both;
+}
+.tp-friend > img {
+  flex: none;
+  width: 106px;
+  height: 136px;
+  margin-right: 4px;
+  object-fit: contain;
+  object-position: left bottom;
+}
+.tp-words {
+  flex: 1;
+  min-width: 0;
+  padding-top: 8px;
+}
+.tp-words > p {
+  position: relative;
+  min-height: 62px;
+  padding: 13px 16px 12px;
+  display: flex;
+  align-items: center;
+  border-radius: 18px;
+  background: var(--tp-paper);
+  color: var(--tp-ink);
+  font-family: Gloock, Georgia, serif;
+  font-size: 1.1875rem;
+  line-height: 1.24;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  box-shadow: 0 8px 24px rgba(10, 16, 34, 0.25);
+}
+.tp-words > p::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: 24px;
+  border: 10px solid transparent;
+  border-right-color: var(--tp-paper);
+  border-left: 0;
+}
+.tp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 8px;
+}
+.tp-dots {
+  display: flex;
+  gap: 5px;
+}
+.tp-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.5);
+}
+.tp-dots i[data-on] {
+  width: 20px;
+  background: var(--color-gold-400);
+}
+.tp-foot button {
+  min-width: 64px;
+  min-height: 48px;
+  padding: 0 12px;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  pointer-events: auto;
+}
+/* The last word stands over the tabs, in the way of nothing */
+.tp-bye {
+  position: absolute;
+  inset: auto 0 calc(68px + var(--safe-b));
+  height: 142px;
+  animation: tp-bye 3.2s ease-in both;
+}
+/* Nothing is dimmed behind it: dark paper, so it stands out from the page */
+.tp-bye {
+  --tp-paper: var(--color-navy);
+  --tp-ink: #fff;
+}
+.dark .tp-bye {
+  --tp-paper: #33456b;
+}
+.tp-bye .tp-friend {
+  bottom: 0;
+}
+.tp-bye .tp-words {
+  padding-top: 26px;
+}
+@keyframes tp-on {
+  from { opacity: 0; }
+}
+@keyframes tp-up {
+  from { opacity: 0; transform: translateY(18px); }
+}
+@keyframes tp-ring {
+  to { inset: -15px; opacity: 0; }
+}
+@keyframes tp-nudge {
+  40% { transform: scale(1.05); }
+}
+@keyframes tp-bye {
+  0%, 88% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-hole,
+  .tp-hole > i,
+  .tp-friend,
+  .tp-bye {
+    animation: none !important;
+    transition: none !important;
+  }
+}

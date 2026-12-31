@@ -64,9 +64,9 @@ export function Chev() {
 }
 
 /** A row of the big card: a picture, what it is, where it stands. */
-export function PicRow({ pic, picture, title, stand, onClick }: { pic?: Drawing; /** Something else in the picture's place */ picture?: ReactNode; title: string; stand: Stand; onClick: () => void }) {
+export function PicRow({ pic, picture, tip, title, stand, onClick }: { pic?: Drawing; /** Something else in the picture's place */ picture?: ReactNode; /** Its name for the tips on a first trip (lib/tips.ts) */ tip?: string; title: string; stand: Stand; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="mg-row press">
+    <button type="button" data-tip={tip} onClick={onClick} className="mg-row press">
       <span className="mg-row-pic" aria-hidden>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {pic ? <img src={drawing(pic)} alt="" draggable={false} /> : picture}

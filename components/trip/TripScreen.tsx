@@ -28,6 +28,7 @@ import { PaywallHost } from "./PaywallHost";
 import { hintLanguage } from "../ui/languages";
 import { resetTripStatusIcons } from "./parts";
 import { TabSign } from "./TabSign";
+import { Tips } from "./Tips";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
 import { usePinSearch } from "./usePinSearch";
@@ -258,6 +259,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                 <button
                   key={t.key}
                   type="button"
+                  data-tab={t.key}
                   onClick={() => {
                     setTapped((was) => ({ key: t.key, n: was.n + 1 }));
                     switchTab(trip.id, t.key);
@@ -286,6 +288,9 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
             })}
           </div>
         </nav>
+
+        {/* A first trip: a friend points at one thing at a time. Not while the agency looks at it as a traveller */}
+        {!view.preview && <Tips key={trip.id} tab={shown} />}
 
         <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />
         <PaywallHost user={user} />

@@ -255,7 +255,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
                 <div className="pl-da">
                   {canEdit && state !== "done" ? (
                     <>
-                      <button type="button" onClick={() => acts.addStop(dayNum)} aria-label={`Add a stop to Day ${dayNum}`}>
+                      <button type="button" data-tip="add" onClick={() => acts.addStop(dayNum)} aria-label={`Add a stop to Day ${dayNum}`}>
                         <Icon name="plus" strokeWidth={1.9} />
                         Add a stop
                       </button>

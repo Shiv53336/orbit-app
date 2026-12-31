@@ -33,7 +33,7 @@ export function JoinTicket({ onRemind, onAdd, onUpdate }: { /** Each one who has
   if (!total)
     stub = (
       <div className="pp-acts">
-        <PaperButton tone="gold" onClick={invite}>
+        <PaperButton tone="gold" data-tip="invite" onClick={invite}>
           <Glyph name="userPlus" />
           {shares ? "Invite travellers" : "Copy invite"}
         </PaperButton>
@@ -44,7 +44,7 @@ export function JoinTicket({ onRemind, onAdd, onUpdate }: { /** Each one who has
     );
   else if (!joined)
     stub = (
-      <PaperButton tone="gold" className="w-full" onClick={onRemind}>
+      <PaperButton tone="gold" data-tip="invite" className="w-full" onClick={onRemind}>
         <Glyph name="userPlus" />
         Invite travellers
       </PaperButton>

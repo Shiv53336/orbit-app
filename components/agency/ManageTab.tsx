@@ -146,7 +146,7 @@ function Manage({ crew }: { crew: Crew | null }) {
           bars={!!day}
           pill={phase.phase !== "upcoming" ? undefined : !hasDates(trip) ? "No dates yet" : phase.inDays === 1 ? "Tomorrow" : `In ${phase.inDays} days`}
           action={
-            <PageAction icon="send" label="Send an update" onClick={() => setUpdating({})}>
+            <PageAction icon="send" label="Send an update" tip="update" onClick={() => setUpdating({})}>
               Update
             </PageAction>
           }
@@ -230,7 +230,7 @@ function Manage({ crew }: { crew: Crew | null }) {
               <span>{total ? many(total, "traveller") : "No names yet"}</span>
             </div>
             {/* Money can still be owed after the trip. A paper that never came in no longer matters: Travellers has who */}
-            <PicRow picture={notes} title="Payments" stand={pay} onClick={() => setTool("pay")} />
+            <PicRow picture={notes} tip="pay" title="Payments" stand={pay} onClick={() => setTool("pay")} />
             {!done && <PicRow pic="m-id" title={paper.More} stand={ids} onClick={() => setPeople("ids")} />}
             {(!done || !!trip.stays?.length) && <PicRow pic="m-room" title="Rooms" stand={rooms} onClick={() => setTool("rooms")} />}
             {(!done || docs.length > 0) && <PicRow pic="m-tkt" title="Tickets" stand={tickets} onClick={() => setTool("tickets")} />}

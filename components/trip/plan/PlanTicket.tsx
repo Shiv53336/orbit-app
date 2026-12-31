@@ -76,7 +76,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
                 Pick sights
               </PaperButton>
             )}
-            <PaperButton tone={at ? "line" : "gold"} onClick={acts.importPlan}>
+            <PaperButton tone={at ? "line" : "gold"} data-tip="import" onClick={acts.importPlan}>
               Import a plan
             </PaperButton>
             {!at && (

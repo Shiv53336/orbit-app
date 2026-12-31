@@ -68,6 +68,7 @@ export function InviteGroupCard() {
       <PaperButton
         tone="navy"
         icon="qr"
+        data-tip="invite"
         className="w-full"
         onClick={invite}
       >

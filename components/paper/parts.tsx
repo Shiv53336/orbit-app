@@ -119,9 +119,9 @@ export function People({ trip, onClick }: { trip: Trip; onClick?: () => void }) 
 }
 
 /** The white button on the picture beside the menu: "+ Add", "Update", "Help". */
-export function PageAction({ icon = "plus", children, label, onClick }: { icon?: IconName; children: ReactNode; label?: string; onClick: () => void }) {
+export function PageAction({ icon = "plus", children, label, tip, onClick }: { icon?: IconName; children: ReactNode; label?: string; /** Its name for the tips on a first trip (lib/tips.ts) */ tip?: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} aria-label={label} className="pp-add">
+    <button type="button" onClick={onClick} aria-label={label} data-tip={tip} className="pp-add">
       <Icon name={icon} className="w-5 h-5" strokeWidth={1.9} />
       <span>{children}</span>
     </button>
