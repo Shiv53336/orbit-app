@@ -342,6 +342,21 @@
 .om-tool + .om-tool {
   border-top: 1px solid var(--color-line);
 }
+/* A short map (a small phone, a phone on its side): two by two, clear of the stop's card and the credit */
+.om-tools[data-pairs] {
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+}
+.om-tools[data-pairs] > .om-tool:nth-child(odd) {
+  border-top: 0;
+}
+.om-tools[data-pairs] > .om-tool:nth-child(n + 3) {
+  border-left: 1px solid var(--color-line);
+}
+.om-top[data-pairs] {
+  right: 118px;
+}
 .om-tool svg {
   width: 20px;
   height: 20px;

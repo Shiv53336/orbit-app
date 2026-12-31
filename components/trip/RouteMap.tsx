@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import type { Map as MLMap } from "maplibre-gl";
 import { useOnline } from "@/lib/hooks";
-import { fit, isClear, kmPerPx, zoomAt, type Insets } from "@/lib/mapCamera";
+import { fit, isClear, kmPerPx, toolsInPairs, zoomAt, type Insets } from "@/lib/mapCamera";
 import type { MapExtras } from "@/lib/mapExtras";
 import { buildMarkers, scaleBar, unwrapDays, type Box, type MapDay } from "@/lib/mapMarkers";
 import { MAP_SOURCE } from "@/lib/mapStyle";
@@ -141,9 +141,10 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
   }, []);
   /** The map did not come: a line at the top of it says so and stays there */
   const trouble = !pack && !aim && (live === "gone" || gaps || (!online && live !== "on"));
-  const over = useRef({ foot: bottom, head: 0 });
-  over.current = { foot: bottom, head: trouble ? 38 : 0 };
-  const insets = useCallback((foot = over.current.foot): Insets => ({ top: ROOM.top + over.current.head, right: 58 + ROOM.side - 6, bottom: foot + ROOM.bottom, left: ROOM.side }), []);
+  const pairs = toolsInPairs(above.length + 2 + below.length, size.h - bottom);
+  const over = useRef({ foot: bottom, head: 0, side: 0 });
+  over.current = { foot: bottom, head: trouble ? 38 : 0, side: pairs ? 106 : 58 };
+  const insets = useCallback((foot = over.current.foot): Insets => ({ top: ROOM.top + over.current.head, right: over.current.side + ROOM.side - 6, bottom: foot + ROOM.bottom, left: ROOM.side }), []);
 
   // The size of the box, kept up to date (full screen, a card that comes and goes, the phone turned)
   useLayoutEffect(() => {
@@ -421,6 +422,8 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
           ? { text: "Part of the map did not load", again: true }
           : live === "waiting" && { text: "Loading the map" };
 
+  const zooms = [tool({ icon: "plus", label: "Zoom in", onClick: () => zoom(1) }), tool({ icon: "minus", label: "Zoom out", onClick: () => zoom(-1) })];
+
   return (
     <div ref={box} className="om">
       <div ref={glass} className="om-glass" data-on={live === "on" || undefined} />
@@ -431,7 +434,7 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
           {marks}
         </Sketch>
       )}
-      <div className="om-top">
+      <div className="om-top" data-pairs={pairs || undefined}>
         {moved && !aim && (spots.length > 0 || !!about.length) && (
           <button type="button" data-map-over className="om-pill" onClick={() => whole()}>
             {focus === null || !stops.length ? "Whole route" : "Whole day"}
@@ -448,11 +451,9 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
           </p>
         )}
       </div>
-      <div className="om-tools" data-map-over>
-        {above.map(tool)}
-        {tool({ icon: "plus", label: "Zoom in", onClick: () => zoom(1) })}
-        {tool({ icon: "minus", label: "Zoom out", onClick: () => zoom(-1) })}
-        {below.map(tool)}
+      {/* Two by two, the zoom buttons are still one over the other */}
+      <div className="om-tools" data-pairs={pairs || undefined} data-map-over>
+        {pairs ? [...zooms, ...above.map(tool), ...below.map(tool)] : [...above.map(tool), ...zooms, ...below.map(tool)]}
       </div>
       <div className="om-foot" style={{ bottom }}>
         <div ref={bar} data-map-over role="img" className="om-scale">

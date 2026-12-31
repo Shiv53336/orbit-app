@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { between, fit, isClear, kmPerPx, pan, project, unproject, zoomAt } from "./mapCamera";
+import { between, fit, isClear, kmPerPx, pan, project, toolsInPairs, unproject, zoomAt } from "./mapCamera";
 
 const size = { w: 360, h: 430 };
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -52,6 +52,17 @@ describe("the map's camera", () => {
     expect(project(PARIS, pan(cam, 30, -10), size)).toMatchObject({ x: expect.closeTo(210, 3), y: expect.closeTo(205, 3) });
     expect(between(cam, closer, 1).center.lat).toBeCloseTo(closer.center.lat, 6);
     expect(between(cam, closer, 0)).toMatchObject({ zoom: 12 });
+  });
+
+  it("stands the buttons two by two when a column would go on under the card", () => {
+    // 360 x 740: the approved column. 320 x 600 and 360 x 640: the map is 300 and 334 high, the card takes about 147
+    expect(toolsInPairs(4, 430 - 147)).toBe(false);
+    expect(toolsInPairs(4, 300 - 147)).toBe(true);
+    expect(toolsInPairs(4, 334 - 147)).toBe(true);
+    // No card on it: room for the column. Two buttons alone always have it, and nothing is measured yet
+    expect(toolsInPairs(4, 300)).toBe(false);
+    expect(toolsInPairs(2, 100)).toBe(false);
+    expect(toolsInPairs(4, 0)).toBe(false);
   });
 
   it("knows a spot under a button", () => {

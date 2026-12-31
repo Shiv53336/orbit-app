@@ -63,6 +63,11 @@ export function fitInsets(i: Insets, size: Size, least = 90): Insets {
   return { left: i.left * x, right: i.right * x, top: i.top * y, bottom: i.bottom * y };
 }
 
+/** The map's buttons (map.css .om-tools): how far from the edge, a button with the line over it, and the credit under them */
+const TOOLS = { top: 10, each: 47, credit: 30 };
+/** On a short map a column of buttons would go on under the stop's card: then they stand two by two. `free`: the map's height over the card */
+export const toolsInPairs = (count: number, free: number): boolean => count > 2 && free > 0 && TOOLS.top + count * TOOLS.each + TOOLS.credit > free;
+
 /** The camera that shows all of `points` inside the insets, not closer than `maxZoom`. Null for no points. */
 export function fit(points: LatLng[], size: Size, insets: Insets, maxZoom: number): Camera | null {
   if (!points.length || !size.w || !size.h) return null;
