@@ -1,7 +1,7 @@
 "use client";
 
-import { navigate } from "@/lib/router";
-import { RoundButton, Ticket } from "../paper";
+import { navigate, tappedPicture } from "@/lib/router";
+import { Img, RoundButton, Ticket } from "../paper";
 import { cn } from "../ui/cn";
 import { Unreachable } from "../ui/Unreachable";
 
@@ -12,12 +12,14 @@ import { Unreachable } from "../ui/Unreachable";
  */
 export const WIDE_COLUMN = "md:w-full md:max-w-[40rem] md:mx-auto";
 
-/** Shown while the trip loads (first open after install, or a slow network), so the screen never looks frozen. */
-export function TripLoading({ stuck, onRetry }: { stuck: boolean; onRetry: () => void }) {
+/** Shown while the trip loads (first open after install, or a slow network), so the screen never looks frozen. The picture that was tapped on Home stays over it. */
+export function TripLoading({ tripId, stuck, onRetry }: { tripId: string; stuck: boolean; onRetry: () => void }) {
+  const tapped = tappedPicture(tripId);
   return (
     <div className={cn("flex-1 flex flex-col bg-warmbg", WIDE_COLUMN)} role="status" aria-label="Loading the trip" data-loading={!stuck || undefined}>
       {/* The page as it will be: the picture, the ticket over it, the days */}
       <div className="pp-hero pp-hero-sm">
+        {tapped && <Img sources={[tapped]} eager atOnce className={cn("pp-hero-img", tapped.startsWith("blob:") && "pp-hero-photo")} />}
         <div className="px-3 pt-2">
           <RoundButton label="Back to Home" icon="chevronLeft" onClick={() => navigate({ name: "hub" }, { replace: true })} />
         </div>

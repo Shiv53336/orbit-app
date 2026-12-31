@@ -7,6 +7,7 @@
  */
 import { useLayoutEffect, type RefObject } from "react";
 import { WIDE_MIN } from "@/lib/desk";
+import { handOver } from "@/lib/keptPicture";
 import { leavePlan, type LeaveWay } from "@/lib/leaving";
 import { isMinWidth } from "../desk/useMinWidth";
 import { reducedMotion } from "./motion";
@@ -37,16 +38,19 @@ export function leaveCopy(wrap: HTMLElement, box: HTMLElement, way: LeaveWay, be
   if (!panel) return;
   const parts = Array.from(box.querySelectorAll<HTMLElement>("*"));
   const copies = panel.querySelectorAll<HTMLElement>("*");
-  // A copy starts at the top of its lists, its drawings empty and its pictures not yet decoded
+  // A copy starts at the top of its lists, its drawings empty and its pictures not yet loaded
+  const pictures: [HTMLImageElement, HTMLImageElement][] = [];
   const scrolled: [HTMLElement, number, number][] = [];
   const note = (el: HTMLElement, copy?: HTMLElement) => copy && (el.scrollTop || el.scrollLeft) && scrolled.push([copy, el.scrollTop, el.scrollLeft]);
   note(box, panel);
   parts.forEach((el, i) => {
     const copy = copies[i];
     note(el, copy);
-    if (copy instanceof HTMLImageElement && (el as HTMLImageElement).complete) {
+    if (el instanceof HTMLImageElement && copy instanceof HTMLImageElement) {
+      if (!el.complete) return;
       copy.loading = "eager";
-      copy.decoding = "sync";
+      el.decoding = copy.decoding = "sync";
+      pictures.push([el, copy]);
     } else if (el instanceof HTMLCanvasElement && copy instanceof HTMLCanvasElement && el.width && el.height) copy.getContext("2d")?.drawImage(el, 0, 0);
   });
   // Closed while it was still arriving: it turns round where it is
@@ -74,6 +78,7 @@ export function leaveCopy(wrap: HTMLElement, box: HTMLElement, way: LeaveWay, be
     layer.append(ghost);
     if (plan.above) root.after(layer);
     else root.before(layer);
+    handOver(pictures);
     for (const [el, top, left] of scrolled) {
       el.scrollTop = top;
       el.scrollLeft = left;

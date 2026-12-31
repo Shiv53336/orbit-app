@@ -13,7 +13,7 @@ import { FilterChip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { setPageIcons } from "../ui/statusIcons";
-import { DayBars, HeroText, People, PlaceHero, RoundButton, StatusPill, useTripPicture } from "../paper";
+import { DayBars, HeroText, People, PlaceHero, RoundButton, StatusPill } from "../paper";
 import { useBar } from "../paper/useBar";
 import { InviteScreen } from "./InviteScreen";
 import { useTripData } from "./TripContext";
@@ -102,7 +102,6 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
   const online = useOnline();
   const now = useNow(60_000);
   const phase = tripPhase(trip, now);
-  const picture = useTripPicture(trip, phase.phase === "live" ? phase.day : undefined);
   // The picture (and the navy bar that replaces it on scroll) runs under the status bar: white icons there
   useEffect(() => setPageIcons("photo"), []);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -120,7 +119,7 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
         <RoundButton label={pendingRequests > 0 ? `Trip menu, ${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}` : "Trip menu"} icon="more" dot={pendingRequests > 0} onClick={() => setMenu(true)} />
       </div>
       <header className="shrink-0">
-        <PlaceHero picture={picture} small tripId={trip.id}>
+        <PlaceHero small tripId={trip.id}>
           <HeroText>
             {pill !== null && (pill !== undefined ? <StatusPill>{pill}</StatusPill> : <StatusPill live={phase.phase === "live"}>{phase.phase === "live" ? tripStatusText(trip, now).replace(" · Day", ", day") : phase.phase === "upcoming" ? tripStatusText(trip, now) : "Finished"}</StatusPill>)}
             <h1 ref={titleRef} className="pp-hero-title mt-2">

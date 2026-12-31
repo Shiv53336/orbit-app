@@ -40,6 +40,11 @@ export function routeHash(r: Route): string {
   return r.tab === "itinerary" ? `#trip-${r.tripId}` : `#trip-${r.tripId}-${r.tab}`;
 }
 
+/** The picture of the trip that was opened from Home last */
+let tapped: { tripId: string; src: string } | null = null;
+/** The picture that was tapped on Home to open this trip, or null */
+export const tappedPicture = (tripId: string): string | null => (tapped?.tripId === tripId ? tapped.src : null);
+
 /** `replace`: take the current screen's place in the history. `tab`: a move between a trip's tabs (see historyMove). */
 type NavOpts = { replace?: boolean; tab?: boolean };
 
@@ -48,6 +53,10 @@ export function navigate(r: Route, opts: NavOpts = {}) {
   if (window.location.hash === hash) return;
   // Home -> a trip's Plan (and back): the trip card's photo grows into the trip's photo header
   const from = parseHash(window.location.hash);
+  if (from.name === "hub" && r.name === "trip") {
+    const src = typeof document === "undefined" ? null : document.querySelector(`[data-trip-photo="${r.tripId}"] img`)?.getAttribute("src");
+    tapped = src ? { tripId: r.tripId, src } : null;
+  }
   if (from.name === "hub" && r.name === "trip" && r.tab === "itinerary" && tripScreen.here) {
     tripOpening = true;
     const ok = viewMorph({

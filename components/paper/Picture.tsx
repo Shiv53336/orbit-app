@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { chosenScene, sceneFor } from "@/lib/cover-scene";
-import { useBlobUrl } from "@/lib/hooks";
+import { tripPhase } from "@/lib/dates";
+import { useBlobUrl, useNow } from "@/lib/hooks";
+import { comesIn, hasSpare, isDrawn, leavePicture, takePicture } from "@/lib/keptPicture";
 import { sceneFile } from "@/lib/silhouette";
 import type { Trip } from "@/lib/types";
 import { cn } from "../ui/cn";
@@ -36,35 +39,120 @@ export function useTripPicture(trip: PictureTrip, day?: number): TripPicture {
   return { sources: cover ? [cover, art] : [art], photo: !!cover };
 }
 
-/** An image that moves on to the next source when one can't be loaded. `atOnce`: drawn in the same frame as the page around it, never a frame later. An `eager` one that was not there yet fades in. */
+/** Every picture that has been drawn since Orbit was opened: it never fades in again */
+const seen = new Set<string>();
+
+/**
+ * An image that moves on to the next source when one can't be loaded. `atOnce`: drawn in the same frame as the page around
+ * it, never a frame later. An `eager` one that was not there yet fades in; one that was on the screen before stays in view.
+ */
 export function Img({ sources, className, alt = "", eager, atOnce }: { sources: string[]; className?: string; alt?: string; eager?: boolean; atOnce?: boolean }) {
   const [at, setAt] = useState(0);
   const sig = sources.join("|");
   useEffect(() => setAt(0), [sig]);
   const src = sources[Math.min(at, sources.length - 1)];
   const img = useRef<HTMLImageElement>(null);
-  /** It was still on its way when the page around it was drawn */
-  const late = useRef(false);
+  /** The same picture from the screen before, in this one's place until this one can be drawn */
+  const before = useRef<HTMLImageElement | null>(null);
+  /** It is not to be seen until it is whole, and then it fades in */
+  const fades = useRef(false);
   useLayoutEffect(() => {
-    late.current = !!eager && !!img.current && !img.current.complete;
+    const el = img.current;
+    if (!el || !src) return;
+    const drawn = el.complete;
+    // Only where the two can lie over each other: side by side they would push the page about
+    const old = !drawn && hasSpare(src) && getComputedStyle(el).position === "absolute" ? (takePicture(src) as HTMLImageElement | null) : null;
+    const way = comesIn({ drawn, stood: !!old, eager: !!eager, seen: seen.has(src), reduced: reducedMotion() });
+    if (drawn) seen.add(src);
+    if (way === "fade") {
+      fades.current = true;
+      el.style.opacity = "0";
+    } else if (old) {
+      for (const a of old.getAnimations?.() ?? []) a.cancel();
+      old.style.opacity = "";
+      old.className = el.className;
+      old.alt = "";
+      old.decoding = "sync";
+      before.current = old;
+      el.before(old);
+    }
+    return () => {
+      const stood = before.current;
+      fades.current = false;
+      before.current = null;
+      el.style.opacity = "";
+      stood?.remove();
+      // Its screen is closing: what was on show is there for the next one, should it have the same picture
+      if (isDrawn(el) && el.getAttribute("src") === src) leavePicture(src, el);
+      else if (stood) leavePicture(src, stood);
+    };
   }, [src, eager]);
   function arrived() {
-    if (late.current && !reducedMotion()) img.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
-    late.current = false;
+    const el = img.current;
+    if (!el || !src) return;
+    seen.add(src);
+    if (fades.current) {
+      fades.current = false;
+      el.style.opacity = "";
+      el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+    }
+    const stood = before.current;
+    before.current = null;
+    if (stood) void Promise.resolve(el.decode?.()).catch(() => {}).then(() => stood.remove());
+  }
+  function failed() {
+    fades.current = false;
+    if (img.current) img.current.style.opacity = "";
+    setAt((n) => (n < sources.length - 1 ? n + 1 : n));
   }
   if (!src) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img ref={img} src={src} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} decoding={atOnce ? "sync" : "async"} onLoad={arrived} onError={() => setAt((n) => (n < sources.length - 1 ? n + 1 : n))} className={className} />
+    <img ref={img} src={src} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} decoding={atOnce ? "sync" : "async"} onLoad={arrived} onError={failed} className={className} />
   );
 }
 
-/** The big picture at the top of a screen. `small` is the shorter one inside a trip. Its words go in <HeroText>. */
-export function PlaceHero({ picture, small, children, tripId, className }: { picture: TripPicture; small?: boolean; children: ReactNode; tripId?: string; className?: string }) {
+const Kept = createContext<HTMLElement | null>(null);
+
+/**
+ * The picture over a trip's tabs. There is one for as long as the trip is open: each tab brings its own page and its own
+ * words, and the picture moves into it as it is, drawn, in the same frame. Never a new one, which would have to load.
+ */
+export function KeptPicture({ trip, children }: { trip: Trip; children: ReactNode }) {
+  const phase = tripPhase(trip, useNow(60_000));
+  const picture = useTripPicture(trip, phase.phase === "live" ? phase.day : undefined);
+  const [host] = useState(() => {
+    if (typeof document === "undefined") return null;
+    const el = document.createElement("div");
+    el.style.display = "contents";
+    return el;
+  });
+  return (
+    <Kept.Provider value={host}>
+      {children}
+      {/* After the page, so that it stands in it before it looks for the picture of the screen before */}
+      {host && createPortal(<HeroImg picture={picture} atOnce />, host)}
+    </Kept.Provider>
+  );
+}
+
+/** Where the trip's one picture stands on the tab that is open */
+function KeptHere() {
+  const host = useContext(Kept);
+  const at = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (host) at.current?.append(host);
+  }, [host]);
+  return <div ref={at} className="contents" />;
+}
+
+const HeroImg = ({ picture, atOnce }: { picture: TripPicture; atOnce?: boolean }) => <Img sources={picture.sources} eager atOnce={atOnce} className={cn("pp-hero-img", picture.photo && "pp-hero-photo")} />;
+
+/** The big picture at the top of a screen. `picture` left out: a trip's tab, which has the trip's own (<KeptPicture>). `small` is the shorter one inside a trip. Its words go in <HeroText>. */
+export function PlaceHero({ picture, small, children, tripId, className }: { picture?: TripPicture; small?: boolean; children: ReactNode; tripId?: string; className?: string }) {
   return (
     <div className={cn("pp-hero", small && "pp-hero-sm", className)} data-trip-photo={small ? undefined : tripId} data-trip-hero={small ? tripId : undefined}>
-      {/* A trip's tabs each bring their own: it has to be there from the first frame, or the picture blinks at every tap */}
-      <Img sources={picture.sources} eager atOnce={small} className={cn("pp-hero-img", picture.photo && "pp-hero-photo")} />
+      {picture ? <HeroImg picture={picture} atOnce={small} /> : <KeptHere />}
       {children}
     </div>
   );

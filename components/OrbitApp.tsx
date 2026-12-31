@@ -182,7 +182,7 @@ function Router() {
       {route.name === "join" ? (
         <JoinInviteScreen key={route.code} code={route.code} user={user} />
       ) : route.name === "trip" ? (
-        <Late part={tripPart} wait={(stuck, retry) => <TripLoading stuck={stuck} onRetry={retry} />}>
+        <Late part={tripPart} wait={(stuck, retry) => <TripLoading tripId={route.tripId} stuck={stuck} onRetry={retry} />}>
           {({ TripScreen }) => <TripScreen key={route.tripId} tripId={route.tripId} tab={route.tab} user={user} />}
         </Late>
       ) : (

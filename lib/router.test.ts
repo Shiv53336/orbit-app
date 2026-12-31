@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backStep, backTarget, belowHash, cardOver, codeFromInput, codeFromLink, historyMove, inviteLink, inviteMessage, navigate, parseHash, pictureIn, routeHash, sheetHistory, switchTab, guardAddress, keptAddress } from "./router";
+import { backStep, backTarget, belowHash, cardOver, codeFromInput, codeFromLink, historyMove, inviteLink, inviteMessage, navigate, parseHash, pictureIn, routeHash, sheetHistory, switchTab, tappedPicture, guardAddress, keptAddress } from "./router";
 import { isValidUpi, upiPayUrl } from "./upi";
 
 describe("routes", () => {
@@ -185,6 +185,16 @@ describe("Back and Forward", () => {
     settle();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("knows the picture that was tapped on Home, for the trip it opens and no other", () => {
+    vi.stubGlobal("document", { querySelector: (what: string) => (what.startsWith('[data-trip-photo="abc123"] img') ? { getAttribute: () => "/art/temple.jpg" } : null) });
+    openTrip();
+    expect(tappedPicture("abc123")).toBe("/art/temple.jpg");
+    expect(tappedPicture("other")).toBeNull();
+    // A tab inside the trip changes nothing about it
+    tab("todo");
+    expect(tappedPicture("abc123")).toBe("/art/temple.jpg");
   });
 
   it("goes Back from Manage to the trip's Plan, not Home (the laptop gap), then Home; Forward retraces", () => {

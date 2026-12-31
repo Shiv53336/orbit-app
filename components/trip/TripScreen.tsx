@@ -13,7 +13,7 @@ import { photosNow } from "@/lib/album";
 import { noteTrip, resumeAdding } from "@/lib/photos";
 import { tabBadges } from "@/lib/tabBadges";
 import type { AppUser, TabKey } from "@/lib/types";
-import { PaperButton, Ticket } from "../paper";
+import { KeptPicture, PaperButton, Ticket } from "../paper";
 import { cn } from "../ui/cn";
 import { seesPositions } from "@/lib/location/consent";
 import { SharingMarker } from "../location/ShareLocation";
@@ -153,7 +153,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     };
   }, [trip, user, me, photos, allPhotos.length, expenses, loaded, payments, docs, bookings, checklist, roadsBusy, roadsComing, pinSearch, openSettings, view.canEdit]);
 
-  if (trip === undefined) return <TripLoading stuck={stuck} onRetry={() => setAttempt((n) => n + 1)} />;
+  if (trip === undefined) return <TripLoading tripId={tripId} stuck={stuck} onRetry={() => setAttempt((n) => n + 1)} />;
   // Isolation boundary: only members ever render a trip.
   if (!trip || !me || !data || !trip.memberUserIds.includes(user.id)) return <Unavailable />;
   // One "needs you" signal per tab: a number on To-do, a dot on Photos, nothing on Vault. Nothing is left to book once the trip is over.
@@ -181,26 +181,28 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
             </button>
           </div>
         )}
-        {/* What comes in with a tab is everything under its picture, never the picture (paper.css) */}
+        {/* What comes in with a tab is everything under its picture, never the picture (KeptPicture, paper.css) */}
         {/* Wide: a column; on Plan, when the map sits beside the days (desk/PlanAside), the two share a wider frame */}
-        <div
-          key={shown}
-          data-trip-page
-          className={cn(
-            "flex-1 flex flex-col min-h-0",
-            WIDE_COLUMN,
-            // The navy line above already leaves room for the phone's clock: once is enough
-            view.preview && "[--safe-t:0px]",
-            "md:bg-warmbg @2xl/trip:border-x @2xl/trip:border-line md:has-[[data-plan-aside]]:max-w-[68rem] md:has-[[data-plan-aside]]:flex-row",
-          )}
-        >
-          {shown === "manage" && <ManageTab />}
-          {shown === "itinerary" && <ItineraryTab />}
-          {shown === "photos" && <PhotosTab />}
-          {shown === "todo" && <TodoTab />}
-          {shown === "expenses" && <ExpensesTab />}
-          {shown === "vault" && <VaultTab />}
-        </div>
+        <KeptPicture trip={trip}>
+          <div
+            key={shown}
+            data-trip-page
+            className={cn(
+              "flex-1 flex flex-col min-h-0",
+              WIDE_COLUMN,
+              // The navy line above already leaves room for the phone's clock: once is enough
+              view.preview && "[--safe-t:0px]",
+              "md:bg-warmbg @2xl/trip:border-x @2xl/trip:border-line md:has-[[data-plan-aside]]:max-w-[68rem] md:has-[[data-plan-aside]]:flex-row",
+            )}
+          >
+            {shown === "manage" && <ManageTab />}
+            {shown === "itinerary" && <ItineraryTab />}
+            {shown === "photos" && <PhotosTab />}
+            {shown === "todo" && <TodoTab />}
+            {shown === "expenses" && <ExpensesTab />}
+            {shown === "vault" && <VaultTab />}
+          </div>
+        </KeptPicture>
 
         {/* While my position is being shared this says so on every tab, with Stop. Sharing runs only while it is here. */}
         <div data-share-dock className="absolute z-20 inset-x-3 bottom-[calc(4.5rem+var(--safe-b))] md:bottom-3 mx-auto max-w-xl">
