@@ -62,10 +62,13 @@
     }
   }
 
-  /* The bill of a phone on its side has two halves (expenses/money.css): it takes the width too */
+  /* A phone on its side: the page takes the width too. The trip under it stands beside its tabs (paper.css), so a page in
+     the middle left a strip of it in view. The border keeps it clear of the camera, with its own ground under it. */
   @media (max-height: 480px) {
-    :is(#orbit-overlay-root, .orbit-leaving) > .mn-bill:is([role="dialog"], [data-leaving="page"]) {
+    :is(#orbit-overlay-root, .orbit-leaving) > :is([role="dialog"], [data-leaving="page"]):not(.bg-obsidian, [data-whole-window]) {
       width: 100%;
+      border: solid transparent;
+      border-width: 0 env(safe-area-inset-right, 0px) 0 var(--safe-l);
     }
   }
 
