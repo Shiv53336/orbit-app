@@ -339,6 +339,41 @@ describe("a stop's file", () => {
   });
 });
 
+describe("places of mourning", () => {
+  it("shows a memorial's stone arch, whatever word is in the name", () => {
+    kinds(null, {
+      monument: ["Dachau concentration camp", "Dachau, concentration camp", "Munich: Dachau concentration camp", "Dachau Concentration Camp Memorial Site", "Treblinka extermination camp", "Manzanar internment camp", "Changi prison camp", "Kutupalong refugee camp", "Refugee camp site", "Forced labour camp",
+        "Auschwitz-Birkenau", "Killing Fields", "S-21 Tuol Sleng", "Kigali Genocide Memorial", "Jallianwala Bagh", "Robben Island", "Cellular Jail, Port Blair", "Hoa Lo Prison",
+        "Gettysburg Battlefield", "Kanchanaburi War Cemetery", "Omaha Beach", "Anzac Cove", "Pearl Harbor", "Death Railway", "Hiroshima Peace Memorial Park", "9/11 Memorial Pools", "Bhopal gas tragedy memorial", "Chernobyl", "Elmina Castle", "Gorée Island", "Old Slave Market", "Burial ground", "Reach Dachau concentration camp"],
+      museum: ["Tuol Sleng Genocide Museum", "Hiroshima Peace Memorial Museum", "Museum of Genocide Victims"],
+    });
+    kinds(VARANASI, { "ghat-3": ["Manikarnika Ghat", "Cremation ghat"] });
+  });
+
+  it("goes by the line about it and by the map's own class too", () => {
+    expect(stopKind({ name: "Stutthof", about: "Nazi concentration camp in Poland", coords: { lat: 54.33, lng: 19.15 } })).toBe("monument");
+    expect(stopKind({ name: "Topography of Terror", about: "Holocaust museum in Berlin" })).toBe("museum");
+    expect(stopKind({ name: "Xanadu", category: "historic:battlefield" })).toBe("monument");
+    expect(sightCard({ name: "Killing Fields" }, "coast")).toBe("/art/p-monument.jpg");
+  });
+
+  it("leaves what else a group does there as it is", () => {
+    kinds(null, { hotel: ["Hotel near Dachau concentration camp", "Hotel Ibis, opposite 9/11 Memorial"], food: ["Lunch near the killing fields"], train: ["Train to Dachau concentration camp"], road: ["Leave Auschwitz", "To Dachau concentration camp"], ship: ["Robben Island ferry"], park: ["Park near the war cemetery"], stadium: ["War Memorial Stadium"], theatre: ["War Memorial Opera House"], temple: ["Golden Temple and Jallianwala Bagh"] });
+  });
+
+  it("keeps the tent for a real camp, and every other place as it was", () => {
+    kinds(null, { trek: ["Everest Base Camp", "Triund camp", "Desert camp", "Camping at Pawna Lake", "Riverside camp", "Transit camp Dhunche", "Campsite", "Swiss tents"], stadium: ["Camp Nou", "Memorial Stadium"], park: ["Memorial Park", "Peace Park"], beach: ["Prison Island", "Baga Beach"], hotel: ["Old Jail Hotel"], market: ["Anjuna flea market"], street: ["Jail Road"], mosque: ["Humayun's Tomb"], desert: ["Death Valley"] });
+    expect(stopKind({ name: "Dachau Palace", about: "Palace in Bavaria", coords: { lat: 48.26, lng: 11.43 } })).toBe("museum");
+  });
+
+  it("has quiet hills for the big scene, unless a town is named", () => {
+    scenes({ hills: ["Robben Island", "Omaha Beach", "Cellular Jail, Port Blair", "Dachau concentration camp", "Kutupalong refugee camp"], pagoda: ["Hiroshima Peace Memorial Park"], oldtown: ["Munich: Dachau concentration camp"], coast: ["Radhanagar beach"], forest: ["Camping weekend"] });
+    expect(placeScene({ name: "Cellular Jail", coords: { lat: 11.67, lng: 92.75 } })).toBe("hills");
+    // One such day doesn't make the picture of a trip
+    expect(placeScene({ name: "Family trip", days: ["Omaha Beach", "Tirumala darshan"] })).toBe("temple");
+  });
+});
+
 describe("mealArt", () => {
   it("is an Indian plate only on a trip in India, and the plain one where nothing is known", () => {
     const trip = (...pins: (typeof PARIS | null)[]) => ({ days: [], destinations: pins.map((coords, i) => ({ id: String(i), name: `Town ${i}`, coords, fromDay: 1, toDay: 1 })) });

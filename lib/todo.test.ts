@@ -84,6 +84,7 @@ describe("a quick add", () => {
     for (const t of ["Escape room tickets", "Cable car tickets", "Car ferry to Bute", "Innsbruck museum", "Special entry darshan"]) expect([t, guessCategory(t)]).toEqual([t, "Tickets & Darshan"]);
     for (const t of ["Travel insurance", "Dinner at Osteria", "Walking tour of Hanoi"]) expect([t, guessCategory(t)]).toEqual([t, "Other"]);
     expect(guessCategory("Car hire in Split")).toBe("Car & Road");
+    expect([guessCategory("Desert camp"), guessCategory("Dachau concentration camp tickets"), guessCategory("Hotel near Dachau concentration camp")]).toEqual(["Hotels & Stays", "Tickets & Darshan", "Hotels & Stays"]);
     expect(guessCategory("Hotel for day 3")).toBe("Hotels & Stays");
     expect(guessCategory("Airport taxi")).toBe("Car & Road");
     expect(guessCategory("Sunrise boat")).toBe("Tickets & Darshan");

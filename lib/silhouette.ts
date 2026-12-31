@@ -1,4 +1,5 @@
 import { haversineKm } from "./haversine"; // not from geo.ts: the server reads this file too (lib/shareLink.ts), and geo.ts brings the screens along
+import { besideMourning, isMourning } from "./mourning";
 import type { LatLng } from "./types";
 import { inEnglish } from "./words";
 
@@ -392,17 +393,22 @@ const EVERY_TOWN = /\b(?:capital(?: city)?|city|town|village|municipality|metrop
 
 /**
  * The scene of a place or a whole trip: a well-known name, then what its name or the line about it says, then the same
- * for its days, then where it is on the map. Null when none of them says anything.
+ * for its days, then where it is on the map. Null when none of them says anything. A place of mourning has the misty
+ * hills: no parasols for the prison on an island, and a day there doesn't make the picture of a trip.
  */
 export function knownScene({ name, about = "", coords = null, days = [] }: PlaceInput): Scene | null {
   const to = goingTo(name);
+  const first = name.split(PARTS)[0];
+  const beside = besideMourning(first);
+  if (beside !== null && !named(first)) return landWords(beside, coords) ?? "hills";
   const hit = (to ? named(to) : null) ?? named(name);
   if (hit) return hit.scene;
+  if (mourned(about)) return "hills";
   const said = landWords(name, coords) ?? landWords(about.replace(EVERY_TOWN, " "), coords);
   if (said) return said;
   for (const day of days) {
     const there = named(goingTo(day) ?? day) ?? named(day);
-    const scene = there?.scene ?? landWords(day, coords);
+    const scene = there?.scene ?? landWords(besideMourning(day) ?? day, coords);
     if (scene) return scene;
   }
   return coords && (nearScene(coords) ?? landOf(coords));
@@ -601,6 +607,10 @@ function lastNoun(t: string): Sort | null {
 /** What comes before "in", "at", "of": "Lunch at Fort Kochi" is lunch, "Basilica of Bom Jesus" a basilica */
 const beforeOf = (t: string): string => t.split(/\s(?:of|at|in|near|on|by|with|from|for|behind|opposite|overlooking|to|and|de|del|della|dello|di|du|des|do|dos|da|von|vom)\s/)[0];
 const said = (t: string): Sort | null => lastNoun(beforeOf(t)) ?? lastNoun(t);
+/** Where a name goes on to say more: "Sarnath, Dhamek Stupa", "Munich: old town" */
+const PARTS = /\s[—–-]\s|[,(:·|;]/;
+/** "Nazi concentration camp in Germany": the line about a place says it is one of mourning */
+const mourned = (about: string): boolean => isMourning(beforeOf(plain(about)));
 
 /** What people go to do or how they get there, rather than a sight: the name is right about these, whatever stands near them */
 const SERVICE = new Set<Sort>(["hotel", "meal", "thali", "chaat", "cafe", "drink", "night", "flight", "train", "bus", "car", "road", "ship", "bazaar", "market-2", "stage", "own-stop"]);
@@ -708,6 +718,29 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
 /** The small picture that goes with a scene, for a stop that is known only by where it is */
 const SMALL: Record<Scene, StopKind> = { river: "river", coast: "beach", island: "island", temple: "temple-4", ruins: "ruins", "ruins-2": "ruins-2", columns: "columns", hills: "mountain", palace: "palace", city: "city", oldtown: "street", pagoda: "pagoda", mosque: "mosque", desert: "desert", snow: "snow", lake: "lake", "lake-2": "lake-2", forest: "forest", road: "road", tower: "street", clock: "street", canal: "street", castle: "street" };
 
+/** What a group does near a place of mourning, or what stands there in its memory: the picture is right about these */
+const BESIDE_MOURNING = new Set<StopKind>(["hotel", "food", "thali", "chaat", "cafe", "drink", "flight", "train", "bus", "car", "road", "ship", "shop", "market", "market-2", "theatre", "stadium", "museum", "monument", "statue", "church", "bridge", "own-stop"]);
+
+/**
+ * A place of mourning has the quiet stone arch of a memorial, whatever word is in its name: "Dachau concentration camp"
+ * is no tent, "Robben Island" no beach. Null when the stop is something else: "Hotel near the war cemetery".
+ */
+function mourningKind(parts: string[], about: string, at: LatLng | null): StopKind | null {
+  const all = parts.flatMap((part) => part.split(/ (?:and|then) /));
+  const i = all.findIndex(isMourning);
+  const says = (t: string) => !places().has(t) && (sight(t) ?? said(t));
+  if (i < 0 ? !mourned(about) || sight(parts.join(" ")) : all.slice(0, i).some(says)) return null;
+  // Known by the line about it only: what its own name says it is still counts ("Museum of …")
+  const it = i >= 0 ? all[i] : said(parts[0] ?? "") ? parts[0] : beforeOf(plain(about));
+  const head = it.split(/\s(?:at|in|near|on|by|with|from|for|behind|opposite|overlooking|to)\s/)[0];
+  if (i >= 0 && !isMourning(head) && says(head)) return null;
+  const sort = said(besideMourning(it) ?? it);
+  const kind = sort && settle(sort, it, about, at);
+  // A cremation ghat is drawn like Manikarnika, with no parasols
+  if (kind === "ghat") return "ghat-3";
+  return kind && BESIDE_MOURNING.has(kind) ? kind : "monument";
+}
+
 /** The small picture of a town */
 const townKind = (scene: Scene, name: string, at: LatLng | null): StopKind => (scene === "temple" ? (at ? temple(name, at) : "temple-4") : SMALL[scene]);
 
@@ -757,14 +790,17 @@ function onTheWay(all: string): Sort | null {
 function workOut({ name: given, about = "", coords = null, around = null, category = "" }: StopInput): StopKind {
   const name = inEnglish(given);
   // "Sarnath, Dhamek Stupa": the first part is the stop, the rest says more about it
-  const parts = name.replace(/&/g, " and ").split(/\s[—–-]\s|[,(:·|;]/).map((part) => plain(part).replace(/\bmeeting point\b|\bgate \d+\b/g, "").trim()).filter(Boolean);
+  const parts = name.replace(/&/g, " and ").split(PARTS).map((part) => plain(part).replace(/\bmeeting point\b|\bgate \d+\b/g, "").trim()).filter(Boolean);
   const all = parts.join(" ");
   const out = (sort: Sort) => settle(sort, name, about, coords ?? around);
 
-  const outright = PLAIN.find(([re]) => re.test(all));
+  const besides = besideMourning(all) ?? all;
+  const outright = PLAIN.find(([re]) => re.test(besides));
   if (outright) return out(outright[1]);
   const way = onTheWay(all);
   if (way) return out(way);
+  const quiet = mourningKind(parts, about, coords ?? around);
+  if (quiet) return quiet;
   const known = sight(all);
   // Named in full it is the sight itself, whatever its name says: Villa Borghese is a park, not a place to stay
   if (known && sights?.has(parts[0])) return out(known);
@@ -794,7 +830,9 @@ function workOut({ name: given, about = "", coords = null, around = null, catego
   if (first) return out(first);
   const rest = more();
   if (rest) return out(rest);
-  const mapClass = /^[a-z_]+:[a-z_]+$/.test(category) ? said(plain(category.split(":")[1])) : null;
+  const filedAs = /^[a-z_]+:[a-z_]+$/.test(category) ? plain(category.split(":")[1]) : "";
+  if (isMourning(filedAs)) return "monument";
+  const mapClass = said(filedAs);
   if (mapClass) return out(mapClass);
   const loose = LOOSE.find(([re]) => re.test(all));
   if (loose) return out(loose[1]);

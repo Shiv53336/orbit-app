@@ -1,5 +1,6 @@
 import { bookingStatus } from "./bookings";
 import { fmtTime, todayIndex } from "./dates";
+import { besideMourning } from "./mourning";
 import { stopKind } from "./silhouette";
 import { knownTime, minutesTo, whenShort, type StopAt } from "./soon";
 import type { Booking, ChecklistItem, Trip, VaultCategory } from "./types";
@@ -76,7 +77,7 @@ const REST = /\b(?:insurance|insured|restaurants?|dinner|lunch|brunch|breakfast|
 
 /** A first guess at the kind of booking from its words, so a quick add still lands in the right place in the Vault. It can be changed on the booking. */
 export function guessCategory(text: string): VaultCategory {
-  const t = text.replace(NOT_WHAT_IT_SAYS, " ");
+  const t = (besideMourning(text) ?? text).replace(NOT_WHAT_IT_SAYS, " ");
   if (STAY.test(t)) return "Hotels & Stays";
   if (ROAD.test(t) && !/\btickets?\b/i.test(text)) return "Car & Road";
   if (REST.test(t) && !ENTRY.test(t)) return "Other";

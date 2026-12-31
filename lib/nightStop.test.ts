@@ -12,6 +12,12 @@ it("is where the group sleeps, not the last thing they do", () => {
   expect(nightStop({ stops: [s("20:00", "Hotel Raj", false)] })).toBeNull();
 });
 
+it("sleeps in a camp in the desert, not in a concentration camp or at a refugee camp", () => {
+  expect(nightStop({ stops: [s("18:00", "Desert camp"), s("20:00", "Sand dunes")] })?.place).toBe("Desert camp");
+  for (const camp of ["Dachau concentration camp", "Kutupalong refugee camp"]) expect(nightStop({ stops: [s("11:00", camp), s("18:00", "Marienplatz")] })?.place).toBe("Marienplatz");
+  expect(nightStop({ stops: [s("11:00", "Hotel near Dachau concentration camp"), s("18:00", "Marienplatz")] })?.place).toBe("Hotel near Dachau concentration camp");
+});
+
 it("takes the one the plan names for the night when there are two", () => {
   expect(nightStop({ stay: "Tadoba Resort, Chandrapur", stops: [s("12:00", "Hotel Tadoba"), s("19:00", "Night stay option: Sai Lodge")] })?.place).toBe("Hotel Tadoba");
 });

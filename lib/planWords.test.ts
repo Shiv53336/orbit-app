@@ -40,6 +40,8 @@ describe("stopIcon", () => {
     expect(stopIcon(s("Train home"))).toBe("navigate");
     expect(stopIcon(s("Trek to Namche Bazaar"))).toBe("flag");
     expect(stopIcon(s("Kashi Vishwanath Temple"))).toBe("pin");
+    // A bed for the camp one sleeps in, never for a concentration camp
+    expect([stopIcon(s("Desert camp")), stopIcon(s("Dachau concentration camp")), stopIcon(s("Train to Dachau concentration camp"))]).toEqual(["bed", "pin", "navigate"]);
     expect(stopIcon(s("काशी", "09:00", { placeEn: "Godowlia Market" }))).toBe("bag");
   });
 });

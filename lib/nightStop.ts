@@ -1,4 +1,5 @@
 import { sortStops } from "./dates";
+import { besideMourning } from "./mourning";
 import { going } from "./skipped";
 import type { Day, Stop } from "./types";
 
@@ -20,7 +21,8 @@ const words = (t: string): string[] => (t.toLowerCase().match(/[\p{L}\p{N}]{3,}/
  */
 export function nightStop(day: Pick<Day, "stops"> & Partial<Pick<Day, "stay" | "stayEn">>): Stop | null {
   const pinned = sortStops(going(day.stops)).filter((s) => s.coords);
-  const stays = pinned.filter((s) => STAY.test(nameOf(s)) && !NOT_STAY.test(nameOf(s)));
+  // A concentration camp or a refugee camp is no place where the group sleeps
+  const stays = pinned.filter((s) => STAY.test(besideMourning(nameOf(s)) ?? nameOf(s)) && !NOT_STAY.test(nameOf(s)));
   const named = words(day.stayEn || day.stay || "");
   const isIt = (s: Stop) => named.length > 0 && words(nameOf(s)).some((w) => named.includes(w));
   const last = (list: Stop[]): Stop | undefined => list[list.length - 1];

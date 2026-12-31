@@ -1,5 +1,6 @@
 import { dayDate, dayWithoutDate, fmtSpan, fmtTime, toISODate } from "./dates";
 import { onTheWay, shortPlace } from "../components/trip/placeName";
+import { besideMourning } from "./mourning";
 import type { IconName } from "../components/ui/Icon";
 import type { Stop, Trip } from "./types";
 
@@ -127,6 +128,7 @@ const ICONS: [RegExp, IconName][] = [
   [/\b(view ?point|photo|lookout)\b/i, "camera"],
 ];
 export function stopIcon(stop: Pick<Stop, "place" | "placeEn">): IconName {
-  const name = stop.placeEn || stop.place;
+  const given = stop.placeEn || stop.place;
+  const name = besideMourning(given) ?? given;
   return ICONS.find(([re]) => re.test(name))?.[1] ?? "pin";
 }
