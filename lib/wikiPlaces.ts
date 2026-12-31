@@ -141,9 +141,13 @@ const SIGHT_RADIUS_M = 10_000;
 const KNOWN_RADIUS_KM = 20;
 export const MAX_SIGHTS = 24;
 
-/** Articles about where people live, study, work or change trains: real places, but not what a visitor ticks. */
-const NOT_A_SIGHT =
-  /\b(?:district|division|subdivision|tehsil|taluka?|constituency|municipal|corporation|ward|suburb|neighbou?rhood|locality|human settlement|census town|village|town in|city in|capital of|railway|metro|station|airport|bus stand|school|college|university|institute|hospital|company|bank|newspaper|election|stadium|power station|expressway|highway|motorway|rail transit)\b/i;
+/** Where people live, study, work or change trains: real places, but not what a visitor ticks. Read in a name, and in what a line says it is */
+const EVERYDAY =
+  /\b(?:district|division|subdivision|tehsil|taluka?|constituency|municipal|corporation|ward|suburb|neighbou?rhood|locality|human settlement|census town|village|railway|metro|station|airport|bus stand|school|college|university|institute|hospital|company|bank|newspaper|election|stadium|expressway|highway|motorway|rail transit)\b/;
+/** Where somebody lives, or did: a hotel for the night, never a sight. "Apartment building" is one */
+const A_HOME = /^(?:[\p{L}-]+ ){0,3}?(?<!(?:salt|mud|tidal) )(?:apartment|flat)$/u;
+/** "Town in Bavaria", "Capital and largest city of France", from the start of the line: a hotel "in the city centre" is a hotel */
+const A_TOWN = /^(?:(?!(?:in|of|on|at|near|from|to|by|for)\b)[^\s,;:(]+ )*(?:(?:town|city) in\b|(?<!old )town of\b|capital of\b|(?:largest|most populous) city of\b)/;
 /** Ruins are a sight also when they were a city: "Ancient city in Jordan", "Pre-Columbian Maya city in Mexico" */
 const OLD_CITY = /^(?:[\p{L}-]+ ){0,2}?(?:ancient|pre-columbian|pre-hispanic|prehistoric|neolithic|bronze age|ruined|abandoned|ghost)(?: [\p{L}-]+){0,2} (?:city|town|capital|settlement)(?![\p{L}-])/iu;
 
@@ -151,14 +155,20 @@ const OLD_CITY = /^(?:[\p{L}-]+ ){0,2}?(?:ancient|pre-columbian|pre-hispanic|pre
  * "Country in South Asia", "Mandal in Andhra Pradesh": an area on the map, not a place in it. Read from the start of the
  * line, because a temple "in Tirupati district" is still a temple.
  */
-const AN_AREA = /^(?:[\p{L}-]+ ){0,3}?(?:country|sovereign state|state|nation|province|region|mandal|mandalam|territory|continent|subcontinent|county|prefecture|governorate|municipality|commune|parish|canton|oblast|voivodeship|borough|arrondissement|administrative division|panchayat|metropolis|megacity|settlement)(?: (?:in|of|on|and|comprising|located)\b|$)/iu;
+const AN_AREA = /^(?:(?!(?:in|of|on|at|near|from|to|by|the)\b)[\p{L}-]+ ){0,3}?(?:country|sovereign state|state|nation|province|region|mandal|mandalam|territory|continent|subcontinent|county|prefecture|governorate|municipality|commune|parish|canton|oblast|voivodeship|borough|arrondissement|administrative division|panchayat|metropolis|megacity|settlement)(?: (?:in|of|on|and|comprising|located)\b|$)/iu;
 const AREA_NAME = /\b(?:mandal|mandalam|taluka?|tehsil|urban area|metropolitan area)$/i;
+
+/** A train one takes for the ride itself, up a mountain or back in time */
+const A_RIDE_BY_TRAIN = /\b(?:funicular|rack|cog|cable|toy|narrow[- ]gauge|heritage|scenic|mountain|miniature) (?:railway|railroad|train)$/;
+/** The few stations and stadiums that people come to see for themselves, by name. All others are for a train or a match */
+const FAMOUS =
+  /^(?:grand central terminal|st pancras (?:railway station|international)|chhatrapati shivaji (?:maharaj )?terminus|antwerpen-centraal(?: railway station)?|antwerp central station|sao bento (?:railway )?station|allianz arena|camp nou|santiago bernabeu(?: stadium)?|san siro|wembley stadium|old trafford|anfield|maracana(?: stadium)?|panathenaic stadium|beijing national stadium|olympiastadion \((?:munich|berlin)\)|melbourne cricket ground|eden gardens|narendra modi stadium|fenway park|wrigley field|battersea power station)$/;
 
 /** Things that happen, or happened, as the thing a name or a line is about: "1974 aviation accident", "Battle of Plassey" */
 const HAPPENS =
-  /(?:^|\s)(?:accident|incident|disaster|catastrophe|tragedy|crash|crashes|collision|derailment|hijacking|shootdown|sinking|capsizing|collapse|stampede|crush|explosion|blast|eruption|earthquake|tsunami|flood|flooding|cyclone|typhoon|hurricane|tornado|storm|landslide|mudslide|avalanche|drought|famine|epidemic|pandemic|outbreak|(?:\d{4}|nightclub|building|hotel|factory|theat(?:er|re)|cinema|train|hospital|school|church|cathedral|temple|palace|forest|wild|bush|house|mall) ?fire|wildfire|bombing|shooting|stabbing|massacre|genocide|pogrom|lynching|murder|homicide|killing|manslaughter|suicide|assassination|execution|kidnapping|abduction|disappearance|robbery|heist|theft|arson|rape|assault|attack|(?:murder|criminal|crime|court|legal|rape|kidnapping) case|crime|scandal|trials|riot|unrest|protest|demonstration|uprising|rebellion|revolt|mutiny|insurrection|coup|coup d['’]etat|putsch|(?:coup|assassination|escape|bomb) (?:attempt|plot)|revolution|war|battle|siege|raid|skirmish|conflict|invasion|event|festival|carnival|marathon|tournament|championship|competition|conference|grand prix|(?:olympic|asian|commonwealth|national|beach) games|deaths?)s?$/;
+  /(?:^|\s)(?:accident|incident|disaster|catastrophe|tragedy|crash|crashes|collision|derailment|hijacking|shootdown|sinking|capsizing|collapse|stampede|crush|explosion|blast|eruption|earthquake|tsunami|flood|flooding|cyclone|typhoon|hurricane|tornado|storm|landslide|mudslide|avalanche|drought|famine|epidemic|pandemic|outbreak|(?:\d{4}|great|nightclub|building|hotel|factory|theat(?:er|re)|cinema|train|hospital|school|church|cathedral|temple|palace|forest|wild|bush|house|mall) ?fire|wildfire|conflagration|bombing|shooting|stabbing|massacre|reprisal|genocide|pogrom|lynching|murder|homicide|killing|manslaughter|suicide|assassination|execution|beheading|kidnapping|abduction|disappearance|robbery|heist|theft|arson|rape|assault|attack|(?:murder|criminal|crime|court|legal|rape|kidnapping) case|crime|scandal|trial|tribunal|riot|clashe?|unrest|protest|demonstration|uprising|rebellion|revolt|mutiny|insurrection|coup|coup d['’]etat|putsch|(?:coup|assassination|escape|bomb) (?:attempt|plot)|revolution|war|battle|siege|raid|skirmish|conflict|invasion|conquest|event|festival|carnival|marathon|tournament|championship|competition|conference|grand prix|(?:olympic|asian|commonwealth|national|beach) games|deaths?)s?$/;
 /** The same, but only in the line about it: as a part of a name these are places too ("Mill Race") */
-const HAPPENS_IN_LINE = /(?:^|\s)(?:(?<!(?:mill|tidal|tide|head|tail) )race|fair|parade|march|strike|concert|campaign|meeting|convention|inquisition|(?:air|auto|motor|trade) show|(?:political|social|protest|resistance|independence|religious|reform) movement|(?:military|special|police|rescue|covert) operation|^\d{4}\b.* (?:operation|attempt|expedition|exhibition|exposition|blockade|occupation|conquest|annexation|hostage-taking|treaty|agreement|speech|confrontation|liberali[sz]ation))s?$/;
+const HAPPENS_IN_LINE = /(?:^|\s)(?:(?<!(?:mill|tidal|tide|head|tail) )race|fair|parade|march|strike|concert|campaign|meeting|convention|inquisition|(?:air|auto|motor|trade) show|(?:political|social|protest|resistance|independence|religious|reform) movement|(?:military|special|police|rescue|covert) operation|^\d{4}\b.* (?:operation|attempt|expedition|exhibition|exposition|blockade|occupation|conquest|annexation|hostage-taking|treaty|agreement|speech|transportation|photograph|sack|aftermath|destruction|confrontation|liberali[sz]ation))s?$/;
 /** A summit is a meeting only when it says whose, or in which year: else it is the top of a mountain */
 const MEETING = /(?:^(?:19|20)\d\d (?!m\b|met|f(?:t|eet)\b)(?:.* )?|\b(?:g ?\d+|nato|eu|asean|brics|saarc|apec|leaders'?|political|diplomatic|economic|international|peace|climate|earth) (?:.* )?)summit$/;
 /** "Fall of Saigon" */
@@ -171,8 +181,12 @@ const REMEMBERS = /\b(?:memorial|monument|museum|battlefield|cenotaph|cemetery|g
 const FEAST = /(?:^|\s)(?:festival|fest|carnival|mela|(?<!(?:world'?s?|world’s|trade) )fair|parade|(?:annual|yearly|monthly|weekly|nightly|seasonal) (?:(?!sport|multi|auto|motor|trade)[\p{L}-]+ )?event)s?$/u;
 /** One that was held once, or went wrong */
 const ONCE = /\b\d{4}\b|\b(?:former|failed|cancell?ed|defunct|fraudulent)\b/;
+/** Said anywhere in what it is, not only as its last word: "Mass killing perpetrated by the SS" */
+const DEADLY = /\b(?:massacres?|(?:mass|police) (?:killing|murder|shooting)s?|executions?|genocide|pogrom|lynching|conflagration|war crimes?)\b/;
+/** A name that ends so is never a place, whatever building the line speaks of: "1993 World Trade Center bombing | Truck bomb below the tower" */
+const DEADLY_NAME = /(?:^|\s)(?:massacre|killing|murder|assassination|execution|lynching|pogrom|genocide|bombing|shooting|stabbing|disaster|trial|tribunal|great(?: [\p{L}-]+)? fire)s?$/u;
 /** Where the first few words of a name or a line end, and with them what it is: "Terrorist attack | in India", "Memorial | for the victims of the bombing" */
-const AFTER_IT = /[,;:(–—]|\s(?:in|of|on|at|near|by|for|from|to|over|off|under|during|between|against|after|before|following|with|and|or|as|that|which|who|where|when|is|was|involving|causing|caused|committed|carried|held|based|dedicated|devoted|killing|commemorating|marking|honou?ring|located|established|founded|built|formed|designed|created|aboard)\b/;
+const AFTER_IT = /[,;:(–—]|\s(?:in|of|on|at|near|by|for|from|to|over|off|under|during|between|against|after|before|following|with|and|or|as|that|which|who|where|when|is|was|involving|causing|caused|committed|carried|held|based|dedicated|devoted|owned|killing(?! (?:of|in|at|by|near)\b)|commemorating|marking|honou?ring|located|established|founded|built|formed|designed|created|aboard)\b/;
 const itself = (text: string) => text.split(AFTER_IT)[0].trim();
 /** The line about a place in small letters, with "1139–1910" and "US–Japan" as one word */
 const lineOf = (about: string) => plain(about).replace(/(\S)[–—](?=\S)/g, "$1-").replace(/(\d) [–—] (?=\d)/g, "$1-");
@@ -188,6 +202,33 @@ const GO_TO =
   /(?:^|[\s-])(?:museum|gallery|library|temple|shrine|church|cathedral|basilica|chapel|mosque|synagogue|monastery|abbey|gurdwara|dargah|mausoleum|tomb|cemetery|memorial|monument|statue|sculpture|palace|castle|fort|fortress|citadel|mansion|villa|residence|building|skyscraper|complex|tower|bridge|gate|arch|square|street|avenue|road|promenade|plaza|piazza|park|gardens?|zoo|aquarium|theat(?:er|re)|cinema|arena|venue|hall|market|mall|bazaar|(?:department|book|flagship|grocery|toy) ?stores?|shop|shopping cent(?:er|re)|restaurant|cafe|bar|pub|hotel|resort|brewery|winery|distillery|vineyard|mountain|peak|hill|volcano|glacier|valley|canyon|gorge|cave|lake|river|waterfalls?|falls|spring|beach|bay|island|cliff|rock|reef|forest|reserve|sanctuary|lighthouse|pier|ghat|stepwell|ruins?|site|landmark|attraction|ride|coaster|wheel|carousel|water ?slide|trail)s?$/;
 const canGoTo = (parts: string[]) => parts.some((part) => GO_TO.test(part));
 
+/** Of those, what is a sight whatever it belongs to: a railway bridge, a school's museum, a municipal garden. An office skyscraper or a school building is not */
+const SURE =
+  /(?:^|[\s-])(?:museum|gallery|temple|shrine|church|cathedral|basilica|chapel|mosque|synagogue|monastery|abbey|gurdwara|dargah|mausoleum|tomb|cemetery|memorial|monument|statue|palace|castle|fort|fortress|citadel|tower|(?<!(?:highway|motorway|expressway) )bridge|gate|park|gardens?|zoo|aquarium|theat(?:er|re)|opera house|market|bazaar|book ?(?:store|shop)|mountain|peak|hill|volcano|glacier|valley|canyon|gorge|cave|lake|river|waterfalls?|falls|beach|cliff|forest|sanctuary|lighthouse|stepwell|ruins?|elevator|lift|(?:historic(?:al)?|archa?eological|heritage) site)s?$/;
+/** "Building at Pace University" */
+const PART_OF_A_SCHOOL = /^building at .*\b(?:university|college|school|hospital)\b/;
+/** Towns that Alexander founded and nobody has found since: their articles have a pin all the same */
+const NEVER_FOUND = /^alexandria (?:hyphasis|bucephal\w+|nicaea|on the indus)$/;
+/** "Planned skyscraper in Manhattan": nothing stands there yet */
+const NOT_BUILT = /^(?:planned|proposed|unbuilt|cancell?ed)\b/;
+/** The part of a line where a bridge says what it joins, and an airport whom it serves */
+const JOINS = /\s(?:connecting|linking|joining|crossing|spanning|serving)\b.*$/;
+
+/**
+ * An everyday place, by what it is and not by where it is: the Jerónimos Monastery is a "building in Lisbon District"
+ * and no district. The first thing a line says counts most: "Museum and research institute" is a museum, "Island and
+ * village" one lives on. A name with such a word ("Bank of England") is one too, unless the line says better.
+ */
+function isEveryday(title: string, about = ""): boolean {
+  const name = plain(title);
+  if (FAMOUS.test(name)) return false;
+  const parts = allOf(about).map((part) => part.replace(JOINS, ""));
+  if (A_TOWN.test(lineOf(about)) || PART_OF_A_SCHOOL.test(lineOf(about)) || NEVER_FOUND.test(name) || NOT_BUILT.test(lineOf(about)) || parts.some((part) => A_HOME.test(part))) return true;
+  if ([...parts, name].some((x) => A_RIDE_BY_TRAIN.test(x)) && !/\b(?:former|defunct|closed|disused)\b/.test(lineOf(about))) return false;
+  if (SURE.test(parts[0] ?? "")) return false;
+  return parts.some((part) => EVERYDAY.test(part)) || (EVERYDAY.test(name) && !SURE.test(name));
+}
+
 /**
  * Something that happened there, not a place to go to. Its article has a pin on the map like any other: a plane crash
  * of 1974 was the first sight of Bali. The line about it says so best ("1974 aviation accident"), then its name, unless
@@ -199,26 +240,26 @@ export function isEvent(title: string, about = ""): boolean {
   const name = plain(title);
   const what = itself(line);
   if (FEAST.test(what || itself(name)) && !ONCE.test(what) && !ONCE.test(name)) return false;
-  if (HAPPENS.test(what) || HAPPENS_IN_LINE.test(what) || MEETING.test(what) || what === "end") return true;
+  if (HAPPENS.test(what) || HAPPENS_IN_LINE.test(what) || MEETING.test(what) || what === "end" || (DEADLY_NAME.test(itself(name)) && !REMEMBERS.test(what))) return true;
   if (REMEMBERS.test(what) || REMEMBERS.test(name) || canGoTo(allOf(about))) return false;
-  return (LOST.test(line) && !REMEMBERS.test(line)) || HAPPENS.test(itself(name)) || MEETING.test(itself(name)) || HAPPENED_TO.test(name) || /^\d{4}\b|\bflight \d+/.test(name);
+  return (LOST.test(line) && !REMEMBERS.test(line)) || DEADLY.test(what) || HAPPENS.test(itself(name)) || MEETING.test(itself(name)) || HAPPENED_TO.test(name) || /^\d{4}\b|\bflight \d+/.test(name);
 }
 
 /** Those who are somewhere, but are no place: armies, parties, governments, states of the past, firms, clubs, orders, people */
 const WHO = new RegExp(
   `(?:^|[\\s-])(?:${[
     // Armies and police
-    "militia|army|armed forces?|(?:warfare|military|executive|legislative) branch|command|naval force|(?:paramilitary|armed|political|youth) wing|(?:paramilitary|military|armed|terrorist|militant|insurgent|rebel) (?:group|unit|force|formation)|(?:police|security|air|defen[cs]e|task|volunteer) force|paramilitary|navy|regiment|battalion|brigade|corps|squadron|police|gendarmerie",
+    "militia|army|armed forces?|(?:warfare|military|executive|legislative) branch|command|naval force|(?:paramilitary|armed|political|youth) wing|(?:paramilitary|military|armed|terrorist|militant|insurgent|rebel) (?:group|unit|force|formation)|(?:police|gendarmerie|security|air|defen[cs]e|task|volunteer) force|paramilitary|navy|regiment|battalion|brigade|corps|squadron|police|gendarmerie",
     // Parties, governments, courts and offices
-    "(?<!beach |all-night |street |dance )party|trust|government|parliament|legislature|(?:lower|upper) house|senate|(?:national|state|legislative|constituent|general|regional) assembly|(?:city|town|regional|national|state|revolutionary|security|research|library|arts|sports|religious) council|cabinet|ministry|agency|directorate|commission|committee|authority|department|jurisdiction|(?:high|supreme|judicial|constitutional|appellate|commercial|federal|international) court|(?:patent|statistics|statistical) office|(?:regulatory|governing|legislative|advisory|professional) body|(?:intelligence|security|secret|radio|police|civil) service",
+    "(?<!beach |all-night |street |dance )party|trust|government|parliament|legislature|(?:lower|upper) house|senate|(?:national|state|legislative|constituent|general|regional) assembly|(?:city|town|regional|national|state|revolutionary|security|research|library|arts|sports|religious) council|cabinet|ministry|agency|directorate|commission|committee|authority|department|jurisdiction|(?:high|highest|supreme|judicial|constitutional|appellate|commercial|federal|international)[ -]court|(?:patent|statistics|statistical) office|(?:regulatory|governing|government|legislative|judicial|police|advisory|professional) body|regulator|(?:intelligence|security|secret|radio|police|civil) service",
     // States of the past. Vatican City is a "city-state", and one can go there
     "(?<!city[ -])state|(?<!united )kingdom|empire|(?<!czech |dominican |african |irish )republic|sultanate|(?:grand )?duchy|principality|khanate|caliphate|emirate|regime|monarchy|dynasty|rulers|period|era|continuation|territories|confederation|confederacy|(?:economic|political|customs) union|(?:military|political|defen[cs]e) alliance|protectorate|viceroyalty|(?:crown|british|french|portuguese|spanish|dutch|german|danish|former) colony|zamindari estate|(?:\\d{4}|former|historical|unrecogni[sz]ed) country|regierungsbezirk",
     // Firms
     "manufacturer|retailer|(?:hotel|retail|restaurant|supermarket|store|food|coffee|cafe|coffeehouse|cinema|gym) chain|brand|conglomerate|corporation|enterprise|firm|airlines?|flag carrier|(?:bus|coach|tram|train|telecom|telecommunications) operator|broadcaster|publisher|start-?up|(?:fashion|publishing|design|couture) house|(?:design|architecture|animation) studio|(?:television|tv|radio|broadcasting|news) (?:network|channel)|(?:internet|web) portal|website|search engine|(?:social networking|streaming) service|record label|(?:watch|car|shoe|toy|clothing|perfume|jewel(?:le)?ry|instrument)[ -]?maker|(?<!former )stock exchange",
     // Clubs, societies, orders
-    "(?:football|soccer|futsal|sports?|rugby|cricket|basketball|handball|hockey|volleyball|baseball|athletics?|cycling|rowing|chess) club|franchise|team|organi[sz]ation|association|foundation|federation|(?:learned|scientific|literary|secret|catholic|religious|charitable|benevolent|national) society|consortium|charity|non-?profit|(?:philanthropic|charitable) fund|(?:trade|labou?r|students'?) union|(?:financial|government|government-owned|higher-education|higher education|research) institution|(?:art)?(?:arch)?(?:diocese|eparchy)|prelature|(?:religious|clerical) congregation|(?<!classical |doric |ionic )order|denomination|orchestra|choir|(?:rock|pop|metal|music|military) band|(?:musical|dance|theat(?:er|re)) (?:group|ensemble|troupe)",
+    "(?:football|soccer|futsal|sports?|rugby|cricket|basketball|handball|hockey|volleyball|baseball|athletics?|cycling|rowing|chess) club|franchise|team|organi[sz]ation|association|foundation|federation|(?:learned|scientific|literary|secret|catholic|religious|charitable|benevolent|national) society|consortium|charity|non-?profit|(?:philanthropic|charitable) fund|(?:trade|labou?r|students'?) union|(?:financial|banking|government|government-owned|higher-education|higher education|research) institution|(?:art)?(?:arch)?(?:diocese|eparchy)|prelature|(?:religious|clerical) congregation|(?<!classical |doric |ionic )order|denomination|orchestra|choir|(?:rock|pop|metal|music|military) band|(?:musical|dance|theat(?:er|re)) (?:group|ensemble|troupe)",
     // People
-    "king|queen|emperor|empress|prince|princess|sultan|maharaja|president|politician|statesman|revolutionary|saint|daughter|nun|monk|priest|bishop|archbishop|cardinal|pope|philosopher|theologian|poet|writer|author|novelist|journalist|painter|sculptor|architect|composer|musician|singer|rapper|actor|actress|filmmaker|scientist|physicist|chemist|physician|mathematician|engineer|businessman|businesswoman|entrepreneur|footballer|cricketer|athlete|general|admiral|soldier|criminal|serial killer|murderer",
+    "monarch|ruler|nizam|nawab|king|queen|emperor|empress|prince|princess|sultan|maharaja|president|politician|statesman|revolutionary|saint|daughter|nun|monk|priest|bishop|archbishop|cardinal|pope|philosopher|theologian|poet|writer|author|novelist|journalist|painter|sculptor|architect|composer|musician|singer|rapper|actor|actress|filmmaker|scientist|physicist|chemist|physician|mathematician|engineer|businessman|businesswoman|entrepreneur|footballer|cricketer|athlete|general|admiral|soldier|criminal|serial killer|murderer",
   ].join("|")})s?$`,
 );
 /** "France under Napoleon Bonaparte from 1804 to 1815", "Germany under Nazi rule": a country in a time that is over */
@@ -230,6 +271,9 @@ const A_CHURCH_OF_MANY = /^(?:[\p{L}-]+ )?(?:(?:eastern|oriental) (?:catholic|or
 /** States that are told by their name when the line is about something else: "Byzantine Empire | Continuation of Rome" */
 const STATE_NAME = /^(?:kingdom|empire|duchy|sultanate|republic) of\b|\p{L} (?:empire|sultanate|caliphate|shogunate)$/u;
 
+/** "Livraria Bertrand | Portuguese book retailer": the name says that it is a shop with a door */
+const A_BOOKSHOP = /^(?:livraria|librairie|libreria)\b/;
+
 /**
  * Not a place but somebody: "Nazi Party's original paramilitary wing", "French luxury goods manufacturer". Only the line
  * about it can say so, and in the end of what it says it is: the palace of a king is a palace. A theatre by its name
@@ -238,7 +282,7 @@ const STATE_NAME = /^(?:kingdom|empire|duchy|sultanate|republic) of\b|\p{L} (?:e
 export function isSomebody(title: string, about = ""): boolean {
   const parts = allOf(about);
   if (COUNTRY_THEN.test(lineOf(about)) || A_CHURCH_OF_MANY.test(lineOf(about))) return true;
-  if (canGoTo(parts) || GO_TO.test(itself(plain(title)))) return false;
+  if (canGoTo(parts) || GO_TO.test(itself(plain(title))) || A_BOOKSHOP.test(plain(title))) return false;
   return parts.some((part) => WHO.test(part)) || STATE_NAME.test(plain(title));
 }
 
@@ -259,7 +303,7 @@ export function rankSights(pages: WikiPage[], destination: string): WikiPage[] {
       if (AREA_NAME.test(p.title) || AN_AREA.test((p.description ?? "").trim())) return false;
       // A bare name says nothing to pick it by ("Jhangirpur"), unless the name itself does ("Red Fort")
       if (!p.description?.trim() && stopKind({ name: p.title }) === "own-stop") return false;
-      return !NOT_A_SIGHT.test(`${p.title} ${p.description ?? ""}`);
+      return !isEveryday(p.title, p.description);
     })
     .sort((a, b) => views(b) - views(a) || (a.index ?? 99) - (b.index ?? 99))
     .slice(0, MAX_SIGHTS);
