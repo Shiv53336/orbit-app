@@ -2,7 +2,7 @@
 
 import { memo, useMemo, useState } from "react";
 import { sortStops } from "@/lib/dates";
-import { dayTotals } from "@/lib/dayNumbers";
+import { dayTotals, heldKm } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm } from "@/lib/geo";
 import { going } from "@/lib/skipped";
 import type { DayTiming } from "@/lib/routing";
@@ -19,6 +19,7 @@ import { DayFitBanner } from "../DayFit";
 import { pinsToCheck } from "../parts";
 import type { PlanActs } from "./acts";
 import { DayStops, type DayStopsProps } from "./DayStops";
+import { Held } from "./Held";
 import { dayLateLine } from "./late";
 import { LineIcon } from "./StopPic";
 
@@ -105,12 +106,13 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   const total = p.morningKm ? { km: plain.km + p.morningKm, estimated: plain.estimated || p.morningGuess } : plain;
   const under = isToday && done < n && route.known && left < route.km - 0.5;
   // A day gone by is told by its stops; its km are in the Map view
-  const km = (!route.known && !p.morningKm) || state === "done" || (p.roadsComing && total.estimated) ? null : under ? (
+  const far = heldKm(total, p.roadsComing);
+  const km = (!route.known && !p.morningKm) || state === "done" ? null : under ? (
     <>
-      <RollingNumber value={Math.round(left)} format={(v) => fmtKm(Math.round(v), route.estimated, unit)} /> left
+      {far.wait ? fmtKm(Math.round(left), false, unit) : <RollingNumber value={Math.round(left)} format={(v) => fmtKm(Math.round(v), route.estimated, unit)} />} left
     </>
   ) : (
-    fmtKm(total.km, total.estimated, unit)
+    fmtKm(far.km, far.estimated, unit)
   );
   const missing = state === "done" || !route.unpinned ? "" : route.known ? `${route.unpinned} not on the map yet` : route.unpinned === n ? "not on the map yet" : `${route.unpinned} not on the map yet`;
   const ride = p.last && state !== "done" ? lastRide(stops) : null;
@@ -147,9 +149,9 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
               <>
                 {count}
                 {!isToday && (ride || km) && (
-                  <>
+                  <Held wait={!ride && far.wait}>
                     , <span className="whitespace-nowrap">{ride ?? km}</span>
-                  </>
+                  </Held>
                 )}
               </>
             ) : (
@@ -165,8 +167,10 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
             {/* Today they have a line of their own: "1 of 5 done, 46 km left" broke in two on a narrow phone, and pushed the stops down at the first tick */}
             {isToday && n > 0 && (ride || km) && (
               <span className="block">
-                <span className="sr-only">, </span>
-                {ride ?? km}
+                <Held wait={!ride && far.wait}>
+                  <span className="sr-only">, </span>
+                  {ride ?? km}
+                </Held>
               </span>
             )}
           </small>

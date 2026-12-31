@@ -109,6 +109,16 @@ export const dayTotalsIn = (days: Pick<Day, "stops" | "track">[], dayIdx: number
 /** A leg whose distance is the one every page has: null while it is a guess and its road is still to come. */
 export const settledLeg = (leg: LegInfo | null | undefined, from: Stop, to: Stop): LegInfo | null => (leg && !(leg.estimated && !leg.suspect && roadToCome(from, to)) ? leg : null);
 
+/**
+ * A distance on a page that is open while its roads are fetched (`coming`). A guess is not shown then, but it keeps the
+ * place of the distance it stands for (`wait`: drawn, and not seen), written as that one will be: arriving later, it
+ * added a line to the day's card, and every stop under it moved down.
+ */
+export const heldKm = (d: { km: number; estimated: boolean }, coming: boolean): { km: number; estimated: boolean; wait: boolean } => {
+  const wait = coming && d.estimated;
+  return { km: d.km, estimated: d.estimated && !wait, wait };
+};
+
 /** The same for a whole day: whether part of what dayTotalsIn counts is a guess whose road is still to come. */
 export function roadsToCome(days: Pick<Day, "stops" | "track">[], dayIdx: number): boolean {
   const total = dayTotalsIn(days, dayIdx);

@@ -21,6 +21,7 @@ import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 import { SwipeDone } from "../SwipeDone";
 import { NO_DOCS, type PlanActs } from "./acts";
+import { Held } from "./Held";
 import { legWords } from "./legWords";
 import { LineIcon, StopPic } from "./StopPic";
 
@@ -98,7 +99,7 @@ export function DayStops(p: DayStopsProps) {
     if (!to) return null;
     const n = at.get(to.id);
     if (!n) return <div className="pl-km" aria-hidden />;
-    return <Way from={on[n - 1]} to={to} leg={p.roadsComing ? settledLeg(p.route.legs[n - 1], on[n - 1], to) : p.route.legs[n - 1]} drive={p.route.drives.find((d) => d.from === n - 1)} pin={pinAfter(n - 1)} {...p} />;
+    return <Way from={on[n - 1]} to={to} leg={p.route.legs[n - 1]} drive={p.route.drives.find((d) => d.from === n - 1)} pin={pinAfter(n - 1)} {...p} />;
   };
   /** The pin to check on the line under the stop at `n`: each wrong one once, on the way to it, or on the way from it when the day starts there */
   const pinAfter = (n: number): Stop | null => {
@@ -250,14 +251,16 @@ function Tags({ chips }: { chips: StopChip[] }) {
  * How far to the next stop, on the dotted line between the two: a tap opens the way there. Only a distance stands here;
  * when none is known the line stays empty. A pin that can't be right is asked about once, on a button that looks like one.
  */
-function Way({ from, to, leg, drive, pin, dayNum, en, canEdit, acts }: DayStopsProps & { from: Stop; to: Stop; leg: LegInfo | null | undefined; /** The plan's own drive that starts here and runs past the next stop */ drive: { km: number; minutes: number } | undefined; pin: Stop | null }) {
+function Way({ from, to, leg, drive, pin, dayNum, en, canEdit, roadsComing, acts }: DayStopsProps & { from: Stop; to: Stop; leg: LegInfo | null | undefined; /** The plan's own drive that starts here and runs past the next stop */ drive: { km: number; minutes: number } | undefined; pin: Stop | null }) {
   const unit = useDistanceUnit();
   const known = !!leg && !leg.suspect;
-  const words = drive && from.drive ? `${fmtKm(drive.km, false, unit)}${drive.minutes ? `, ${fmtClimbTime(drive.minutes)}` : ""} to ${from.drive.to}` : known ? legWords(from, to, leg, unit) : "";
-  const url = words ? mapsDirectionsUrl(from, to, legMode(from, to)) : null;
+  // Its road is being fetched: the line keeps the room the distance will take
+  const wait = roadsComing && !drive && known && !settledLeg(leg, from, to);
+  const words = drive && from.drive ? `${fmtKm(drive.km, false, unit)}${drive.minutes ? `, ${fmtClimbTime(drive.minutes)}` : ""} to ${from.drive.to}` : known ? legWords(from, to, wait ? { ...leg, estimated: false } : leg, unit) : "";
+  const url = words && !wait ? mapsDirectionsUrl(from, to, legMode(from, to)) : null;
   const check = pin && canEdit && !drive;
   return (
-    <div className="pl-km" aria-hidden={!words && !check ? true : undefined}>
+    <div className="pl-km" aria-hidden={(!words || wait) && !check ? true : undefined}>
       {check ? (
         <button type="button" className="pl-pin" onClick={() => acts.editStop(pin, dayNum, { pin: true })} aria-label={`Check the map pin of ${stopPlace(pin, en)}: the distance doesn't fit the times`}>
           <Icon name="pin" strokeWidth={2.2} />
@@ -268,7 +271,7 @@ function Way({ from, to, leg, drive, pin, dayNum, en, canEdit, acts }: DayStopsP
           {words}
         </a>
       ) : (
-        words
+        <Held wait={wait}>{words}</Held>
       )}
     </div>
   );

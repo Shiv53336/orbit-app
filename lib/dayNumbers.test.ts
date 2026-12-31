@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dayClimb, dayHeights, dayLines, dayTotals, metresToLine, onTheWay, spotOn, tripTotals } from "./dayNumbers";
-import { dayRoute, fmtRoute } from "./geo";
+import { dayClimb, dayHeights, dayLines, dayTotals, heldKm, metresToLine, onTheWay, spotOn, tripTotals } from "./dayNumbers";
+import { dayRoute, fmtKm, fmtRoute } from "./geo";
 import { encodePolyline, roadKey } from "./roads";
 import { encodeHeights } from "./track";
 import type { DayTrack } from "./track";
@@ -119,4 +119,18 @@ describe("where I am on the way", () => {
 
 it("measures from a point to the line between two far points, not only to its corners", () => {
   expect(metresToLine({ lat: 27.5, lng: 86.001 }, [{ lat: 27, lng: 86 }, { lat: 28, lng: 86 }])).toBeLessThan(110);
+});
+
+describe("a distance whose road is being fetched", () => {
+  it("keeps the place of the one that comes, without being shown", () => {
+    const guess = { km: 46, estimated: true };
+    const waiting = heldKm(guess, true);
+    expect(waiting).toEqual({ km: 46, estimated: false, wait: true });
+    // As wide as the road's own answer of about that length, so no line is added or taken away
+    expect(fmtKm(waiting.km, waiting.estimated, "km")).toHaveLength(fmtKm(51, false, "km").length);
+  });
+  it("is shown when it is known, or when no road is coming", () => {
+    expect(heldKm({ km: 51, estimated: false }, true)).toEqual({ km: 51, estimated: false, wait: false });
+    expect(heldKm({ km: 46, estimated: true }, false)).toEqual({ km: 46, estimated: true, wait: false });
+  });
 });

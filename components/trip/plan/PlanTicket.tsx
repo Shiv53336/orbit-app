@@ -4,7 +4,7 @@ import { useMemo, type Ref } from "react";
 import { hasDates, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
 import { ticketSays } from "@/lib/cutoff";
 import { oneLine, todayOver } from "@/lib/homeTrip";
-import { settledLeg, tripTotals } from "@/lib/dayNumbers";
+import { heldKm, settledLeg, tripTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm, navigateUrl } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
 import { liveStop } from "@/lib/liveStop";
@@ -22,6 +22,7 @@ import { Kick, PaperButton, paperBtn, Ticket, type TicketHandle } from "../../pa
 import { Icon } from "../../ui/Icon";
 import { useTripData } from "../TripContext";
 import type { PlanActs } from "./acts";
+import { Held } from "./Held";
 import { hasStub, nextUp, nextWords, ticketWay, type NextUp } from "./late";
 import { StopPic } from "./StopPic";
 import { going } from "@/lib/skipped";
@@ -98,7 +99,8 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
   // The trip is over
   if (phase.phase === "done") {
     const total = tripTotals(trip);
-    const facts = [`${trip.days.length} ${trip.days.length === 1 ? "day" : "days"}`, `${total.stops} ${total.stops === 1 ? "stop" : "stops"}`, total.known && total.km >= 1 && !(total.estimated && roadsComing.size) ? fmtKm(total.km, total.estimated, unit) : ""].filter(Boolean).join(", ");
+    const facts = [`${trip.days.length} ${trip.days.length === 1 ? "day" : "days"}`, `${total.stops} ${total.stops === 1 ? "stop" : "stops"}`].join(", ");
+    const far = heldKm(total, roadsComing.size > 0);
     return (
       <Ticket
         label="The trip is over"
@@ -115,7 +117,10 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
       >
         <Kick tint={ago(phase.daysAgo)}>Finished</Kick>
         <h2 className="pp-tk-title">That was the trip</h2>
-        <p className="pp-note">{facts}</p>
+        <p className="pp-note">
+          {facts}
+          {total.known && total.km >= 1 && <Held wait={far.wait}>, {fmtKm(far.km, far.estimated, unit)}</Held>}
+        </p>
       </Ticket>
     );
   }
@@ -220,16 +225,17 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
   );
 }
 
-/** "3 km": how far a stop is from the one before it that day; "" for the first, when it isn't known, and while its road is being fetched (`coming`) */
-function wayTo(dayStops: Stop[], stop: Stop, unit: ReturnType<typeof useDistanceUnit>, coming: boolean): string {
+/** "3 km": how far a stop is from the one before it that day; "" for the first, when it isn't known, `wait` while its road is being fetched (`coming`) */
+function wayTo(dayStops: Stop[], stop: Stop, unit: ReturnType<typeof useDistanceUnit>, coming: boolean): { text: string; wait: boolean } {
   const stops = sortStops(going(dayStops));
   const n = stops.findIndex((s) => s.id === stop.id);
   const way = dayRoute(stops).legs[n - 1];
-  const leg = coming && n > 0 ? settledLeg(way, stops[n - 1], stop) : way;
-  return leg && !leg.suspect ? fmtKm(leg.km, leg.estimated, unit) : "";
+  if (!way || way.suspect) return { text: "", wait: false };
+  const far = heldKm(way, coming && !settledLeg(way, stops[n - 1], stop));
+  return { text: fmtKm(far.km, far.estimated, unit), wait: far.wait };
 }
 
-function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, next, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; wait: number; earlier: boolean; nowMin: number; en: boolean; pic: React.ReactNode; next: NextUp | null; far: string; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
+function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, next, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; wait: number; earlier: boolean; nowMin: number; en: boolean; pic: React.ReactNode; next: NextUp | null; far: ReturnType<typeof wayTo>; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
   const { over, closes, kick } = ticketSays(stop, here, nowMin, canEdit, earlier);
   const place = stopPlace(stop, en);
   // One thing that can't wait stays in view: the booking to show at the gate, a closing time close by, a rule ("No phones")
@@ -280,7 +286,8 @@ function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, next, far
           <span className="pp-tk-title pl-tk-3">{place}</span>
           <span className="pp-note block">
             {/* The way there is news only while the group still has to go it */}
-            {[oneLine(fmtTime(stop.time)), here || earlier ? "" : oneLine(far)].filter(Boolean).join(", ")}
+            {oneLine(fmtTime(stop.time))}
+            {!here && !earlier && far.text && <Held wait={far.wait}>, {oneLine(far.text)}</Held>}
             {(closes || (rule && !pass)) && (
               <span className="pl-tk-warn block font-bold">{[closes ? `Closes ${fmtTime(stop.closesAt!)}` : "", rule && !pass ? chipParts(rule.text).label.trim() : ""].filter(Boolean).join(", ")}</span>
             )}
