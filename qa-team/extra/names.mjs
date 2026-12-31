@@ -26,25 +26,33 @@ const many = (names, ms, first) => async (h) => { const out = []; if (first) { a
 const chunk = (l, n) => l.reduce((o, x, i) => (i % n ? o.at(-1).push(x) : o.push([x]), o), []);
 const FAMOUS = ["Goa", "Sintra", "Salem", "Georgia", "Cambridge", "Springfield", "San Jose", "Hampi", "Paris", "London", "Delhi", "Puri", "Manali", "Ooty", "Leh", "Valencia", "Cordoba", "Granada", "Santiago", "Victoria", "Birmingham", "Alexandria", "Tripoli", "Hyderabad", "Aurangabad", "Udaipur", "Bilaspur", "Kashmir", "Rome", "Florence", "Naples", "Athens", "Perth", "Melbourne", "Peru", "Jordan", "Shirdi", "Nashik", "Bali", "Nara", "Nice", "Bath", "Split", "Cork", "Male", "Hassan", "Kerala", "Ladakh", "Mexico", "Singapore", "Panama", "Hawaii", "Darjeeling", "Pushkar", "Mandi", "Satara"];
 const HOME = ["Goa", "Sintra", "Salem", "Georgia", "Sint", "Hyderabad"];
+const late = (h, ms) => h.page.route(/photon|nominatim/, async (r) => { await new Promise((ok) => setTimeout(ok, ms)); await r.continue().catch(() => {}); });
+const step = async (h, n) => { await h.shot(n); h.data(n, { asked: await asked(h), dialog: await h.eval(() => (([...document.querySelectorAll("[role=dialog]")].pop() ?? document.body).innerText).replace(/\n+/g, " | ").slice(0, 700)) }); };
+/** Next at once after typing, then what happens while and after the list comes */
+const quick = (name, delay, more, first) => async (h) => { if (delay) await late(h, delay); if (first) { await h.tap(first); await h.tap("Start this trip"); await h.wait(1300); } else { await h.tap("Bali"); await h.tap("Start this trip"); await h.wait(1300); await h.tap("Remove Bali"); await h.wait(500); }
+  await h.type(S, name); await h.tap("Next: dates", 0, false, 100); await h.wait(500); await step(h, "1-at-once"); await h.wait(delay + 3500); await step(h, "2-later"); await more?.(h); };
+const yes = async (h) => { await h.tap("^Yes", 0, true); await h.wait(900); await step(h, "3-yes"); await h.tap("Back"); await h.wait(900); await step(h, "4-route"); h.data("rows", await rows(h)); await h.wait(900); await h.tap("Next: dates"); await create(h); };
+const no = async (h) => { await h.tap("No, another one"); await h.wait(3500); await step(h, "3-no"); h.data("list", await hits(h)); await h.tap("Tamil Nadu|Add$", 0, true); await h.wait(900); h.data("rows", await rows(h)); await step(h, "4-picked"); };
+const plainOn = async (h) => { await h.tap("Back").catch(() => {}); await h.wait(900); h.data("rows", await rows(h)); await step(h, "3-route"); await h.tap("Next: dates"); await create(h); };
+/** On through all the steps before the list has come */
+const rush = async (h) => { await h.tap("Bali"); await h.tap("Start this trip"); await h.wait(1300); await h.tap("Remove Bali"); await h.wait(500); await late(h, 12000); await h.type(S, "Salem"); await h.tap("Next: dates"); await h.wait(1500); await h.tap("Next: sights"); await h.wait(1500); await step(h, "1-sights"); await h.tap("^Create", 0, true); await h.wait(3000); await step(h, "2-made"); await h.wait(12000); await step(h, "3-after"); await db(h); };
+const AUR = ["Aurangabad", "Chhatrapati Sambhajinagar", "Sambhajinagar", "Aurangabad, Bihar", "Aurangabad Bihar", "aurangabad ", "Chhatrapati Sambhaji Nagar", "Kashmir"];
+const RENAMED = ["Bombay", "Mumbai", "Calcutta", "Madras", "Bangalore", "Bengaluru", "Allahabad", "Prayagraj", "Banaras", "Pondicherry", "Mysore", "Trivandrum", "Osmanabad", "Ahmednagar", "Birmingham", "Braga"];
+const seeAll = (names) => async (h) => { const out = []; await h.tap("Bali"); await h.tap("Start this trip"); await h.wait(1300); await h.tap("Remove Bali"); await h.wait(500); for (const n of names) { await h.type(S, n); await h.wait(3300); out.push({ n, list: await hits(h) }); if (out.length < 5) await h.shot("list-" + n.replace(/\W+/g, "")); h.data("lists", out); } };
 export const EXTRA = [
-  { id: "names-goa", ...F, go: whole("Goa") },
-  { id: "names-sintra", ...F, go: whole("Sintra") },
-  ...["Salem", "Georgia"].flatMap((n) => [
-    { id: `names-${n.toLowerCase()}-yes`, ...F, go: async (h) => { await two(h); await typed(h, n); h.data("aria", await h.aria()); await h.wait(1300); await h.tap("^Yes", 0, true); await h.shot("3-yes"); await route(h, "4-route"); await create(h); } },
-    { id: `names-${n.toLowerCase()}-no`, ...F, go: async (h) => { await two(h); await typed(h, n); await h.wait(1300); await h.tap("No, another one"); await h.wait(600); await h.shot("3-no"); await words(h, "no"); h.data("focus", await h.focus()); h.data("list", await hits(h)); } } ]),
-  { id: "names-yes", ...F, go: async (h) => { await two(h); await typed(h, "Sint"); await h.wait(1300); await h.tap("^Yes", 0, true); await h.shot("3-yes"); await words(h, "yes"); await route(h, "4-route"); await create(h); } },
-  { id: "names-keep", ...F, go: async (h) => { await two(h); await typed(h, "Sint"); await h.wait(1300); await h.tap("^Keep", 0, true); await h.wait(2500); await h.shot("3-keep"); await route(h, "4-route"); await create(h); } },
-  { id: "names-offline", ...F, go: async (h) => { await two(h); await h.ctx.setOffline(true); await typed(h, "Goa", 1500); await route(h, "4-route"); await h.ctx.setOffline(false); await h.wait(2500); await create(h); } },
-  // From Home's own box, which goes on without asking the map
-  ...HOME.map((n) => ({ id: "names-home-" + n.toLowerCase(), ...F, go: async (h) => { await h.type("input", n); await h.tap("Start this trip"); await h.wait(3800); await h.shot("1-before"); h.data("rows", await rows(h)); await h.tap("Next: dates"); await h.wait(500); await h.shot("2-next"); h.data("asked", await asked(h)); await h.wait(1300); await h.tap("^Yes", 0, true).catch(() => {}); await create(h); } })),
-  ...["Goa", "Salem"].map((n) => ({ id: "names-agency-" + n.toLowerCase(), world: "agency", hash: "#orbits", go: async (h) => { await h.tap("New client trip"); await h.wait(600); await h.tap("Start from blank"); await h.type("[role=dialog] textarea", n); await h.wait(3000); await h.shot("1-before"); await words(h, "before"); await h.tap("Next: dates"); await h.wait(1500); await h.shot("2-next"); await words(h, "next"); } })),
-  { id: "names-320", ...F, w: 320, h: 640, z: 2, go: async (h) => { await two(h); await typed(h, "Georgia"); } },
-  { id: "names-side", ...F, w: 780, h: 360, go: async (h) => { await two(h); await typed(h, "Salem"); } },
-  { id: "names-dark", ...F, dark: true, go: async (h) => { await two(h); await typed(h, "Salem"); } },
-  ...chunk(FAMOUS, 5).map((l, i) => ({ id: "names-many-" + (i + 1), ...F, go: many(l, 3000) })),
-  // Next at once, before the map has answered
-  ...chunk(["Goa", "Sintra", "Salem", "Georgia", "Hampi", "Paris", "Aurangabad", "Puri", "Bali", "Peru", "Udaipur", "Varansi"], 6).map((l, i) => ({ id: "names-atonce-" + (i + 1), ...F, go: many(l, 60) })),
-  // With Lisbon in the trip already
-  { id: "names-near-1", ...F, go: many(["Goa", "Sintra", "Valencia", "Cambridge"], 3000, "Lisbon") },
-  { id: "names-near-2", ...F, go: many(["Salem", "Santiago", "Evora", "Braga"], 3000, "Lisbon") },
+  { id: "names-aur", ...F, go: seeAll(AUR) },
+  ...chunk(AUR.slice(0, 4), 4).map((l, i) => ({ id: "names-aursaved-" + (i + 1), ...F, go: many(l, 3000) })),
+  ...chunk(RENAMED, 4).map((l, i) => ({ id: "names-renamed-" + (i + 1), ...F, go: many(l, 3000) })),
+  // The one in Bihar, tapped in the list
+  { id: "names-bihar", ...F, go: async (h) => { await two(h); await h.type(S, "Aurangabad"); await h.wait(3500); h.data("list", await hits(h)); await h.shot("1"); await h.eval(() => { const b = [...document.querySelectorAll("#nt-hits .nt-hit")].find((e) => /Bihar/.test(e.innerText)); b?.click(); }); await h.wait(900); h.data("rows", await rows(h)); await h.shot("2"); await h.tap("Next: dates"); await create(h); } },
+  { id: "names-quick", ...F, go: quick("Salem", 0, yes) }, { id: "names-quick-no", ...F, go: quick("Salem", 0, no) },
+  { id: "names-quick-slow", ...F, go: quick("Salem", 4000, yes) }, { id: "names-quick-slower", ...F, go: quick("Salem", 9000, no) },
+  { id: "names-quick-net", ...F, net: "slow", settle: 9000, go: quick("Salem", 0, yes) },
+  { id: "names-quick-goa", ...F, go: quick("Goa", 2500, plainOn) }, { id: "names-quick-paris", ...F, go: quick("Paris", 2500, plainOn) }, { id: "names-quick-georgia", ...F, go: quick("Georgia", 2500, yes, "Lisbon") }, { id: "names-quick-hampi", ...F, go: quick("Hampi", 2500, plainOn, "Lisbon") }, { id: "names-quick-xyzzy", ...F, go: quick("Xyzzy", 2500, plainOn) }, { id: "names-quick-varansi", ...F, go: quick("Varansi", 2500, plainOn) },
+  { id: "names-rush", ...F, go: rush },
+  { id: "names-quick-320", ...F, w: 320, h: 600, z: 2, go: quick("Georgia", 0) }, { id: "names-quick-dark", ...F, dark: true, go: quick("Salem", 0) }, { id: "names-quick-side", ...F, w: 780, h: 360, go: quick("Salem", 0) },
+  ...["Salem", "Goa", "Aurangabad", "Sint"].map((n) => ({ id: "names-home-" + n.toLowerCase(), ...F, go: async (h) => { await h.type("input", n); await h.tap("Start this trip", 0, false, 100); await h.tap("Next: dates"); await h.wait(500); await step(h, "1-at-once"); await h.wait(3800); await step(h, "2-later"); if (await asked(h)) await yes(h); else await plainOn(h); } })),
+  { id: "names-offline", ...F, go: async (h) => { await two(h); await h.ctx.setOffline(true); await h.type(S, "Salem"); await h.wait(900); await h.tap("Next: dates"); await h.wait(700); await step(h, "1-offline"); await h.ctx.setOffline(false); await h.wait(5000); await step(h, "2-online"); if (await asked(h)) await yes(h); else await plainOn(h); } },
+  // The same as last time: is anything asked more or less than before?
+  ...chunk(["Goa", "Sintra", "Georgia", "Cambridge", "Paris", "London", "Delhi", "Puri", "Manali", "Hyderabad", "Udaipur", "Rome", "Kerala", "Peru", "Nice"], 5).map((l, i) => ({ id: "names-many-" + (i + 1), ...F, go: many(l, 3000) })),
 ];

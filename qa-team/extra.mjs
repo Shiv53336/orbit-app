@@ -13,6 +13,6 @@ async function one(s) { const t0 = Date.now(), rec = { id: s.id }; let p; try {
   p.scroll = (d) => p.page.evaluate(([f, d]) => { const e = new Function(`return (${f})()`)(); if (e) e.scrollTop += d; return e?.scrollTop; }, [scroller.toString(), d]);
   await p.wait(s.settle ?? 1500); await s.go(p); } catch (e) { rec.fail = String(e.message).slice(0, 600); await p?.page.screenshot({ path: `${DIR}FAIL-${s.id}.jpg`, type: "jpeg", quality: 60 }).catch(() => {}); }
   if (p) { rec.errs = p.errs; rec.marks = p.marks; if (s.film) rec.raf = await p.page.evaluate(() => window.__raf).catch(() => []); const v = p.page.video(); await p.close(); if (v && s.film) await v.saveAs(`${OUT}films/${s.id}.webm`).catch((e) => (rec.video = e.message)); } rec.ms = Date.now() - t0; log.push(rec); console.log(s.id, rec.fail ?? "ok", (rec.errs ?? []).join(" | ").slice(0, 300)); }
-const films = EXTRA.filter((s) => s.film || s.cpu || s.net), stills = EXTRA.filter((s) => !films.includes(s)), cap = (s) => Promise.race([one(s), new Promise((r) => setTimeout(r, 90000))]);
+const films = EXTRA.filter((s) => s.film || s.cpu || s.net), stills = EXTRA.filter((s) => !films.includes(s)), cap = (s) => Promise.race([one(s), new Promise((r) => setTimeout(r, 240000))]);
 await Promise.all([0, 1, 2].map(async () => { while (stills.length) await cap(stills.shift()); })); for (const s of films) await cap(s);
 fs.rmSync(OUT + "film-raw", { recursive: true, force: true }); fs.writeFileSync(`${OUT}x-${role}.json`, JSON.stringify(log)); process.exit(0);
