@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DAWN, FIRST_ART, FIRST_STEP, FRIEND_SIZE, FULL_DAY, HOLD, HURRY, LIGHT, STROLL, UNIT, WORDS, WORLD_ART, opensAt, paintWorld, pose, strideFor, walkOn, worldView } from "./littleWorld";
+import { DAWN, FIRST_ART, FIRST_STEP, FRIEND_SIZE, FULL_DAY, HOLD, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, STROLL, UNIT, WORDS, WORLD_ART, markLeft, opensAt, paintWorld, pose, strideFor, turnMark, walkOn, worldView } from "./littleWorld";
 
 const STEPS = 480;
 const at = (size: number, i: number) => pose(size, (((i % STEPS) + STEPS) % STEPS) / STEPS, 66 * size);
@@ -98,4 +98,42 @@ describe("the opening", () => {
   it("waits only for pictures it has", () => {
     for (const a of FIRST_ART) expect(WORLD_ART).toContain(a);
   });
+});
+
+describe("the mark while the pictures are on their way", () => {
+  it("never moves when they were in on time", () => {
+    expect(turnMark(MARK_AT_REST, 0.016, false)).toEqual(MARK_AT_REST);
+    expect(LAPPED).toBeLessThan(HOLD);
+  });
+  for (const fps of [12, 60, 120]) {
+    it(`turns on without a stop, and rests at a whole turn at ${fps} frames a second`, () => {
+      const dt = 1 / fps;
+      for (const waits of [0.1, 0.7, 1.3, 2.4, 3.5]) {
+        let m = MARK_AT_REST;
+        for (let t = 0; t < waits; t += dt) {
+          const was = m.turn;
+          m = turnMark(m, dt, true);
+          expect(m.turn).toBeGreaterThan(was);
+          expect(markLeft(m)).toBe(0); // it doesn't know yet when it will rest
+        }
+        let last = m.turn;
+        let t = 0;
+        let held = 0;
+        while (m.turn && t < 5) {
+          m = turnMark(m, dt, false);
+          t += dt;
+          if (markLeft(m) > MARK_NEARLY) held = t;
+          if (!m.turn) break;
+          expect(m.turn).toBeGreaterThan(last);
+          expect(m.turn - last).toBeLessThan(Math.max(300 * dt, 1));
+          last = m.turn;
+        }
+        expect(m).toEqual(MARK_AT_REST);
+        // Where it was seen last is the place it rests at: no jump
+        const off = last % 360;
+        expect(Math.min(off, 360 - off)).toBeLessThan(fps < 60 ? 8 : 3);
+        expect(held).toBeLessThan(1.7); // and nobody is kept waiting by it
+      }
+    });
+  }
 });

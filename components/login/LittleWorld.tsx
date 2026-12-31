@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
-import { DAWN, FIRST_ART, FIRST_STEP, FULL_DAY, HOLD, HURRY, LIGHT, STROLL, WORDS, WORLD_ART, nightCopy, paintWorld, strideFor, walkOn, worldView, type WorldArt } from "@/lib/littleWorld";
+import { DAWN, FIRST_ART, FIRST_STEP, FULL_DAY, HOLD, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, STROLL, WORDS, WORLD_ART, markLeft, nightCopy, paintWorld, strideFor, turnMark, walkOn, worldView, type WorldArt } from "@/lib/littleWorld";
 
 export interface LittleWorldHandle {
   /** A tap during the opening: straight to the sunrise */
@@ -17,8 +17,27 @@ export interface LittleWorldHandle {
 const SHARPEST = 2;
 const SOFTEST = 1.25;
 
-/** The opening waits this long for its pictures on a slow connection, in ms, then goes on without them */
+/**
+ * The mark turns on this long for its pictures on a slow connection, in ms. Then there is no opening: the words come in
+ * over the morning sky of the styles, and the finished picture joins them once it is all there.
+ */
 const WAIT_AT_MOST = 3500;
+
+/** A picture ready to be drawn: unpacked away from the drawing, which stood still while it did that itself */
+async function picture(src: string): Promise<ImageBitmap | HTMLImageElement> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const r = await fetch(src);
+      if (r.ok) return await createImageBitmap(await r.blob());
+    } catch {
+      // the plain way, below
+    }
+  }
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  return img;
+}
 
 /**
  * The painted world with four friends walking round it, on one canvas (the drawing itself: lib/littleWorld.ts). It runs its
@@ -76,23 +95,28 @@ export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref
     };
     if (!el || !c) return tell(FULL_DAY); // no canvas: the sky in the styles stands in
     const e = eng.current;
-    const art: Partial<Record<WorldArt, HTMLImageElement>> = {};
+    const art: Partial<Record<WorldArt, ImageBitmap | HTMLImageElement>> = {};
     let friendsNight: HTMLCanvasElement | null = null;
     let gone = false;
     let raf = 0;
     const awaited = new Set<WorldArt>(FIRST_ART);
+    const close = (img?: ImageBitmap | HTMLImageElement) => img && "close" in img && img.close();
     for (const name of WORLD_ART) {
-      const img = new Image();
-      img.decoding = "async";
-      img.onload = () => {
-        if (gone) return;
-        art[name] = img;
-        awaited.delete(name);
-        redraw.current();
-      };
-      img.onerror = () => void awaited.delete(name);
-      img.src = `/welcome/${name}.webp`;
+      picture(`/welcome/${name}.webp`).then(
+        (img) => {
+          if (gone) return close(img);
+          art[name] = img;
+          awaited.delete(name);
+          redraw.current();
+        },
+        // One that can't be had is left out. The world without its ground or its friends is no picture: the sky stands in
+        () => undefined,
+      );
     }
+    /** The opening was let go: no picture until it is whole, then it fades in as the day (app/globals.css) */
+    let missed = false;
+    const hide = (yes: boolean) => void (yes ? (el.dataset.away = "") : delete el.dataset.away);
+    if (now.current.still) hide(true);
 
     let steps: number[] = FIRST_STEP;
     let was = e.turn;
@@ -101,6 +125,7 @@ export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref
     let opening = 0;
     let waited = 0;
     let shown = 0;
+    let mark = MARK_AT_REST;
     let sharp = Math.min(SHARPEST, window.devicePixelRatio || 1);
     let late = 0;
 
@@ -115,14 +140,25 @@ export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref
       // The opening goes by the time that has passed, so a slow phone sees fewer frames of it and not a longer one. After a
       // pause, such as another app or a big picture arriving, it goes on from where it was
       const passed = Math.min(0.12, gap / 1000);
-      waited += gap;
-      const ready = !awaited.size || waited > WAIT_AT_MOST;
-      if (ready) shown += passed;
-      if (n.still) opening = FULL_DAY;
-      else if (opening < FULL_DAY) {
-        opening = ready ? opening + passed : Math.min(HOLD, opening + passed);
-        if (e.skip && opening < DAWN) opening = DAWN;
+      waited += Math.min(gap, 500);
+      const ready = !awaited.size;
+      if (!ready && (n.still || missed || e.skip || waited > WAIT_AT_MOST)) {
+        missed = true;
+        hide(true);
+        return tell(FULL_DAY);
       }
+      if (missed) hide(false);
+      if (ready) shown += passed;
+      if (n.still || missed) opening = shown = FULL_DAY;
+      else if (opening < FULL_DAY) {
+        mark = turnMark(mark, passed, !ready && opening >= LAPPED);
+        opening = ready && markLeft(mark) <= MARK_NEARLY ? opening + passed : Math.min(HOLD, opening + passed);
+        if (e.skip && opening < DAWN) {
+          opening = DAWN;
+          mark = MARK_AT_REST;
+        }
+      }
+      missed = false;
       tell(e.skip ? Math.max(opening, WORDS) : opening);
       // The night's copy of the friends is a big picture: made for the opening, and let go once the sun is up
       if (opening > WORDS + 1) friendsNight = null;
@@ -156,7 +192,7 @@ export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref
         el.height = ph;
       }
       c.setTransform(pw / w, 0, 0, ph / h, 0, 0);
-      paintWorld(c, art, { ...view, turn: e.turn, start, t: n.still ? 3 : t / 1000, opening, shown: n.still ? FULL_DAY : shown, steps, stride, facing: e.facing }, friendsNight);
+      paintWorld(c, art, { ...view, turn: e.turn, start, t: n.still ? 3 : t / 1000, opening, shown, mark: mark.turn, steps, stride, facing: e.facing }, friendsNight);
     };
     const frame = (t: number) => {
       paint(t);
@@ -173,6 +209,7 @@ export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref
     window.addEventListener("resize", onResize);
     return () => {
       gone = true;
+      Object.values(art).forEach(close);
       cancelAnimationFrame(raf);
       redraw.current = () => {};
       window.removeEventListener("resize", onResize);

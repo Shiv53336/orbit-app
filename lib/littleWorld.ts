@@ -23,10 +23,43 @@ export const opensAt = (place: HomePlace) => OPENS_AT[place];
  * words and buttons come in at WORDS. FULL_DAY is any time after it is all over.
  */
 export const HOLD = 1.2;
+/** The mark's lap has all but come to rest: from here it turns on if the pictures are not in */
+export const LAPPED = 1;
 export const DAWN = 2.1;
 export const LIGHT = 2.7;
 export const WORDS = 3.05;
 export const FULL_DAY = 99;
+
+/**
+ * The mark while the pictures are still on their way: after its lap it turns on, and once they are in it comes to rest a
+ * whole number of turns further, so the opening goes on from exactly the place it always does. `to`: where it will rest.
+ */
+export interface MarkTurn {
+  turn: number;
+  speed: number;
+  to: number | null;
+}
+export const MARK_AT_REST: MarkTurn = { turn: 0, speed: 0, to: null };
+/** As fast as its lap, in degrees a second */
+const MARK_SPEED = 260;
+/** The opening goes on once the mark has no more than this left to turn: its ring is still closing by then */
+export const MARK_NEARLY = 90;
+
+export function turnMark(m: MarkTurn, dt: number, waiting: boolean): MarkTurn {
+  if (!waiting && !m.turn) return MARK_AT_REST;
+  let to = m.to;
+  if (waiting) to = null;
+  else if (to === null) {
+    to = Math.ceil(m.turn / 360) * 360;
+    if (to - m.turn < m.speed / 4) to += 360; // too near to slow down for
+  }
+  const faster = m.speed + (MARK_SPEED - m.speed) * Math.min(1, dt * 6);
+  const speed = to === null ? faster : Math.min(faster, 4 * (to - m.turn) + 20);
+  const turn = m.turn + speed * dt;
+  return to !== null && turn >= to - 0.2 ? MARK_AT_REST : { turn, speed, to };
+}
+/** What the mark still has to turn before it rests */
+export const markLeft = (m: MarkTurn): number => (m.to === null ? 0 : m.to - m.turn);
 
 /** Degrees a second at a stroll, and when hurrying on as sign-in comes in */
 export const STROLL = 7;
@@ -230,6 +263,8 @@ export interface WorldMoment extends WorldView {
   /** Where the opening is (seconds, see WORDS), and how long the first pictures have been in: they come up out of the navy */
   opening: number;
   shown: number;
+  /** How far the mark has turned on while it waited (degrees, see turnMark) */
+  mark?: number;
   steps: readonly number[];
   stride: number;
   /** 1 walking on, -1 walking back */
@@ -257,10 +292,10 @@ function wash(c: Ctx, stops: [number, string][], ...at: number[]): CanvasGradien
 }
 
 /** A copy of the friends in the blue of the night, laid over them until the sun is up */
-export function nightCopy(sheet: HTMLImageElement): HTMLCanvasElement | null {
+export function nightCopy(sheet: ImageBitmap | HTMLImageElement): HTMLCanvasElement | null {
   const copy = document.createElement("canvas");
-  copy.width = sheet.naturalWidth;
-  copy.height = sheet.naturalHeight;
+  copy.width = "naturalWidth" in sheet ? sheet.naturalWidth : sheet.width;
+  copy.height = "naturalHeight" in sheet ? sheet.naturalHeight : sheet.height;
   const c = copy.getContext("2d");
   if (!c) return null;
   c.drawImage(sheet, 0, 0);
@@ -568,7 +603,7 @@ export function paintWorld(c: Ctx, art: Art, m: WorldMoment, friendsNight: Canva
   }
   // The ring of the mark opens out and settles as the edge of the world; its moon goes round and sets
   if (T < 3.6) {
-    const spin = -300 * (1 - lap) * RAD;
+    const spin = (-300 * (1 - lap) + (m.mark ?? 0)) * RAD;
     const grown = there(T, 1.25, 1.15, grow);
     const ring = 59.7 * big + (r - 59.7 * big) * grown;
     const seen = inkIn * (1 - there(T, 2.35, 0.8));
