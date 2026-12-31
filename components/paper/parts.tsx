@@ -7,9 +7,9 @@ import { initialOf } from "../ui/Avatar";
 import { Icon, type IconName } from "../ui/Icon";
 import { cn } from "../ui/cn";
 
-/** The words at the foot of the big picture. */
+/** The words at the foot of the big picture. They travel by themselves as a trip opens or closes (lib/router.ts overPhoto). */
 export function HeroText({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("pp-hero-text", className)}>{children}</div>;
+  return <div data-hero-words className={cn("pp-hero-text", className)}>{children}</div>;
 }
 
 /** A round button on the picture. `white` is for the person's own initial and the main "Add". `dot`: something new. */

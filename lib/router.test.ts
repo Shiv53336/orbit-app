@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backStep, backTarget, belowHash, cardOver, codeFromInput, codeFromLink, historyMove, inviteLink, inviteMessage, navigate, parseHash, routeHash, sheetHistory, switchTab, guardAddress, keptAddress } from "./router";
+import { backStep, backTarget, belowHash, cardOver, codeFromInput, codeFromLink, historyMove, inviteLink, inviteMessage, navigate, parseHash, pictureIn, routeHash, sheetHistory, switchTab, guardAddress, keptAddress } from "./router";
 import { isValidUpi, upiPayUrl } from "./upi";
 
 describe("routes", () => {
@@ -525,6 +525,25 @@ describe("a link that arrives as the app starts (UI-1)", () => {
     expect(win.history.replaceState).toBe(first);
     win.history.replaceState({}, "", "/index.html");
     expect(written).toEqual(["/index.html#join-ORB-GOA7K"]);
+  });
+});
+
+describe("the picture a trip opens with", () => {
+  const page = (decode?: () => Promise<void>) => ({ querySelector: () => (decode ? { decode, loading: "eager" as const } : null) });
+  const took = async (wait: Promise<void>) => {
+    const from = performance.now();
+    await wait;
+    return performance.now() - from;
+  };
+  it("is waited for, but not for long", async () => {
+    let shown = false;
+    await pictureIn(page(() => new Promise((r) => setTimeout(() => ((shown = true), r()), 20))), 5000);
+    expect(shown).toBe(true);
+    expect(await took(pictureIn(page(() => new Promise(() => {})), 30))).toBeGreaterThanOrEqual(25);
+  });
+  it("holds nothing up when there is none, or it can't be had", async () => {
+    expect(await took(pictureIn(page(), 5000))).toBeLessThan(1000);
+    expect(await took(pictureIn(page(() => Promise.reject(new Error("broken"))), 5000))).toBeLessThan(1000);
   });
 });
 

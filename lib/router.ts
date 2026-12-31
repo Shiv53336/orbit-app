@@ -348,15 +348,32 @@ export function cardOver<T extends { getBoundingClientRect(): Edges }>(photo: Ed
 /**
  * What stands in front of a trip's photo, on Home as in the trip: the ticket at its foot, the buttons over it and the row
  * of tabs. The browser lifts a photo that is on its way above the whole page, so these are lifted with it, one step
- * higher (globals.css), or they would be cut off by it and jump into place at the end.
+ * higher (globals.css), or they would be cut off by it and jump into place at the end. The words on the photo travel by
+ * themselves: as a part of it the old name and the new one were seen over each other at two heights.
  */
 function overPhoto(photo: Element): Record<string, Element | null> {
   return {
+    "trip-hello": photo.querySelector(".pp-greet"),
+    "trip-words": photo.querySelector("[data-hero-words]"),
     // Not a ticket that has the photo on it
     "trip-card": cardOver(photo.getBoundingClientRect(), Array.from(document.querySelectorAll("[data-ticket]")).filter((el) => !el.contains(photo))),
     "trip-bar": document.querySelector("[data-trip-bar]"),
     "trip-tabs": document.querySelector("[data-trip-tabs]"),
   };
+}
+
+/** Nothing moves on the screen while a transition waits: only this long, in ms, for a picture that is on its way */
+const PICTURE_WAIT = 300;
+/** The picture in `el` can be shown, or has had its time. The old one stays in view until then, not an empty block. */
+export async function pictureIn(el: { querySelector(what: "img"): Pick<HTMLImageElement, "decode" | "loading"> | null }, most = PICTURE_WAIT): Promise<void> {
+  const img = el.querySelector("img");
+  // One that waits to be scrolled to is not fetched while the screen stands still
+  if (img?.loading === "lazy") img.loading = "eager";
+  const ready = img?.decode?.();
+  if (!ready) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([ready.catch(() => {}), new Promise((r) => (timer = setTimeout(r, most)))]);
+  clearTimeout(timer);
 }
 
 type Styled = HTMLElement | SVGElement;
@@ -397,6 +414,7 @@ export function viewMorph({ from, name, update, to, over, wait = 600 }: { from: 
         await new Promise((r) => setTimeout(r, 16));
         el = to();
       }
+      if (el) await pictureIn(el);
       if (isStyled(el)) lift(el);
     });
     const clear = () => {

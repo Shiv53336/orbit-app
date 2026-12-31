@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { chosenScene, sceneFor } from "@/lib/cover-scene";
 import { useBlobUrl } from "@/lib/hooks";
 import { sceneFile } from "@/lib/silhouette";
 import type { Trip } from "@/lib/types";
 import { cn } from "../ui/cn";
+import { reducedMotion } from "../ui/motion";
 
 type PictureTrip = Pick<Trip, "name" | "days" | "badge" | "destinations">;
 
@@ -35,16 +36,26 @@ export function useTripPicture(trip: PictureTrip, day?: number): TripPicture {
   return { sources: cover ? [cover, art] : [art], photo: !!cover };
 }
 
-/** An image that moves on to the next source when one can't be loaded. `atOnce`: drawn in the same frame as the page around it, never a frame later. */
+/** An image that moves on to the next source when one can't be loaded. `atOnce`: drawn in the same frame as the page around it, never a frame later. An `eager` one that was not there yet fades in. */
 export function Img({ sources, className, alt = "", eager, atOnce }: { sources: string[]; className?: string; alt?: string; eager?: boolean; atOnce?: boolean }) {
   const [at, setAt] = useState(0);
   const sig = sources.join("|");
   useEffect(() => setAt(0), [sig]);
   const src = sources[Math.min(at, sources.length - 1)];
+  const img = useRef<HTMLImageElement>(null);
+  /** It was still on its way when the page around it was drawn */
+  const late = useRef(false);
+  useLayoutEffect(() => {
+    late.current = !!eager && !!img.current && !img.current.complete;
+  }, [src, eager]);
+  function arrived() {
+    if (late.current && !reducedMotion()) img.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+    late.current = false;
+  }
   if (!src) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} decoding={atOnce ? "sync" : "async"} onError={() => setAt((n) => (n < sources.length - 1 ? n + 1 : n))} className={className} />
+    <img ref={img} src={src} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} decoding={atOnce ? "sync" : "async"} onLoad={arrived} onError={() => setAt((n) => (n < sources.length - 1 ? n + 1 : n))} className={className} />
   );
 }
 

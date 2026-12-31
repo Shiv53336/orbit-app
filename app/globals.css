@@ -1220,6 +1220,33 @@
 ::view-transition-new(trip-tabs) {
   animation-duration: 0.28s;
 }
+/* A trip opens or closes: the old page and its words are gone before the new ones come in, or both were read over each
+   other. The words keep to the foot of the picture on their way, as they stand on it. */
+[data-morph="trip-photo"]::view-transition {
+  background: var(--color-warmbg);
+}
+::view-transition-group(trip-words) {
+  animation-duration: 0.52s;
+  animation-timing-function: cubic-bezier(0.3, 1.12, 0.45, 1);
+}
+::view-transition-old(trip-words),
+::view-transition-new(trip-words) {
+  top: auto;
+  bottom: 0;
+}
+[data-morph="trip-photo"]::view-transition-old(root),
+::view-transition-old(trip-hello),
+::view-transition-old(trip-words) {
+  animation-duration: 0.12s;
+}
+[data-morph="trip-photo"]::view-transition-new(root),
+::view-transition-new(trip-hello),
+::view-transition-new(trip-words),
+::view-transition-new(trip-bar),
+::view-transition-new(trip-tabs) {
+  animation-duration: 0.22s;
+  animation-delay: 0.1s;
+}
 .trip-rise > section {
   animation: rise-in 0.55s var(--ease-spring) both;
   animation-delay: 140ms;
