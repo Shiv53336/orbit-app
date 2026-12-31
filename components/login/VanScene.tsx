@@ -8,7 +8,7 @@ export type { Rider };
 
 /** Who pulls in: a van loaded for a trip, with its four friends beside it, or an agency's coach with the guide */
 const PARTY = {
-  trip: { car: "van", folk: "crew", wheels: [112, 352] },
+  trip: { car: "van", folk: "crew-wave", wheels: [112, 352] },
   agency: { car: "coach", folk: "guide", wheels: [120, 432] },
 } as const;
 

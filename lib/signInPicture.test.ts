@@ -7,7 +7,7 @@ const css = readFileSync("app/globals.css", "utf8");
 describe("the sign-in picture", () => {
   it("has every painting it asks for, small enough for a first open on mobile data", () => {
     const asked = [...new Set([...css.matchAll(/url\("\/(welcome\/[^"]+)"\)/g)].map((m) => m[1]))];
-    expect(asked).toEqual(expect.arrayContaining(["welcome/van.webp", "welcome/coach.webp", "welcome/crew.webp", "welcome/guide.webp", "welcome/wheel.webp", "welcome/place.webp"]));
+    expect(asked).toEqual(expect.arrayContaining(["welcome/van.webp", "welcome/coach.webp", "welcome/crew-wave.webp", "welcome/guide.webp", "welcome/wheel.webp", "welcome/place.webp"]));
     let total = 0;
     for (const f of asked) {
       expect(existsSync(`public/${f}`), f).toBe(true);

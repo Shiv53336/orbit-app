@@ -783,7 +783,8 @@
   height: calc(var(--s) * 53);
   background: url("/welcome/wheel.webp") 0 0 / 100% 100%;
 }
-/* Two paintings of each party, one above the other: a wave is one, then the other */
+/* The paintings of each party, one under the other: the friends' arms on their way up in five, the guide's flag in two.
+   They wave three times and then rest, on the first one. */
 .lg-folk {
   opacity: 0;
   transform: translateY(calc(var(--s) * 8));
@@ -797,7 +798,8 @@
   top: calc(var(--s) * -102);
   width: calc(var(--s) * 248);
   height: calc(var(--s) * 124);
-  background-image: url("/welcome/crew.webp");
+  background-image: url("/welcome/crew-wave.webp");
+  background-size: 100% 500%;
 }
 .lg-folk-agency {
   left: calc(var(--s) * -258);
@@ -809,9 +811,30 @@
 .lg-folk.lg-out {
   opacity: 1;
   transform: none;
-  animation: lg-wave 0.9s steps(1) infinite;
+  animation: lg-flag 0.9s steps(1) 3;
 }
+.lg-folk-trip.lg-out {
+  animation: lg-wave 0.9s steps(1) 3;
+}
+@keyframes lg-flag {
+  50% {
+    background-position-y: 100%;
+  }
+}
+/* Up and down again, a painting at a time */
 @keyframes lg-wave {
+  12.5%,
+  87.5% {
+    background-position-y: 25%;
+  }
+  25%,
+  75% {
+    background-position-y: 50%;
+  }
+  37.5%,
+  62.5% {
+    background-position-y: 75%;
+  }
   50% {
     background-position-y: 100%;
   }
