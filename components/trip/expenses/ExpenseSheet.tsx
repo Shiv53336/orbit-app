@@ -312,7 +312,9 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
         </div>
       }
     >
-      <form id="expense-form" onSubmit={save} noValidate className="-mt-2">
+      <form id="expense-form" onSubmit={save} noValidate className="mn-form -mt-2">
+        {/* The two boxes are the halves of the form on a phone on its side (money.css .mn-form) */}
+        <div className="mn-form-sum">
         <AmountBox
           raw={amount}
           onRaw={(v) => {
@@ -327,6 +329,7 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
           note={amountRead}
           inputRef={amountRef}
         />
+        </div>
 
         <input
           id="ex-title"
@@ -373,6 +376,7 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
           })}
         </div>
 
+        <div className="mn-form-who">
         <div className="mn-lab" id="ex-payer-label">
           Paid by
         </div>
@@ -556,6 +560,7 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
             )}
           </div>
         </Fold>
+        </div>
       </form>
     </Sheet>
   );

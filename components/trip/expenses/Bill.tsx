@@ -86,6 +86,8 @@ export function BillScreen({
   const [tooLong, setTooLong] = useState(false);
 
   const out = useRef<HTMLDivElement>(null);
+  /** The room the bill was last fitted to. On a phone on its side the machine takes some of it while it prints */
+  const fitted = useRef(0);
   const pap = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -106,6 +108,7 @@ export function BillScreen({
     const o = out.current;
     const p = pap.current;
     if (!o || !p) return;
+    fitted.current = o.clientHeight;
     const room = o.clientHeight - 16;
     const tall = () => p.getBoundingClientRect().height;
     p.classList.remove("mn-tight");
@@ -129,10 +132,8 @@ export function BillScreen({
   useEffect(() => {
     const o = out.current;
     if (!o || typeof ResizeObserver === "undefined") return;
-    let h = o.clientHeight;
     const ro = new ResizeObserver(() => {
-      if (o.clientHeight === h) return;
-      h = o.clientHeight;
+      if (o.clientHeight === fitted.current) return;
       setPrinting(false);
       fit();
     });

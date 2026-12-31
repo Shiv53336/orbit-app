@@ -62,6 +62,13 @@
     }
   }
 
+  /* The bill of a phone on its side has two halves (expenses/money.css): it takes the width too */
+  @media (max-height: 480px) {
+    #orbit-overlay-root > .mn-bill[role="dialog"] {
+      width: 100%;
+    }
+  }
+
   /* ---- Bottom sheets (components/ui/Sheet.tsx, and the import flow's own): a dialog in the middle ---- */
   :is(#orbit-overlay-root, .orbit-leaving) > .items-end {
     align-items: center;
