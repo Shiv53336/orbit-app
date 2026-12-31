@@ -75,6 +75,13 @@ export function aroundOf(
   );
 }
 
+/** Food on a trip, before anyone says what was eaten: an Indian plate only when the whole trip is where people eat from one */
+export function mealArt(trip: Pick<Trip, "days" | "destinations">): string {
+  const list = trip.destinations ?? [];
+  const pins = list.length > 1 ? list.map((d) => d.coords ?? knownPin(d.name)) : [aroundOf(trip)];
+  return kindFile(pins.every((around) => stopKind({ name: "Food", around }) === "thali") ? "thali" : "food");
+}
+
 /** A sight's or a search result's small picture; `about` is the line under its name */
 export const placeArt = (place: StopInput): string => kindFile(stopKind(place));
 

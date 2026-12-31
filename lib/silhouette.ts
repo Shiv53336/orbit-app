@@ -16,7 +16,7 @@ export type Scene = (typeof SCENES)[number];
 
 /** The small square pictures, /art/p-<kind>.jpg. "own-stop" is the map with a pin, for a stop nothing fits. */
 export const KINDS = [
-  "temple", "temple-2", "temple-3", "temple-4", "temple-5", "temple-6", "temple-7", "temple-8", "temple-9", "temple-10", "temple-11", "temple-12", "temple-13", "temple-14", "temple-15", "stupa", "shrine", "church", "mosque", "pagoda", "fort", "castle", "palace", "ruins", "columns", "monument", "statue", "museum", "tower", "clock", "keep", "spire", "minar", "lighthouse", "bridge", "street", "market", "market-2",
+  "temple", "temple-2", "temple-3", "temple-4", "temple-5", "temple-6", "temple-7", "temple-8", "temple-9", "temple-10", "temple-11", "temple-12", "temple-13", "temple-14", "temple-15", "stupa", "shrine", "church", "mosque", "pagoda", "fort", "castle", "palace", "ruins", "columns", "monument", "statue", "museum", "tower", "clock", "keep", "spire", "minar", "lighthouse", "bridge", "street", "market", "market-2", "shop",
   "park", "stadium", "beach", "sea", "island", "lake", "waterfall", "river", "ghat", "ghat-2", "ghat-3", "mountain", "snow", "desert", "forest", "bamboo", "cave", "view", "trek", "city",
   "cafe", "food", "thali", "chaat", "drink", "night", "show", "theatre", "hotel", "train", "bus", "flight", "car", "road", "ship",
 ] as const;
@@ -390,7 +390,7 @@ export const placeScene = (place: PlaceInput): Scene => knownScene(place) ?? "hi
 
 // ---------- the small picture of a stop ----------
 
-type Sort = StopKind | "holy" | "island?" | "palace?" | "monastery" | "meal" | "boat" | "stage" | "festival" | "shrine?" | "bazaar";
+type Sort = StopKind | "holy" | "island?" | "palace?" | "monastery" | "meal" | "boat" | "gondola" | "stage" | "festival" | "shrine?" | "bazaar";
 
 /**
  * The temples of the south, each with a picture of its own: its names, the town it stands in, and where it is. A visit
@@ -507,7 +507,7 @@ const NOUNS: [string, Sort][] = [
   // Errands, and places on the way: no picture says "pharmacy", and the temple or the beach it is near is a wrong one
   ["parking|car park|parking lot|checkpost|check post|checkpoint|toll|toll plaza|toll gate|toll booth|atm|pharmacy|chemist|medical store|hospital|clinic|police station|post office|laundry|embassy|consulate|visa office", "own-stop"],
   ["ghat road|ghat roads|highway|expressway|motorway|autobahn|scenic route|road trip", "road"],
-  ["boat|boats|boat ride|boating|kayak|kayaking|canoe|gondola|shikara|rowing|rafting|river|riverfront|riverside|sangam", "boat"],
+  ["boat|boats|boat ride|boating|kayak|kayaking|canoe|shikara|rowing|rafting|river|riverfront|riverside|sangam", "boat"],
   ["houseboat|house boat|lake|lakes|lagoon|pond|dam|reservoir|backwater|backwaters|kund|sarovar|talab|loch|fjord|lago|lac|laguna", "lake"],
   ["waterfall|waterfalls|falls|cascade|cascades|cascada|cascata|cachoeira|wasserfall|chutes", "waterfall"],
   ["ghat|ghats|snan|holy dip|holy bath", "ghat"],
@@ -545,7 +545,8 @@ const NOUNS: [string, Sort][] = [
   ["forest|jungle|woods|safari|night safari|national park|wildlife sanctuary|bird sanctuary|sanctuary|tiger reserve|nature reserve|nature walk|mangroves|wildlife", "forest"],
   ["beach|beaches|seashore|bay|cove|sea face|seaface|marina|coast|seaside|plage|playa|praia|spiaggia|snorkeling|snorkelling|scuba|scuba diving|diving|surfing|coral reef|platja|bai bien", "beach"],
   ["island|islands|isle|isla|isola|insel|ilha", "island?"],
-  ["snow|ski|skiing|glacier|snow point|ski resort|cable car|gondola ride|ropeway", "snow"],
+  ["snow|ski|skiing|glacier|snow point|ski resort|cable car|ropeway", "snow"],
+  ["gondola|gondolas|gondola ride|gondola rides", "gondola"],
   ["desert|dunes|sand dunes|camel ride|camel safari|desert safari|oasis", "desert"],
   ["cave|caves|cavern|caverns|grotto|catacombs|cueva|cuevas|grotte|gruta|hohle", "cave"],
   ["hill|hills|peak|mount|mountain|mountains|valley|pass|ridge|volcano|crater|meadow|meadows|canyon|gorge|cliffs|highlands|natural arch|geological monument|geological site|unconformity|cliff|rock arch|rock formation|rock formations|montana|montagne|monte|cerro|volcan|vulcano", "mountain"],
@@ -651,15 +652,21 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
       return at && southAsia && !/\b(?:breakfast|pizza|pizzeria|sushi|ramen|bbq|barbecue|grill|tapas|noodles|steakhouse)\b/.test(text) ? "thali" : "food";
     case "boat":
       return "river";
-    // The lamps of an evening aarti: a play in London is a night out
+    // A boat in Venice, and a lift where there are mountains to go up
+    case "gondola":
+      return ["snow", "hills", "lake"].includes((at ? (nearScene(at) ?? landOf(at)) : named(name)?.scene) ?? "") ? "snow" : "river";
     case "stage":
-      return southAsia ? "show" : "theatre";
+      return "theatre";
+    // The lamps of an evening aarti: elsewhere a festival is a night out
     case "festival":
       return southAsia ? "show" : "night";
     case "view":
       return at && /\b(?:sunrise|sunset)\b/.test(text) && byTheSea(at) ? "sea" : "view";
-    case "bazaar":
-      return "market";
+    // Saris and bangles only where they are sold
+    case "bazaar": {
+      const where = at ?? named(name)?.at;
+      return where && inAny(where, SOUTH_ASIA) ? "market" : "shop";
+    }
     // The Buddhist temples of Sarnath and Bodh Gaya stand among stupas
     case "pagoda":
       return at && southAsia ? "stupa" : "pagoda";

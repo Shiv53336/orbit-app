@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { KINDS, kindFile, knownScene, placeScene, SCENES, sceneFile, sightScene, stopKind, type Scene, type StopKind } from "./silhouette";
-import { OWN_PIC, aroundOf, filedArt, sightCard, stopArt } from "./stopArt";
+import { OWN_PIC, aroundOf, filedArt, mealArt, sightCard, stopArt } from "./stopArt";
 
 const VARANASI = { lat: 25.31, lng: 83.01 };
 const PARIS = { lat: 48.86, lng: 2.35 };
@@ -157,7 +157,27 @@ describe("stopKind: the small picture of a stop", () => {
     expect(stopKind({ name: "Lunch", around: VARANASI })).toBe("thali");
     expect(stopKind({ name: "Thali at a friend's in London", coords: { lat: 51.5, lng: -0.1 } })).toBe("thali");
     expect(stopKind({ name: "Grand Palace", coords: PARIS })).toBe("museum");
-    expect(stopKind({ name: "The Lion King musical", coords: { lat: 51.5, lng: -0.1 } })).toBe("theatre");
+  });
+
+  it("shows a stage for a play, an opera or a musical everywhere, and the lamp for an aarti or a festival", () => {
+    kinds({ lat: 51.5, lng: -0.1 }, { theatre: ["The Lion King musical"], night: ["Lantern festival"] });
+    kinds({ lat: 19.08, lng: 72.88 }, { theatre: ["Opera House", "Mamma Mia musical", "Kathakali performance", "Sound and light show"], show: ["Evening aarti", "Ganesh festival"] });
+    kinds(null, { theatre: ["Puppet show"], show: ["Ganga aarti"] });
+  });
+
+  it("knows the gondola that is a boat from the one that goes up a mountain", () => {
+    kinds({ lat: 45.4371, lng: 12.3326 }, { river: ["Gondola ride", "Gondola"] });
+    kinds({ lat: 34.05, lng: 74.38 }, { snow: ["Gulmarg gondola", "Gondola ride"] });
+    kinds({ lat: 51.15, lng: -115.57 }, { snow: ["Banff Gondola", "Cable car"] });
+    kinds(null, { river: ["Gondola ride"], snow: ["Gulmarg gondola"] });
+  });
+
+  it("shows the stall of bangles only in South Asia, and shopping bags in the rest of the world", () => {
+    kinds(VARANASI, { market: ["Godowlia market", "Shopping"] });
+    kinds({ lat: 45.4371, lng: 12.3326 }, { shop: ["Rialto market"] });
+    kinds({ lat: 51.505, lng: -0.09 }, { shop: ["Borough Market", "Souvenir shopping"] });
+    kinds({ lat: 1.3, lng: 103.83 }, { shop: ["Shopping mall"] });
+    kinds(null, { shop: ["Flea market"] });
   });
 
   it("reads the line Wikipedia has about a sight", () => {
@@ -272,6 +292,14 @@ describe("a stop's file", () => {
     const two = { days: [{ title: "", stops: [{ id: "x", time: "", place: "Temple visit", note: "", coords: null }] }, { title: "", stops: [{ id: "y", time: "", place: "Temple visit", note: "", coords: null }] }], destinations: [d(PARIS, "a"), { ...d(KYOTO, "b"), fromDay: 2, toDay: 2 }] };
     expect([aroundOf(two, "x"), aroundOf(two, "y"), aroundOf(two, 2), aroundOf(two, "gone")]).toEqual([PARIS, KYOTO, KYOTO, null]);
     expect(aroundOf({ days: [{ title: "", stops: [{ id: "s", time: "", place: "Louvre", note: "", coords: PARIS }] }] })).toEqual(PARIS);
+  });
+});
+
+describe("mealArt", () => {
+  it("is an Indian plate only on a trip in India, and the plain one where nothing is known", () => {
+    const trip = (...pins: (typeof PARIS | null)[]) => ({ days: [], destinations: pins.map((coords, i) => ({ id: String(i), name: `Town ${i}`, coords, fromDay: 1, toDay: 1 })) });
+    expect([mealArt(trip(VARANASI)), mealArt(trip(VARANASI, MADURAI))]).toEqual(["/art/p-thali.jpg", "/art/p-thali.jpg"]);
+    expect([mealArt(trip(KYOTO)), mealArt(trip(VARANASI, KYOTO)), mealArt(trip(null)), mealArt({ days: [] })]).toEqual(Array(4).fill("/art/p-food.jpg"));
   });
 });
 
