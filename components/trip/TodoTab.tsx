@@ -195,7 +195,7 @@ export function TodoTab() {
     <>
       <TabBody>
         <TripHeader title="To-do" bar={count.total ? (count.left ? `${count.left} left to do` : "All set") : undefined} pill={trip.name} heading={<span className="td-big">{todoHeading(count)}</span>} action={<AddButton onClick={() => setAdding(true)} label={canEdit ? "Add a booking or a checklist" : "Add to a checklist"} />} />
-        {count.total ? <PunchTicket total={count.total} done={count.done} urgent={urgent.length + urgentLines.length} mine={mine} listOnly={!canEdit} /> : <StartTicket over={over} note={canEdit ? "Bookings, packing and papers, shared with everyone on the trip." : "Packing and papers, shared with everyone on the trip."} onAdd={() => setAdding(true)} />}
+        {count.total ? <PunchTicket total={count.total} done={count.done} urgent={urgent.length + urgentLines.length} mine={mine} listOnly={!canEdit} /> : <StartTicket over={over} note={canEdit ? "Bookings, packing and papers, shared with everyone on the trip." : "Only you see what you add here."} onAdd={() => setAdding(true)} />}
 
         {urgent.filter(forMe).map((b) => {
           const at = atOf(b);
