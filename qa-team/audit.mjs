@@ -1,0 +1,43 @@
+export function audit() {
+  const W = innerWidth, H = innerHeight, res = [], seen = new Set();
+  const vis = (e) => { const s = getComputedStyle(e); return s.visibility !== "hidden" && s.display !== "none" && +s.opacity > 0.05; };
+  const alpha = (e) => { let o = 1; for (let x = e; x; x = x.parentElement) o *= +getComputedStyle(x).opacity; return o; };
+  const name = (e) => { let s = e.tagName.toLowerCase(); const c = (typeof e.className === "string" ? e.className : "").trim().split(/\s+/).slice(0, 4).join("."); if (c) s += "." + c; return s; };
+  const add = (k, e, r, x = "") => { const t = (e.innerText || e.getAttribute("aria-label") || e.alt || "").replace(/\s+/g, " ").slice(0, 90); const id = k + name(e) + t.slice(0, 30); if (seen.has(id)) return; seen.add(id); res.push({ k, t, el: name(e), r: [r.left, r.top, r.width, r.height].map(Math.round), x }); };
+  const rgb = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (m) { const p = m[1].split(/[ ,/]+/).map(Number); return [p[0], p[1], p[2], p[3] ?? 1]; } const cv = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const over = (a, b) => { const o = a[3]; return [0, 1, 2].map((i) => a[i] * o + b[i] * (1 - o)).concat(1); };
+  const onTop = (e, x, y) => { const t = document.elementFromPoint(x, y); return !t || t === e || e.contains(t) || t.contains(e) ? null : t; };
+  if (document.documentElement.scrollWidth > W + 1) res.push({ k: "sideways", t: `page is ${document.documentElement.scrollWidth}px wide on a ${W}px phone`, el: "html", r: [0, 0, W, H], x: "" });
+  const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = tw.nextNode()); ) {
+    const txt = n.nodeValue.trim(), e = n.parentElement; if (!txt || !e || e.closest("#qa-bar,script,style,noscript") || !vis(e) || alpha(e) < 0.1) continue;
+    const rg = document.createRange(); rg.selectNodeContents(n); const r = rg.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.bottom < 2 || r.top > H - 2) continue;
+    if (e.closest("[aria-hidden=true]") && r.width < 3) continue; const cs = getComputedStyle(e);
+    if (cs.clip !== "auto" && r.width < 3) continue; const eb = e.getBoundingClientRect(); if (eb.width <= 1 || eb.height <= 1) continue;
+    let clipX = 0, clipY = 0, dots = false;
+    for (let x = e, i = 0; x && i < 5; x = x.parentElement, i++) { const s = getComputedStyle(x), b = x.getBoundingClientRect(); if (/hidden|clip/.test(s.overflowX) && (r.right > b.right + 1.5 || r.left < b.left - 1.5)) { clipX = Math.max(clipX, r.right - b.right, b.left - r.left); dots ||= s.textOverflow === "ellipsis"; } if (/hidden|clip/.test(s.overflowY) && r.bottom > b.bottom + 3 && b.height > 0) { clipY = Math.max(clipY, r.bottom - b.bottom); if (s.webkitLineClamp !== "none") dots = true; } }
+    const inView = r.top > 0 && r.bottom < H; const cx = Math.min(W - 2, Math.max(2, r.left + r.width / 2)), cy = r.top + r.height / 2;
+    const cov = inView ? onTop(e, cx, cy) : null;
+    if (clipX > 2) add(dots ? "cut-dots" : "cut-hard", e, r, `${Math.round(clipX)}px hidden of ${Math.round(r.width)}`); else if (clipY > 4) add(dots ? "cut-lines" : "cut-hard", e, r, `${Math.round(clipY)}px hidden below`);
+    if (cov) { const bar = cov.closest("[role=dialog],nav,header"); if (!bar) add("covered", e, r, "by " + name(cov) + " " + (cov.innerText || "").slice(0, 40)); continue; }
+    if (!clipX && (r.right > W + 1 || r.left < -1)) { let sc = false; for (let x = e; x; x = x.parentElement) if (/auto|scroll/.test(getComputedStyle(x).overflowX) && x.scrollWidth > x.clientWidth + 2) sc = true; if (!sc) add("off-side", e, r, `${Math.round(Math.max(r.right - W, -r.left))}px past the edge`); }
+    if (inView && r.top < 26 && r.bottom > 6) { const col = lum(rgb(cs.color)); add("under-clock", e, r, `text at ${Math.round(r.top)}px, colour ${col.toFixed(2)}`); }
+    const fs = parseFloat(cs.fontSize); if (fs < 11 && txt.length > 1) add("tiny", e, r, fs.toFixed(1) + "px");
+    for (const m of n.nodeValue.matchAll(/[\p{L}\p{N}]{4,}/gu)) { if (/[\u3040-\u9fff\u0e00-\u0eff]/.test(m[0])) continue; const g = document.createRange(); g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length); const q = [...g.getClientRects()].filter((z) => z.width > 1); if (q.length > 1 && q[q.length - 1].top > q[0].top + 6) { add("word-split", e, r, m[0]); break; } }
+    if (inView) { let bg = null, pic = false, stack = []; for (let x = e; x; x = x.parentElement) { const s = getComputedStyle(x); if (s.backgroundImage !== "none" && /url|gradient/.test(s.backgroundImage)) { pic = true; break; } const c = rgb(s.backgroundColor); if (c[3] > 0.02) { stack.push(c); if (c[3] > 0.98) break; } }
+      const at = document.elementsFromPoint(cx, cy); const i0 = at.indexOf(e); if (at.slice(i0 + 1).some((x) => /IMG|CANVAS|VIDEO|svg/i.test(x.tagName) && !x.contains(e))) pic = true;
+      if (!pic && stack.length) { bg = [255, 255, 255, 1]; for (const c of stack.reverse()) bg = over(c, bg); let fg = rgb(cs.color); fg[3] *= alpha(e); fg = over(fg, bg); const a = lum(fg), b = lum(bg), ct = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); const big = fs >= 24 || (fs >= 18.6 && +cs.fontWeight >= 700); const off = e.closest("[disabled],[aria-disabled=true]"); if (ct < (big ? 3 : 4.5) - 0.05 && !off) add("faint", e, r, `${ct.toFixed(2)}:1 at ${fs.toFixed(0)}px`); } }
+  }
+  const taps = [...document.querySelectorAll("button,a[href],[role=button],[role=tab],[role=switch],[role=checkbox],input,select,textarea")].filter((e) => vis(e) && !e.closest("#qa-bar"));
+  const boxes = [];
+  for (const e of taps) { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.bottom < 4 || r.top > H - 4 || r.right < 4 || r.left > W - 4) continue; const a = getComputedStyle(e, "::after"), p = getComputedStyle(e, "::before"); const grow = [a, p].map((s) => (s.content !== "none" && s.position === "absolute" ? [parseFloat(s.width) || 0, parseFloat(s.height) || 0] : [0, 0])); const w = Math.max(r.width, ...grow.map((g) => g[0])), h = Math.max(r.height, ...grow.map((g) => g[1]));
+    const lab = e.closest("label")?.getBoundingClientRect(); const ww = Math.max(w, lab?.width ?? 0), hh = Math.max(h, lab?.height ?? 0); if ((ww < 40 || hh < 40) && !/INPUT/.test(e.tagName + (e.type === "file" ? "" : "x"))) add("small-tap", e, r, `${Math.round(ww)}×${Math.round(hh)}`);
+    if (!(e.innerText || "").trim() && !e.getAttribute("aria-label") && !e.getAttribute("aria-labelledby") && !e.title && !e.querySelector("img[alt]:not([alt='']),[aria-label],title") && !/INPUT|SELECT|TEXTAREA/.test(e.tagName)) add("no-name", e, r);
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) && e.type !== "file" && e.type !== "hidden" && !e.getAttribute("aria-label") && !e.getAttribute("aria-labelledby") && !e.closest("label") && !(e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`))) add("field-no-name", e, r, e.placeholder || "");
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2; if (cx > 0 && cx < W && cy > 30 && cy < H - 30) { const c = onTop(e, cx, cy); if (c && !c.closest("[role=dialog],nav,header,label")) add("tap-blocked", e, r, "by " + name(c)); }
+    boxes.push([e, r]); }
+  for (const i of document.images) { const r = i.getBoundingClientRect(); if (r.width < 8 || r.bottom < 0 || r.top > H || !vis(i)) continue; if (i.complete && !i.naturalWidth) add("broken-picture", i, r, i.src.slice(-60)); else if (i.naturalWidth && getComputedStyle(i).objectFit !== "contain") { const s = Math.max(r.width / i.naturalWidth, r.height / i.naturalHeight); if (s * 2.6 > 1.6 && r.width > 60) add("soft-picture", i, r, `${i.naturalWidth}px file drawn at ${Math.round(r.width * 2.6)}px, ${i.src.split("/").pop().slice(0, 30)}`); if (getComputedStyle(i).objectFit === "fill" && Math.abs(r.width / r.height / (i.naturalWidth / i.naturalHeight) - 1) > 0.06) add("stretched", i, r, i.src.split("/").pop().slice(0, 30)); } }
+  const pics = {}; for (const i of document.images) { const r = i.getBoundingClientRect(); if (r.width > 20 && r.bottom > 0 && r.top < H && vis(i)) (pics[i.src.split("/").pop().slice(0, 40)] ??= []).push(1); }
+  return { issues: res, pics: Object.fromEntries(Object.entries(pics).map(([k, v]) => [k, v.length])), text: document.body.innerText.replace(/\s+/g, " ").slice(0, 2500) };
+}
