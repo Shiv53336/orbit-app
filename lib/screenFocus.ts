@@ -12,9 +12,12 @@ export interface Place {
   held: boolean;
   /** Where to go is on the page already */
   ready: boolean;
+  /** Only "Loading the trip" is there: what comes after it is the new screen, however long it takes */
+  loading?: boolean;
 }
 
-export function placeStep({ waited, covered, held, ready }: Place): "wait" | "go" | "stop" {
+export function placeStep({ waited, covered, held, ready, loading }: Place): "wait" | "go" | "stop" {
+  if (loading) return "wait";
   if (waited > PLACE_WAIT) return "stop";
   if (covered) return "wait";
   if (held) return "stop";

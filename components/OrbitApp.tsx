@@ -223,7 +223,7 @@ function Home({ user }: { user: AppUser }) {
     ) : opensHere ? (
       <Splash />
     ) : (
-      <div role="status" aria-label="Opening your agency" className="flex-1 bg-warmbg" />
+      <div role="status" aria-label="Opening your agency" data-loading className="flex-1 bg-warmbg" />
     );
   if (setup) return <Late part={agencyPart} wait={wait}>{({ AgencySetup }) => <AgencySetup user={user} agency={agency} />}</Late>;
   if (agency && mode === "agency") return <Late part={agencyPart} wait={wait}>{({ AgencyHome }) => <AgencyHome user={user} agency={agency} />}</Late>;

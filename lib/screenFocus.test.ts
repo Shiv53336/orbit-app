@@ -14,6 +14,12 @@ describe("where a screen reader is put when the screen changes", () => {
     expect(placeStep({ ...now, waited: PLACE_WAIT + 1 })).toBe("stop");
   });
 
+  it("waits as long as it takes while the screen says that it is loading", () => {
+    expect(placeStep({ ...now, ready: false, loading: true, waited: PLACE_WAIT + 1 })).toBe("wait");
+    // Back on the loading screen goes with it
+    expect(placeStep({ ...now, held: true, loading: true })).toBe("wait");
+  });
+
   it("leaves the focus where a field, a tab or the desk's table has it", () => {
     expect(placeStep({ ...now, held: true })).toBe("stop");
   });

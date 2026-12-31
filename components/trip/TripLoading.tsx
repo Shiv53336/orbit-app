@@ -15,7 +15,7 @@ export const WIDE_COLUMN = "md:w-full md:max-w-[40rem] md:mx-auto";
 /** Shown while the trip loads (first open after install, or a slow network), so the screen never looks frozen. */
 export function TripLoading({ stuck, onRetry }: { stuck: boolean; onRetry: () => void }) {
   return (
-    <div className={cn("flex-1 flex flex-col bg-warmbg", WIDE_COLUMN)} role="status" aria-label="Loading the trip">
+    <div className={cn("flex-1 flex flex-col bg-warmbg", WIDE_COLUMN)} role="status" aria-label="Loading the trip" data-loading={!stuck || undefined}>
       {/* The page as it will be: the picture, the ticket over it, the days */}
       <div className="pp-hero pp-hero-sm">
         <div className="px-3 pt-2">

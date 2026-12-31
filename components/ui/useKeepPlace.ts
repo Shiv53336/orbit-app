@@ -29,17 +29,21 @@ export function useKeepPlace(screen: string | number, to?: () => HTMLElement | n
     if (was.current === screen) return;
     was.current = screen;
     const part = find.current;
-    const from = performance.now();
+    let from = performance.now();
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
       const active = document.activeElement;
       const target = (part ?? heading)();
+      // The screen or its trip is still on its way (late.tsx, TripLoading.tsx): the waiting starts when that is over
+      const loading = !part && !target && !!document.querySelector("#app-shell [data-loading]");
+      if (loading) from = performance.now();
       const step = placeStep({
         waited: performance.now() - from,
         // What `to` finds may stand in an overlay itself (the bar for picked photos)
         covered: !target?.closest(`#${OVERLAY_ROOT_ID}`) && !!document.getElementById(OVERLAY_ROOT_ID)?.childElementCount,
         held: (!!active && active !== document.body && active.isConnected) || (!!part && (!last || last.isConnected)),
         ready: !!target,
+        loading,
       });
       if (step === "wait") timer = setTimeout(look, 80);
       if (step !== "go" || !target) return;
