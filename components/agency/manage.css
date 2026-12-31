@@ -357,6 +357,24 @@
   max-width: 100%;
   margin-left: auto;
 }
+/* The label and the arrow stay together, beside the words or under them */
+.mg-row-end {
+  flex: 0 1 auto;
+  max-width: 100%;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.mg-row-end > .mg-pill {
+  flex: 0 1 auto;
+  max-width: none;
+}
+/* Room for both on one line of a common phone */
+.mg-row:has(> .mg-row-end) > .mg-row-t {
+  flex-basis: 4.4em;
+  min-width: min(4.4em, 100% - 66px);
+}
 /* Two buttons whose words stay on one line each: beside each other, or one under the other */
 .mg-one-line .pp-btn {
   white-space: nowrap;

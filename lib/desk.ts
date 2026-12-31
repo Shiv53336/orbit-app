@@ -10,7 +10,7 @@
  */
 import { joinedCount, payState, travellers, type PayState } from "./agency";
 import { andList } from "./crew";
-import { hasDates, parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
+import { NO_DATES, hasDates, parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
 import { payTotals } from "./pay/view";
 import type { DoToday } from "./people";
 import type { CurrencyCode, Trip } from "./types";
@@ -167,8 +167,9 @@ export function joinedText(row: Pick<DepartureRow, "joined" | "total">): string 
   return row.total === 0 ? "None yet" : `${row.joined} of ${row.total} joined`;
 }
 
-/** "3–9 Feb" or "Feb 3 – 9", as the reader's language writes a short range; one day for a day trip */
+/** "3–9 Feb" or "Feb 3 – 9", as the reader's language writes a short range; one day for a day trip. In words for a trip without dates. */
 export function shortRange(startISO: string, endISO: string, locale?: string): string {
+  if (startISO >= NO_DATES) return "Not picked yet";
   const f = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
   const start = parseISODate(startISO);
   if (startISO === endISO) return f.format(start);

@@ -2,6 +2,7 @@
 
 import { useRef, useState, type KeyboardEvent } from "react";
 import { andList } from "@/lib/crew";
+import { NO_DATES } from "@/lib/dates";
 import { joinedText, nextRowIndex, paidText, shortRange, type DepartureRow } from "@/lib/desk";
 import { formatMoney } from "@/lib/money";
 import { Icon } from "../ui/Icon";
@@ -87,6 +88,8 @@ export function DeparturesTable({ rows, openId, onOpen, onCopy, label }: { rows:
         {rows.map((row) => {
           const open = row.id === openId;
           const dates = shortRange(row.startISO, row.endISO);
+          // Without dates the line above the name says so already
+          const dated = row.startISO < NO_DATES;
           const paid = paidText(row.pay, formatMoney);
           const late = row.pay && row.pay.overdue > 0;
           return (
@@ -103,12 +106,12 @@ export function DeparturesTable({ rows, openId, onOpen, onCopy, label }: { rows:
                   tabIndex={row.id === current ? 0 : -1}
                   onFocus={() => setAt(row.id)}
                   onClick={() => onOpen(row.id)}
-                  aria-label={`${open ? "Open now: " : "Open "}${row.name}, ${row.status}, ${dates}`}
+                  aria-label={`${open ? "Open now: " : "Open "}${row.name}, ${row.status}${dated ? `, ${dates}` : ""}`}
                   className="desk-row-open block max-w-full text-left t-body font-bold text-ink break-words after:absolute after:inset-0 after:content-['']"
                 >
                   {row.name}
                 </button>
-                <span className={cn("block t-label text-muted", NARROW_ONLY)}>{dates}</span>
+                {dated && <span className={cn("block t-label text-muted", NARROW_ONLY)}>{dates}</span>}
                 {onCopy && (
                   <button
                     type="button"

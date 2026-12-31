@@ -25,7 +25,7 @@ import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
 import { useTripData } from "../TripContext";
-import { bedStop, lateBy, leaveSentence, trainWords } from "./late";
+import { bedStop, fitWords, lateBy, leaveSentence, trainWords } from "./late";
 
 /** On another day there is no clock to go by */
 const PREVIEW = [15, 30, 60, 90];
@@ -112,6 +112,7 @@ export function LateSheet({ day, onClose }: { day: number; onClose: () => void }
   /** With a train next there is no stop before it to move; late in the evening nothing may fit any more */
   const nothing = !changed.length && !fixes.length;
   const train = trainWords(plan, nameOf);
+  const fit = fitWords(plan, fixes.length > 0);
   const onTime = nowMin === null || plan.missed ? null : leaveSentence(trip, now, en);
   const checks = new Map(plan.outcome.checks.map((c) => [c.stop.id, c]));
   // The stop that has it worst, and the one the first suggestion is about
@@ -231,7 +232,7 @@ export function LateSheet({ day, onClose }: { day: number; onClose: () => void }
         )}
 
         <div aria-live="polite">
-          {!risk && !train && !nothing && <p className="pl-fine">Everything still fits.</p>}
+          {!risk && !train && !nothing && <p className={fit.known ? "pl-fine" : "pl-p !mt-2 font-semibold !text-ink"}>{fit.text}</p>}
           {train && risk?.kind !== "closing" && <p className={cn("pl-p !mt-2 font-semibold", train.bad ? "!text-danger" : "!text-ink")}>{train.text}</p>}
           {risk?.kind === "closing" && (
             <p className="pl-p !mt-2 !text-ink font-semibold">

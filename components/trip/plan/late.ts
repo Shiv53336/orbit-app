@@ -60,6 +60,15 @@ export function trainWords({ missed, unsure }: Pick<ShiftPlan, "missed" | "unsur
   return { bad: false, text: `${nameOf(unsure.stop)} is at ${oneLine(fmtTime(unsure.stop.time))}. ${unsure.left >= 5 ? `You have about ${oneLine(fmtDuration(unsure.left))} to get there. ` : ""}Leave in good time.` };
 }
 
+/**
+ * What "Running late" says when nothing is in the way. With no closing time and no train ahead, Orbit has nothing to
+ * check the delay against, and says that instead of a promise. `fixed`: a stop was skipped or moved to make it fit.
+ */
+export function fitWords({ outcome, hold }: Pick<ShiftPlan, "outcome" | "hold">, fixed: boolean): { known: boolean; text: string } {
+  const known = fixed || !!hold || outcome.checks.length > 0;
+  return { known, text: known ? "Everything still fits." : "No closing times to check." };
+}
+
 const BED = /\bcheck[\s-]?in\b|\b(?:hotel|resort|lodge|homestay|hostel|guest ?house|night (?:stay|halt))\b/i;
 const NOT_BED = /\b(?:check[\s-]?out|leave|leaving|depart\p{L}*|breakfast|lunch|brunch|tea|coffee)\b/iu;
 /** The stop where the group gets to its bed for the night: the day's last check-in or hotel after noon; null when no stop says so. */

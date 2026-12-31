@@ -160,6 +160,8 @@ it("writes a short date range in the reader's language, and one date for a day t
   expect(tight(shortRange("2027-02-03", "2027-02-09", "en-GB"))).toBe("3–9Feb");
   expect(tight(shortRange("2027-02-27", "2027-03-02", "en-US"))).toBe("Feb27–Mar2");
   expect(shortRange("2027-02-03", "2027-02-03", "en-GB")).toBe("3 Feb");
+  // The stand-in date of a trip without dates is never shown
+  expect(shortRange("2999-01-01", "2999-01-03", "en-US")).toBe("Not picked yet");
 });
 
 describe("keys on the desk", () => {

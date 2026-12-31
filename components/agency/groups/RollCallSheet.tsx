@@ -227,7 +227,8 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
   else
     stub = (
       <div className="pp-acts">
-        <PaperButton tone="gold" onClick={() => setTool(at.here.length ? "missing" : "say")}>
+        {/* With buses the count begins on a bus, so the message is not the main thing yet */}
+        <PaperButton tone={overview && !at.here.length ? undefined : "gold"} onClick={() => setTool(at.here.length ? "missing" : "say")}>
           <Glyph name={at.here.length ? "phone" : "chat"} />
           {at.here.length ? `${at.missing.length} missing` : "Message all"}
         </PaperButton>
@@ -303,7 +304,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
         {overview ? (
           <section aria-label="Bus by bus">
             <div className="mg-sec">
-              <h2>Bus by bus</h2>
+              <h2>{at.here.length ? "Bus by bus" : "Pick a bus to start"}</h2>
             </div>
             <div className="pp-card mg-box" style={{ marginTop: 6 }}>
               {roll.groups.map((g) => {
@@ -315,6 +316,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
                     pic="m-bus"
                     title={g.name}
                     stand={{ text: `${g.total || !g.away.length ? `${g.here.length} of ${g.total}` : many(g.away.length, "traveller")}, ${who}`, pill: s.text, tone: s.tone === "ok" ? "good" : s.tone === "warn" ? "warn" : "info" }}
+                    arrow
                     onClick={() => setView(groupKey(g))}
                   />
                 );

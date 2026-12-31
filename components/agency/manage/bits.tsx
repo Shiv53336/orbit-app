@@ -63,8 +63,8 @@ export function Chev() {
   return <Icon name="chevronRight" className="mg-chev w-[19px] h-[19px]" strokeWidth={1.9} />;
 }
 
-/** A row of the big card: a picture, what it is, where it stands. */
-export function PicRow({ pic, picture, tip, title, stand, onClick }: { pic?: Drawing; /** Something else in the picture's place */ picture?: ReactNode; /** Its name for the tips on a first trip (lib/tips.ts) */ tip?: string; title: string; stand: Stand; onClick: () => void }) {
+/** A row of the big card: a picture, what it is, where it stands. `arrow`: also beside its label, where the row is the way on. */
+export function PicRow({ pic, picture, tip, title, stand, arrow, onClick }: { pic?: Drawing; /** Something else in the picture's place */ picture?: ReactNode; /** Its name for the tips on a first trip (lib/tips.ts) */ tip?: string; title: string; stand: Stand; arrow?: boolean; onClick: () => void }) {
   return (
     <button type="button" data-tip={tip} onClick={onClick} className="mg-row press">
       <span className="mg-row-pic" aria-hidden>
@@ -75,7 +75,18 @@ export function PicRow({ pic, picture, tip, title, stand, onClick }: { pic?: Dra
         <b>{title}</b>
         {stand.text && <small>{stand.text}</small>}
       </span>
-      {stand.pill ? <span className={cn("mg-pill", `mg-${stand.tone ?? "warn"}`)}>{stand.pill}</span> : <Chev />}
+      {stand.pill ? (
+        arrow ? (
+          <span className="mg-row-end">
+            <span className={cn("mg-pill", `mg-${stand.tone ?? "warn"}`)}>{stand.pill}</span>
+            <Chev />
+          </span>
+        ) : (
+          <span className={cn("mg-pill", `mg-${stand.tone ?? "warn"}`)}>{stand.pill}</span>
+        )
+      ) : (
+        <Chev />
+      )}
     </button>
   );
 }

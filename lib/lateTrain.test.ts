@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { trainWords } from "../components/trip/plan/late";
+import { fitWords, trainWords } from "../components/trip/plan/late";
 import { firstChoice, firstRisk, lateChoices as planChoices, latestSafeExit, ruleSuggestions, shiftPlan, ticketSays, timePassed, wayTo } from "./cutoff";
 import { clock } from "./dayTimes";
 import { dueAt, keepsTime } from "./fixedTime";
@@ -200,5 +200,17 @@ describe("the same on Manage", () => {
   it("moves the meeting points before the train, never to its time, and leaves the later ones", () => {
     const P = (id: string, leavesAt: string) => ({ id, day: 2, name: id, coords: { lat: 1, lng: 1 }, by: "o", at: 1, leavesAt }) as MeetingPoint;
     expect(laterPoints([P("lobby", "08:45"), P("gate", "10:50"), P("fort", "16:30")], 2, 30, at(8), train)).toEqual({ lobby: "09:15", gate: "11:10" });
+  });
+});
+
+describe("when nothing is in the way of a delay", () => {
+  const say = (stops: Stop[], fixed = false) => fitWords(shiftPlan(stops, 30, [], null), fixed).text;
+  it("says so only when there was something to check it against", () => {
+    expect(say([S("tea", "08:00"), S("fort", "15:00", { closesAt: "18:00" })])).toBe("Everything still fits.");
+    expect(say(day)).toBe("Everything still fits.");
+    expect(say([S("tea", "08:00"), S("fort", "15:00")])).toBe("No closing times to check.");
+    // The one closing time was behind the group already
+    expect(say([S("tea", "08:00", { closesAt: "09:00", done: true }), S("fort", "15:00")])).toBe("No closing times to check.");
+    expect(say([S("tea", "08:00")], true)).toBe("Everything still fits.");
   });
 });
