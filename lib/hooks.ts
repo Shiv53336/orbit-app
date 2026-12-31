@@ -4,6 +4,7 @@ import { onZonesReady } from "./tripClock";
 import { loadZones } from "./zones";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { auth } from "./auth";
+import { loadUrl, readyUrl } from "./blobUrls";
 import { normalizeCode } from "./ids";
 import type { InvitePeek } from "./invites";
 import { peekInvite } from "./peek";
@@ -90,29 +91,7 @@ export function useNow(intervalMs = 30_000): Date {
 
 // ---------- blob object URLs (photos, vault files) ----------
 
-const urlCache = new Map<string, Promise<string | null>>();
-
-function loadUrl(key: string): Promise<string | null> {
-  let p = urlCache.get(key);
-  if (!p) {
-    p = repo()
-      .getBlob(key)
-      .then((b) => (b ? URL.createObjectURL(b) : null))
-      .catch(() => null);
-    urlCache.set(key, p);
-    // A file another phone hasn't finished uploading: look again next time instead of caching the miss.
-    void p.then((u) => {
-      if (!u && urlCache.get(key) === p) urlCache.delete(key);
-    });
-  }
-  return p;
-}
-
-export function forgetBlobUrl(key: string) {
-  const p = urlCache.get(key);
-  urlCache.delete(key);
-  p?.then((u) => u && URL.revokeObjectURL(u));
-}
+export { forgetBlobUrl } from "./blobUrls";
 
 /** Files a screen wants and couldn't get. They are asked for again when the signal is back, and now and then while Orbit is in front. */
 const missingNow = new Map<string, number>();
@@ -155,15 +134,16 @@ export function useMissingFiles(): number {
 
 /** Like useBlobUrl, and also says when the file couldn't be loaded (so a placeholder can stop pulsing). */
 export function useBlobUrlState(key: string | null | undefined): { url: string | null; missing: boolean } {
-  const [state, setState] = useState<{ url: string | null; missing: boolean }>({ url: null, missing: false });
+  const [state, setState] = useState<{ url: string | null; missing: boolean }>(() => ({ url: readyUrl(key), missing: false }));
   useEffect(() => {
     let alive = true;
     let stop: (() => void) | null = null;
-    setState({ url: null, missing: false });
+    const say = (url: string | null, missing: boolean) => setState((s) => (s.url === url && s.missing === missing ? s : { url, missing }));
+    say(readyUrl(key), false);
     const load = (k: string) =>
       void loadUrl(k).then((u) => {
         if (!alive) return;
-        setState({ url: u, missing: !u });
+        say(u, !u);
         if (u) {
           stop?.();
           stop = null;

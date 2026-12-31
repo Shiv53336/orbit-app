@@ -3,14 +3,18 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { cn } from "../ui/cn";
 
+/** By here the heading of a trip's tab has gone up under the bar; the page itself is measured a moment later */
+const PAST_WORDS = 200;
+
 /**
  * The bar over a picture, clear at first. It is solid as soon as the first words on the picture reach it, or they would
  * lie under Back and Add; and it says the page's name once the heading (`head`) itself has gone up under it.
+ * `from`: how far down the page opens. Past the picture it is navy at once, not clear first.
  */
-export function useBar(head: RefObject<HTMLElement | null>): { bar: RefObject<HTMLDivElement | null>; cls: string } {
+export function useBar(head: RefObject<HTMLElement | null>, from = 0): { bar: RefObject<HTMLDivElement | null>; cls: string } {
   const bar = useRef<HTMLDivElement>(null);
-  const [over, setOver] = useState(false);
-  const [gone, setGone] = useState(false);
+  const [over, setOver] = useState(from > PAST_WORDS);
+  const [gone, setGone] = useState(from > PAST_WORDS);
   useEffect(() => {
     const el = head.current;
     if (!el || typeof IntersectionObserver === "undefined") return;

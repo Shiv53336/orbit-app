@@ -106,7 +106,8 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
   // The picture (and the navy bar that replaces it on scroll) runs under the status bar: white icons there
   useEffect(() => setPageIcons("photo"), []);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const { bar: barRef, cls: barCls } = useBar(titleRef);
+  const route = useRoute();
+  const { bar: barRef, cls: barCls } = useBar(titleRef, savedScroll(trip.id, route.name === "trip" ? route.tab : "itinerary"));
 
   return (
     <>

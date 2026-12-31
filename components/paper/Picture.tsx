@@ -35,8 +35,8 @@ export function useTripPicture(trip: PictureTrip, day?: number): TripPicture {
   return { sources: cover ? [cover, art] : [art], photo: !!cover };
 }
 
-/** An image that moves on to the next source when one can't be loaded. */
-export function Img({ sources, className, alt = "", eager }: { sources: string[]; className?: string; alt?: string; eager?: boolean }) {
+/** An image that moves on to the next source when one can't be loaded. `atOnce`: drawn in the same frame as the page around it, never a frame later. */
+export function Img({ sources, className, alt = "", eager, atOnce }: { sources: string[]; className?: string; alt?: string; eager?: boolean; atOnce?: boolean }) {
   const [at, setAt] = useState(0);
   const sig = sources.join("|");
   useEffect(() => setAt(0), [sig]);
@@ -44,7 +44,7 @@ export function Img({ sources, className, alt = "", eager }: { sources: string[]
   if (!src) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setAt((n) => (n < sources.length - 1 ? n + 1 : n))} className={className} />
+    <img src={src} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} decoding={atOnce ? "sync" : "async"} onError={() => setAt((n) => (n < sources.length - 1 ? n + 1 : n))} className={className} />
   );
 }
 
@@ -52,7 +52,8 @@ export function Img({ sources, className, alt = "", eager }: { sources: string[]
 export function PlaceHero({ picture, small, children, tripId, className }: { picture: TripPicture; small?: boolean; children: ReactNode; tripId?: string; className?: string }) {
   return (
     <div className={cn("pp-hero", small && "pp-hero-sm", className)} data-trip-photo={small ? undefined : tripId} data-trip-hero={small ? tripId : undefined}>
-      <Img sources={picture.sources} eager className={cn("pp-hero-img", picture.photo && "pp-hero-photo")} />
+      {/* A trip's tabs each bring their own: it has to be there from the first frame, or the picture blinks at every tap */}
+      <Img sources={picture.sources} eager atOnce={small} className={cn("pp-hero-img", picture.photo && "pp-hero-photo")} />
       {children}
     </div>
   );

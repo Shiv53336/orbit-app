@@ -224,12 +224,13 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
             </button>
           </div>
         )}
+        {/* What comes in with a tab is everything under its picture, never the picture (paper.css) */}
         {/* Wide: a column; on Plan, when the map sits beside the days (desk/PlanAside), the two share a wider frame */}
         <div
           key={shown}
           data-trip-page
           className={cn(
-            "flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]",
+            "flex-1 flex flex-col min-h-0",
             WIDE_COLUMN,
             // The navy line above already leaves room for the phone's clock: once is enough
             view.preview && "[--safe-t:0px]",

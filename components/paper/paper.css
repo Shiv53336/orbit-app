@@ -253,6 +253,22 @@
   background: var(--color-navy);
 }
 
+/* Another tab: the picture and its bar stay as they were, and what is under them settles into place. It is there from the
+   first frame, so nothing starts from see-through; also for what fades in by itself elsewhere (a view's own page). */
+[data-trip-page] > main > header ~ * {
+  animation: pp-settle 0.18s ease-out;
+}
+@keyframes pp-settle {
+  from {
+    translate: 0 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-trip-page] > main > header ~ * {
+    animation: none;
+  }
+}
+
 /* ---------- The ticket: a top part and a stub, with half-circle notches where they meet ---------- */
 .pp-tk {
   position: relative;
