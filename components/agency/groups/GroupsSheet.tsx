@@ -14,7 +14,7 @@ import { repo } from "@/lib/repo";
 import { stepOf } from "@/lib/takeBack";
 import type { SubGroup } from "@/lib/types";
 import { useTripData } from "../../trip/TripContext";
-import { Segmented } from "../../trip/parts";
+import { Segmented } from "../../ui/Segmented";
 import { PaperButton } from "../../paper";
 import { confirmAction } from "../../ui/Confirm";
 import { Select, TextArea, TextField } from "../../ui/Field";

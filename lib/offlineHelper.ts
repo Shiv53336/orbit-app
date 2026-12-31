@@ -29,14 +29,17 @@ function loadedHere(): string[] {
 
 const usable = () => process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_DISABLE_SW !== "1" && "serviceWorker" in navigator && window.isSecureContext;
 
-/** Starts the helper, and hands it the files Orbit is running on, so one visit is enough to open it with no signal. */
+/** Hands the helper the files Orbit is running on, so one visit is enough to open it with no signal. It asks again for none that it has. */
+export function keepProgram(): void {
+  if (usable()) navigator.serviceWorker.controller?.postMessage({ keep: programFiles(loadedHere(), location.origin) });
+}
+
 export function startOfflineHelper(): void {
   if (!usable()) return;
   const helper = navigator.serviceWorker;
-  const hand = () => helper.controller?.postMessage({ keep: programFiles(loadedHere(), location.origin) });
   // Once it looks after this page: what is loaded from then on it sees by itself. A new version of it starts empty and is handed them too
-  helper.addEventListener("controllerchange", hand);
-  helper.register("/sw.js").then(hand, () => {
+  helper.addEventListener("controllerchange", keepProgram);
+  helper.register("/sw.js").then(keepProgram, () => {
     /* sandboxed frames and some webviews refuse service workers — the app still works online */
   });
 }

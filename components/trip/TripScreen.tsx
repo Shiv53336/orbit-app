@@ -13,8 +13,7 @@ import { photosNow } from "@/lib/album";
 import { noteTrip, resumeAdding } from "@/lib/photos";
 import { tabBadges } from "@/lib/tabBadges";
 import type { AppUser, TabKey } from "@/lib/types";
-import { Unreachable } from "../ui/Unreachable";
-import { PaperButton, RoundButton, Ticket } from "../paper";
+import { PaperButton, Ticket } from "../paper";
 import { cn } from "../ui/cn";
 import { seesPositions } from "@/lib/location/consent";
 import { SharingMarker } from "../location/ShareLocation";
@@ -32,14 +31,8 @@ import { Tips } from "./Tips";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
 import { usePinSearch } from "./usePinSearch";
+import { TripLoading, WIDE_COLUMN } from "./TripLoading";
 import { VaultTab } from "./VaultTab";
-
-/**
- * Wide windows (768 px and up; a phone gets none of these classes). The trip keeps a comfortable column in the
- * middle of the window, or fills the pane beside an agency's departures table (components/desk), and the tabs
- * move from the bottom edge to a bar across the top, sized for a mouse.
- */
-const WIDE_COLUMN = "md:w-full md:max-w-[40rem] md:mx-auto";
 
 /** The agency's own first tab on a trip it runs for clients */
 const MANAGE: { key: TabKey; label: string } = { key: "manage", label: "Manage" };
@@ -59,43 +52,6 @@ function Unavailable() {
         <h2 className="pp-tk-title !mt-0">This trip isn&apos;t available</h2>
         <p className="pp-note">It was deleted, or you&apos;re not a member. Trips are private: join with the invite code to see one.</p>
       </Ticket>
-    </div>
-  );
-}
-
-/** Shown while the trip loads (first open after install, or a slow network), so the screen never looks frozen. */
-function TripLoading({ stuck, onRetry }: { stuck: boolean; onRetry: () => void }) {
-  return (
-    <div className={cn("flex-1 flex flex-col bg-warmbg", WIDE_COLUMN)} role="status" aria-label="Loading the trip">
-      {/* The page as it will be: the picture, the ticket over it, the days */}
-      <div className="pp-hero pp-hero-sm">
-        <div className="px-3 pt-2">
-          <RoundButton label="Back to Home" icon="chevronLeft" onClick={() => navigate({ name: "hub" }, { replace: true })} />
-        </div>
-        <div className="pp-hero-text space-y-2.5 !pt-0">
-          <div className="h-7 w-52 rounded-lg bg-white/15 animate-pulse" />
-          <div className="h-4 w-32 rounded-lg bg-white/15 animate-pulse" />
-        </div>
-      </div>
-      {stuck ? (
-        <div className="relative z-[2] -mt-10 mx-4">
-          <Unreachable title="Can't reach this trip" onRetry={onRetry} />
-        </div>
-      ) : (
-        <Ticket>
-          <div className="h-[76px] flex items-center gap-3.5">
-            <span className="w-[76px] h-[76px] rounded-2xl bg-well animate-pulse" />
-            <p className="t-body text-muted">Loading your trip…</p>
-          </div>
-        </Ticket>
-      )}
-      {!stuck && (
-        <div className="px-4 pt-6 space-y-2.5" aria-hidden>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="pp-card h-[94px] animate-pulse" />
-          ))}
-        </div>
-      )}
     </div>
   );
 }

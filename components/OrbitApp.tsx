@@ -1,5 +1,6 @@
 "use client";
 
+import "./styles";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { installErrorReporting } from "@/lib/analytics";
 import { paidPlansEnabled } from "@/lib/billing";
@@ -20,16 +21,16 @@ import { onStorageFull } from "@/lib/repo/blobs";
 import { askAtLaunch, startPush } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import type { AppUser } from "@/lib/types";
-import { AgencyHome } from "./agency/AgencyHome";
-import { AgencySetup } from "./agency/AgencySetup";
 import { NewClientTripHost } from "./agency/newtrip/open";
 import { AppShell } from "./AppShell";
+import { agencyPart, fetchAhead, Late, tripPart } from "./late";
 import { ShareInSheet } from "./ShareInSheet";
 import { JoinInviteScreen } from "./login/JoinInviteScreen";
 import { introSeen } from "./login/IntroJourney";
 import { LoginFlow } from "./login/LoginFlow";
 import { HubScreen } from "./screens/HubScreen";
-import { TripScreen } from "./trip/TripScreen";
+import { TripLoading } from "./trip/TripLoading";
+import { Unreachable } from "./ui/Unreachable";
 import { OVERLAY_ROOT_ID } from "./ui/Sheet";
 import { SAVE_FAILED, saveFailedWords, type SaveFailed } from "@/lib/repo/saved";
 import { followClock, useClock24 } from "@/lib/clock";
@@ -164,6 +165,10 @@ function Router() {
     if (ready) void startPush(ready, (title, body) => toast(body ? `${title}: ${body}` : title));
   }, [ready]);
 
+  // The trip's screen, and an agency's for whoever has one, once the first screen is up
+  const runsAgency = !!useAgencyState(signedIn ?? "").agency;
+  useEffect(() => (ready ? fetchAhead(runsAgency) : undefined), [ready, runsAgency]);
+
   // A new screen starts at its heading for a screen reader. LoginFlow and Home look after their own changes
   useKeepPlace(!user || !user.profileCompletedAt || outcome ? "login" : route.name === "trip" ? `trip/${route.tripId}/${route.tab}` : route.name === "join" ? `join/${route.code}` : "home");
 
@@ -176,7 +181,9 @@ function Router() {
       {route.name === "join" ? (
         <JoinInviteScreen key={route.code} code={route.code} user={user} />
       ) : route.name === "trip" ? (
-        <TripScreen key={route.tripId} tripId={route.tripId} tab={route.tab} user={user} />
+        <Late part={tripPart} wait={(stuck, retry) => <TripLoading stuck={stuck} onRetry={retry} />}>
+          {({ TripScreen }) => <TripScreen key={route.tripId} tripId={route.tripId} tab={route.tab} user={user} />}
+        </Late>
       ) : (
         <Home user={user} />
       )}
@@ -206,8 +213,20 @@ function Home({ user }: { user: AppUser }) {
     return () => document.removeEventListener("visibilitychange", onFront);
   }, [user.id]);
   useKeepPlace(setup ? "setup" : agency && mode === "agency" ? "agency" : "own");
-  if (setup) return <AgencySetup user={user} agency={agency} />;
-  if (agency && mode === "agency") return <AgencyHome user={user} agency={agency} />;
+  // Orbit opened on the agency: the splash simply stays until its screen is here
+  const [opensHere] = useState(setup || (!!agency && mode === "agency"));
+  const wait = (stuck: boolean, retry: () => void) =>
+    stuck ? (
+      <div className="flex-1 flex flex-col justify-center bg-warmbg p-4">
+        <Unreachable title="Can't open your agency" onRetry={retry} />
+      </div>
+    ) : opensHere ? (
+      <Splash />
+    ) : (
+      <div role="status" aria-label="Opening your agency" className="flex-1 bg-warmbg" />
+    );
+  if (setup) return <Late part={agencyPart} wait={wait}>{({ AgencySetup }) => <AgencySetup user={user} agency={agency} />}</Late>;
+  if (agency && mode === "agency") return <Late part={agencyPart} wait={wait}>{({ AgencyHome }) => <AgencyHome user={user} agency={agency} />}</Late>;
   return <HubScreen user={user} />;
 }
 

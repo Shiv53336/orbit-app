@@ -7,7 +7,8 @@ import { useMyTrips } from "@/lib/hooks";
 import { useRoute } from "@/lib/router";
 import type { AppUser, Trip, TripAgency } from "@/lib/types";
 import { OVERLAY_ROOT_ID } from "../../ui/Sheet";
-import { NewClientTrip, type NewTripStart } from "./NewClientTrip";
+import { agencyPart, Late } from "../../late";
+import type { NewTripStart } from "./NewClientTrip";
 
 /**
  * New client trip is opened from the phone's Home, the desk, the agency's own page and a trip's Manage. It used to
@@ -71,7 +72,11 @@ function Open({ user, at }: { user: AppUser; at: Opened }) {
     return from && !mine.some((t) => t.id === from.id) ? [from, ...mine] : mine;
   }, [all, at, user.id]);
   useStillBehind();
-  return <NewClientTrip user={user} stamp={at.stamp} trips={trips} start={at.start} onAgain={() => openNewTrip({ uid: at.uid, stamp: at.stamp, trips, start: {} })} onClose={close} />;
+  return (
+    <Late part={agencyPart} wait={() => null}>
+      {({ NewClientTrip }) => <NewClientTrip user={user} stamp={at.stamp} trips={trips} start={at.start} onAgain={() => openNewTrip({ uid: at.uid, stamp: at.stamp, trips, start: {} })} onClose={close} />}
+    </Late>
+  );
 }
 
 export function NewClientTripHost({ user }: { user: AppUser }) {

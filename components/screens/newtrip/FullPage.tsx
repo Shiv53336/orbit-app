@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
-import { useOverlayStatusIcons } from "../../trip/parts";
+import { useOverlayStatusIcons } from "../../ui/statusIcons";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../../ui/Sheet";
 import { cn } from "../../ui/cn";
 import { useLeaving } from "../../ui/leave";

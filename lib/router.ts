@@ -48,7 +48,7 @@ export function navigate(r: Route, opts: NavOpts = {}) {
   if (window.location.hash === hash) return;
   // Home -> a trip's Plan (and back): the trip card's photo grows into the trip's photo header
   const from = parseHash(window.location.hash);
-  if (from.name === "hub" && r.name === "trip" && r.tab === "itinerary") {
+  if (from.name === "hub" && r.name === "trip" && r.tab === "itinerary" && tripScreen.here) {
     tripOpening = true;
     const ok = viewMorph({
       from: document.querySelector(`[data-trip-photo="${r.tripId}"]`),
@@ -311,6 +311,9 @@ export function installSheetHistory(overlayRootId: string): () => void {
     sheets.off();
   };
 }
+
+/** Whether the trip's screen is loaded (components/late.tsx). Until then there is no picture for a card's photo to grow into */
+export const tripScreen = { here: false };
 
 /** Set when a trip opens from its card on Home: the Plan's day cards then rise in one after another */
 let tripOpening = false;

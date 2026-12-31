@@ -8,7 +8,7 @@ import { useOutcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
 import { useRoute } from "@/lib/router";
 import type { Trip } from "@/lib/types";
-import { DeskChrome } from "./DeskChrome";
+import { agencyPart, Late } from "../late";
 import { useMinWidth } from "./useMinWidth";
 
 /** The person's trips, asked for only while the desk could be on screen (never on a phone, never signed out) */
@@ -48,5 +48,9 @@ export function Desk({ onLayout }: { onLayout: (layout: ShellLayout) => void }) 
   useLayoutEffect(() => onLayout(layout), [layout, onLayout]);
 
   if (!user || !agency || (layout !== "desk" && layout !== "desk-trip")) return null;
-  return <DeskChrome user={user} agency={agency} trips={trips} openId={layout === "desk-trip" ? openId : null} />;
+  return (
+    <Late part={agencyPart} wait={() => null}>
+      {({ DeskChrome }) => <DeskChrome user={user} agency={agency} trips={trips} openId={layout === "desk-trip" ? openId : null} />}
+    </Late>
+  );
 }
