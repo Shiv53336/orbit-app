@@ -23,6 +23,8 @@ export const KINDS = [
 export type StopKind = (typeof KINDS)[number] | "own-stop";
 
 export const sceneFile = (scene: Scene): string => `/art/${scene}.jpg`;
+/** What a small tile shows for a picture: of a big scene its small copy, /art/c-<scene>.jpg (480 px wide), and the scene itself where that can't be had */
+export const tileFiles = (file: string): string[] => (SCENES.some((s) => sceneFile(s) === file) ? [file.replace("/art/", "/art/c-"), file] : [file]);
 export const kindFile = (kind: StopKind): string => (kind === "own-stop" ? "/art/own-stop.jpg" : `/art/p-${kind}.jpg`);
 
 export interface PlaceInput {

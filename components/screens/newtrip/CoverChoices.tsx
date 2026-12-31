@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { DRAWN_COVERS } from "@/lib/cover-scene";
+import { tileFiles } from "@/lib/silhouette";
 import type { BadgeIcon } from "@/lib/types";
 import { artFor, Img, paperBtn } from "../../paper";
 import { Icon } from "../../ui/Icon";
@@ -38,7 +39,7 @@ export function CoverChoices({
       <div className="in-covers">
         {before}
         <button type="button" aria-pressed={place.on} disabled={disabled} onClick={place.onPick}>
-          <Img sources={place.sources} eager />
+          <Img sources={place.sources.flatMap(tileFiles)} eager />
           <span dir="auto">{place.name || "The place"}</span>
         </button>
         {photos}
@@ -62,7 +63,7 @@ export function CoverChoices({
         {/* The drawing of the place is offered already, as the place itself: not a second time here */}
         {DRAWN_COVERS.filter((d) => drawingOf(d.icon) !== place.sources[0]).map((d) => (
           <button key={d.icon} type="button" aria-pressed={drawn === drawingOf(d.icon)} disabled={disabled} onClick={() => onDrawing(d.icon)}>
-            <Img sources={[drawingOf(d.icon)]} eager />
+            <Img sources={tileFiles(drawingOf(d.icon))} eager />
             <span>{d.label}</span>
           </button>
         ))}

@@ -6,6 +6,7 @@ import { newId } from "@/lib/ids";
 import { coverPicture } from "@/lib/image";
 import { formatBytes } from "@/lib/money";
 import { repo } from "@/lib/repo";
+import { tileFiles } from "@/lib/silhouette";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
 import { BADGE_COLORS, BADGE_ICONS, type BadgeColor, type BadgeIcon, type Photo, type Trip, type TripBadge, type TripTheme } from "@/lib/types";
 import { artFor, Img, isDrawnCover, ownCover } from "../../paper";
@@ -216,7 +217,7 @@ export function CoverFields({ badge, of, photos = [] }: { badge: BadgeDraft; of:
               (badge.shown || badge.kept) &&
               !photos.some((p) => p.id === badge.source) && (
                 <button type="button" aria-pressed="true">
-                  <Img sources={[badge.shown?.url ?? keptUrl ?? place]} eager />
+                  <Img sources={tileFiles(badge.shown?.url ?? keptUrl ?? place)} eager />
                   <span>{badge.shown ? "Your photo" : "The cover now"}</span>
                 </button>
               )

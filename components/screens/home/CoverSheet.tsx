@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useBlobUrl, useCollection } from "@/lib/hooks";
 import { defaultBadge } from "@/lib/migrate";
+import { tileFiles } from "@/lib/silhouette";
 import { swapCover } from "@/lib/tripCover";
 import type { BadgeIcon, Photo, Trip } from "@/lib/types";
 import { Img, isDrawnCover, ownCover, useTripPicture } from "../../paper";
@@ -64,7 +65,7 @@ export function CoverSheet({ trip, onClose }: { trip: Trip; onClose: () => void 
         before={
           own && (
             <button type="button" aria-pressed="true" onClick={onClose}>
-              <Img sources={now.sources} eager />
+              <Img sources={now.sources.flatMap(tileFiles)} eager />
               <span>The cover now</span>
             </button>
           )

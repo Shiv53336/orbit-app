@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useBlobUrlState, useOnline } from "@/lib/hooks";
+import { tileFiles } from "@/lib/silhouette";
 import type { Photo } from "@/lib/types";
 import { Img, isDrawnCover, ownCover, paperBtn, useTripPicture } from "../../paper";
 import { OrbitEditorSheet } from "../../screens/NewOrbitSheet";
@@ -62,12 +63,12 @@ export function CoverSheet({ onClose }: { onClose: () => void }) {
         <div className="in-covers">
           {(own || drawn) && (
             <button type="button" aria-pressed="true" aria-label="The cover now" onClick={onClose}>
-              <Img sources={now.sources} eager />
+              <Img sources={now.sources.flatMap(tileFiles)} eager />
               <span>Now</span>
             </button>
           )}
           <button type="button" aria-pressed={!own && !drawn} disabled={busy} onClick={() => (own || drawn ? void use(() => ownPlaceCover(trip)) : onClose())}>
-            <Img sources={place.sources} eager />
+            <Img sources={place.sources.flatMap(tileFiles)} eager />
             <span>{trip.destinations?.[0]?.name || "The place"}</span>
           </button>
           {best.map((p) => (

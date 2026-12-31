@@ -6,6 +6,7 @@
  * Same size, sky, sun, water and colours as the other scenes. Run: node scripts/draw-covers.mjs [folder] [only these, by name]
  * All scenes are saved 1290 px wide: at 860 a phone of today had to stretch them, and their edges went soft. The ones
  * that were drawn elsewhere are brought up to that size here, with their edges made crisp again.
+ * Last, a small copy of every scene for the tiles a cover is picked from, c-<scene>.jpg. Only those: node scripts/draw-covers.mjs public/art tiles
  */
 import sharp from "sharp";
 
@@ -478,10 +479,16 @@ for (const [name, draw] of Object.entries(DRAWN)) {
   console.log(`p-${name}.jpg`, `${Math.round(stop.size / 1024)} KB`);
 }
 
-for (const name of ["canal", "castle", "city", "clock", "coast", "columns", "desert", "forest", "hills", "island", "lake", "mosque", "oldtown", "pagoda", "palace", "river", "road", "ruins", "snow", "temple", "tower"]) {
+const SCENES = ["canal", "castle", "city", "clock", "coast", "columns", "desert", "forest", "hills", "island", "lake", "mosque", "oldtown", "pagoda", "palace", "river", "road", "ruins", "snow", "temple", "tower"];
+for (const name of SCENES) {
   const file = `${out}/${name}.jpg`;
   const was = await sharp(file).toBuffer();
   if ((await sharp(was).metadata()).width !== W) continue; // it has the size already
   const { size } = await sharp(was).resize(W * 1.5, H * 1.5, { kernel: "lanczos3" }).sharpen({ sigma: 1.3, m1: 0, m2: 2.6 }).jpeg({ quality: 80, mozjpeg: true }).toFile(file);
   console.log(file, `${Math.round(size / 1024)} KB, enlarged`);
+}
+
+for (const name of [...SCENES, "lake-2", "ruins-2"]) {
+  const { size } = await sharp(`${out}/${name}.jpg`).resize(480).jpeg({ quality: 80, mozjpeg: true }).toFile(`${out}/c-${name}.jpg`);
+  console.log(`c-${name}.jpg`, `${Math.round(size / 1024)} KB`);
 }

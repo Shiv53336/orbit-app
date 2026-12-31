@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { KINDS, kindFile, knownScene, placeScene, SCENES, sceneFile, sightScene, stopKind, type Scene, type StopKind } from "./silhouette";
+import { KINDS, kindFile, knownScene, placeScene, SCENES, sceneFile, sightScene, stopKind, tileFiles, type Scene, type StopKind } from "./silhouette";
 import { OWN_PIC, aroundOf, filedArt, mealArt, sightCard, stopArt } from "./stopArt";
 
 const VARANASI = { lat: 25.31, lng: 83.01 };
@@ -17,6 +17,21 @@ const kinds = (coords: { lat: number; lng: number } | null, want: Partial<Record
 describe("the drawings", () => {
   it("are all part of the app", () => {
     for (const file of [...SCENES.map(sceneFile), ...KINDS.map(kindFile), OWN_PIC]) expect(existsSync(`public${file}`), file).toBe(true);
+  });
+
+  it("have a small copy for the tiles a cover is picked from, and only the big scenes do", () => {
+    let total = 0;
+    for (const big of SCENES.map(sceneFile)) {
+      const [small, then] = tileFiles(big);
+      expect(then).toBe(big); // where the small one can't be had
+      const f = readFileSync(`public${small}`);
+      // The jpeg's own frame header: height and width
+      const at = [0xc0, 0xc2].map((m) => f.indexOf(Buffer.from([0xff, m, 0, 17, 8]))).find((i) => i > 0)!;
+      expect([f.readUInt16BE(at + 7), f.readUInt16BE(at + 5)], small).toEqual([480, 447]);
+      total += f.length;
+    }
+    expect(total).toBeLessThan(600_000);
+    for (const other of ["blob:https://orbit/1", kindFile("beach"), OWN_PIC]) expect(tileFiles(other)).toEqual([other]);
   });
 
   it("are kept for offline use on the web, the small ones once a trip is open", () => {
