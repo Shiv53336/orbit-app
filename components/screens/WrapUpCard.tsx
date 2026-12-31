@@ -7,6 +7,7 @@ import { namesInShort } from "@/lib/names";
 import { computeLedger, formatMoney, tripCurrencies } from "@/lib/money";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import type { AppUser, Trip } from "@/lib/types";
+import { wrapUp, type WrapUpStep } from "@/lib/wrapUp";
 import { PaperButton, Ticket, TripThumb } from "../paper";
 import { Icon } from "../ui/Icon";
 import type { TripDraft } from "./NewOrbitSheet";
@@ -15,11 +16,10 @@ import "./home/home.css";
 
 /** Less than this, in paise or cents, is rounding and not a debt */
 const OWED = 50;
-const list = (names: string[]) => (names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join(" and "));
 
 /**
- * The trip that has just ended, on Home for 30 days: first the money that's still open, then a video of it,
- * then the next trip with the same people. One step at a time, and it can be closed.
+ * The trip that has just ended, on Home for 30 days: what it was, a video of it and the money that's still open
+ * (lib/wrapUp.ts), then the next trip with the same people. It can be closed.
  */
 export function WrapUpCard({ trip, user, onNext }: { trip: Trip; user: AppUser; onNext: (draft: TripDraft) => void }) {
   const expenses = useLoadedCollection(trip.id, "expenses");
@@ -46,44 +46,45 @@ export function WrapUpCard({ trip, user, onNext }: { trip: Trip; user: AppUser; 
   const mine = nets.filter((x) => Math.abs(x.net) >= OWED);
   const owed = mine.filter((x) => x.net > 0).map((x) => formatMoney(x.net, x.c));
   const owe = mine.filter((x) => x.net < 0).map((x) => formatMoney(-x.net, x.c));
-  const stops = trip.days.reduce((n, d) => n + d.stops.length, 0);
   // The people of an agency's trip are its clients, not this person's own group: nobody comes along to the next one
   const others = trip.agency ? [] : trip.members.filter((m) => m.id !== me.id).map((m) => m.name);
-  // Two others may still owe each other: then it is only this person who is done
-  const settled = !expenses?.length ? "" : nets.some((x) => x.open) ? "You're settled. " : "All settled. ";
+  const says = wrapUp({
+    days: trip.days.length,
+    stops: trip.days.reduce((n, d) => n + d.stops.length, 0),
+    photos: photos.length,
+    owed,
+    owe,
+    open: nets.some((x) => x.open),
+    spent: !!expenses?.length,
+    seen: step === "video",
+  });
 
-  const now = mine.length
-    ? {
-        line: [owed.length ? `You're owed ${list(owed)}.` : "", owe.length ? `You owe ${list(owe)}.` : ""].filter(Boolean).join(" "),
-        cta: "Settle up",
-        run: () => {
-          openTrip(trip, { expView: "balances" }, "expenses");
-        },
-      }
-    : step !== "video" && stops > 0
-      ? {
-          line: `${settled}${trip.days.length} ${trip.days.length === 1 ? "day" : "days"}, ${stops} ${stops === 1 ? "stop" : "stops"}${photos.length ? `, ${photos.length} ${photos.length === 1 ? "photo" : "photos"}` : ""}.`,
-          cta: "Make the trip video",
-          run: () => {
-            mark("video");
-            openTrip(trip, { videoOpen: true });
-          },
-        }
-      : {
-          line: others.length ? `Same group, next trip? ${namesInShort(others)} will be on the list.` : "Where to next?",
-          cta: "Plan the next one",
-          run: () => {
-            mark("closed");
-            onNext({
-              name: "",
-              ...nextLongWeekend(new Date()),
-              icon: "compass",
-              color: "indigo",
-              travelers: others,
-              hint: others.length ? `${namesInShort(others)} ${others.length === 1 ? "is" : "are"} already on the list. Share the invite and they're in.` : undefined,
-            });
-          },
-        };
+  const buttons: Record<WrapUpStep, { label: string; run: () => void }> = {
+    video: {
+      label: "Make the trip video",
+      run: () => {
+        mark("video");
+        openTrip(trip, { videoOpen: true });
+      },
+    },
+    settle: { label: "Settle up", run: () => openTrip(trip, { expView: "balances" }, "expenses") },
+    next: {
+      label: "Plan the next one",
+      run: () => {
+        mark("closed");
+        onNext({
+          name: "",
+          ...nextLongWeekend(new Date()),
+          icon: "compass",
+          color: "indigo",
+          travelers: others,
+          hint: others.length ? `${namesInShort(others)} ${others.length === 1 ? "is" : "are"} already on the list. Share the invite and they're in.` : undefined,
+        });
+      },
+    },
+  };
+  // The next trip has the card to itself: the last one has had its say
+  const lines = says.steps[0] === "next" ? [others.length ? `Same group, next trip? ${namesInShort(others)} will be on the list.` : "Where to next?"] : [says.trip, says.money];
 
   return (
     <div className="relative">
@@ -93,9 +94,11 @@ export function WrapUpCard({ trip, user, onNext }: { trip: Trip; user: AppUser; 
         label={`${trip.name} is done`}
         stub={
           <div className="pp-acts">
-            <PaperButton tone="gold" onClick={now.run}>
-              {now.cta}
-            </PaperButton>
+            {says.steps.map((k, i) => (
+              <PaperButton key={k} tone={i ? "line" : "gold"} onClick={buttons[k].run}>
+                {buttons[k].label}
+              </PaperButton>
+            ))}
           </div>
         }
       >
@@ -104,7 +107,11 @@ export function WrapUpCard({ trip, user, onNext }: { trip: Trip; user: AppUser; 
           <h2 className="pp-tk-title">
             <bdi>{trip.name}</bdi> is done
           </h2>
-          <p className="pp-note">{now.line}</p>
+          {lines.filter(Boolean).map((line) => (
+            <p key={line} className="pp-note">
+              {line}
+            </p>
+          ))}
         </div>
       </Ticket>
       <button type="button" onClick={() => mark("closed")} aria-label={`Hide the card for ${trip.name}`} className="hm-x">

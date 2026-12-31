@@ -197,18 +197,19 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
           </>
         )}
       </Ticket>
-      {children}
-      <section className="pp-blk" aria-label="Today">
-        {today.stops.length > 0 && (
-          <>
-            <PaperHead title="Today" side={`${today.done} of ${today.stops.length} done${today.route ? `, ${fmtKm(today.route.km, today.route.estimated, unit)}` : ""}`} />
-            <Route today={today} />
-          </>
-        )}
+      {/* Right under the ticket, as on the other live trips: lower down the bar at the foot of a phone covers it */}
+      <div className="hm-plan px-5">
         <PaperRow className="mt-1" onClick={() => openTrip(trip)}>
           Open today&apos;s plan
         </PaperRow>
-      </section>
+      </div>
+      {children}
+      {today.stops.length > 0 && (
+        <section className="pp-blk" aria-label="Today">
+          <PaperHead title="Today" side={`${today.done} of ${today.stops.length} done${today.route ? `, ${fmtKm(today.route.km, today.route.estimated, unit)}` : ""}`} />
+          <Route today={today} />
+        </section>
+      )}
     </>
   );
 }

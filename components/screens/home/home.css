@@ -1051,6 +1051,10 @@
 .hm-prep + .pp-blk {
   padding-top: 18px;
 }
+/* The row over it has room of its own under its words */
+.hm-plan + .pp-blk {
+  padding-top: 12px;
+}
 .hm-x {
   position: absolute;
   z-index: 3;
