@@ -864,10 +864,12 @@
   min-width: min-content;
   text-align: center;
   min-height: 56px;
+  padding-top: 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* From the top: the icons stay in one line when one label takes two */
+  justify-content: flex-start;
   gap: 4px;
   font-size: 0.8125rem;
   line-height: 1.45;
@@ -935,6 +937,7 @@
   }
   .vt-tools > * {
     min-height: 50px;
+    padding-top: 4px;
     gap: 2px;
   }
   .vt-band {

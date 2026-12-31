@@ -545,14 +545,15 @@ button.in-row:disabled {
 }
 .in-quick button {
   min-height: 84px;
-  padding: 10px 2px 8px;
+  padding: 13px 2px 8px;
   border-radius: 18px;
   background: var(--color-card);
   color: var(--color-ink);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* From the top: the icons stay in one line when one label takes two */
+  justify-content: flex-start;
   gap: 7px;
   font-size: 0.8125rem;
   line-height: 1.15;

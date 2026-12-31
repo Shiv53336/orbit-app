@@ -95,7 +95,7 @@ const PLACES: Record<Scene, string> = {
     iceland|reykjavik@64.15,-21.94; tromso@69.65,18.96; lofoten@68.2,14.4; lapland|rovaniemi@66.5,25.73; svalbard@78.22,15.65; greenland@64.18,-51.72; patagonia|torres del paine@-50.94,-73.41; el chalten@-49.33,-72.89; el calafate@-50.34,-72.27; ushuaia@-54.8,-68.3; antarctica; hokkaido|sapporo@43.06,141.35; niseko@42.8,140.69; hakuba@36.7,137.86; kazbegi|gudauri@42.66,44.64; tibet|lhasa@29.65,91.13;
     nepal; himalaya|himalayas; alps|swiss alps|french alps; switzerland; chile`,
   hills: `
-    machu picchu|sacred valley|ollantaytambo@-13.16,-72.55; peru;
+    machu picchu|sacred valley|ollantaytambo@-13.16,-72.55; bromo|mount bromo|malang@-7.94,112.95; peru;
     munnar@10.09,77.06; vagamon@9.69,76.91; ponmudi@8.76,77.12; wayanad@11.69,76.13; coorg|kodagu|madikeri@12.42,75.74; chikmagalur|chikkamagaluru|chikkamagalur@13.32,75.77; sakleshpur@12.94,75.78; agumbe@13.5,75.09; ooty|udhagamandalam|nilgiris@11.41,76.7; coonoor@11.35,76.8; kodaikanal@10.24,77.49; yercaud@11.78,78.21; yelagiri@12.58,78.64; araku|araku valley@18.33,82.88;
     darjeeling@27.04,88.27; kalimpong@27.06,88.47; gangtok|sikkim@27.34,88.61; pelling@27.3,88.24; shimla@31.1,77.17; kufri@31.1,77.27; kasauli@30.9,76.97; kasol@32.01,77.31; dharamshala|dharamsala|mcleodganj|mcleod ganj|triund@32.22,76.32; dalhousie@32.54,75.97; khajjiar@32.55,76.06; bir billing@32.04,76.72; tirthan|tirthan valley@31.64,77.35; mussoorie@30.46,78.07; dehradun@30.32,78.03; ranikhet@29.64,79.43; mukteshwar@29.47,79.65; almora@29.6,79.66; kausani@29.84,79.6; lansdowne@29.84,78.68; chopta@30.49,79.17;
     mahabaleshwar@17.92,73.66; panchgani@17.92,73.8; lonavala|khandala@18.75,73.41; matheran@18.99,73.27; igatpuri@19.7,73.56; saputara@20.58,73.75; pachmarhi@22.47,78.43; mount abu@24.59,72.71; shillong@25.57,91.88; cherrapunji|sohra@25.28,91.73; ziro@27.59,93.83; kohima@25.67,94.11; nuwara eliya@6.95,80.79; =ella@6.87,81.05; kandy@7.29,80.63; cameron highlands@4.47,101.38; sapa@22.34,103.84; ha giang@22.82,104.98; da lat|dalat@11.94,108.46; guilin|yangshuo@24.78,110.5; zhangjiajie@29.12,110.48;
@@ -136,9 +136,10 @@ const PLACES: Record<Scene, string> = {
     antalya@36.9,30.7; bodrum@37.03,27.43; fethiye|oludeniz@36.62,29.12; alexandria@31.2,29.92; sharm el sheikh|dahab@27.92,34.33; hurghada@27.26,33.81; djerba@33.81,10.88; essaouira@31.51,-9.77; agadir@30.43,-9.6; salalah@17.02,54.09; zanzibar@-6.17,39.2; mombasa|diani@-4.04,39.67; mauritius@-20.35,57.55; seychelles|mahe|praslin|la digue@-4.68,55.49; cape town@-33.92,18.42; durban@-29.86,31.02; cape verde@15.12,-23.61;
     miami|miami beach@25.76,-80.19; key west|florida keys@24.56,-81.78; san diego@32.72,-117.16; santa monica|malibu@34.02,-118.5; hawaii|honolulu|waikiki|oahu@21.31,-157.86; maui@20.8,-156.33; kauai@22.1,-159.53; cancun|playa del carmen|riviera maya|cozumel@21.16,-86.85; tulum@20.21,-87.47; cabo san lucas|los cabos@22.89,-109.92; puerto vallarta@20.65,-105.23; belize@17.25,-88.77; nassau|bahamas@25.05,-77.36; jamaica|montego bay|negril@18.47,-77.92; barbados@13.19,-59.54; aruba@12.52,-69.97; punta cana|dominican republic@18.58,-68.4; puerto rico|san juan@18.47,-66.11; saint lucia|st lucia@13.91,-60.98; rio|rio de janeiro|copacabana|ipanema@-22.91,-43.17; florianopolis@-27.6,-48.55;
     gold coast|surfers paradise@-28.02,153.4; byron bay@-28.65,153.61; noosa@-26.39,153.09; cairns|great barrier reef|port douglas@-16.92,145.77; whitsundays@-20.27,148.72; bondi|bondi beach@-33.89,151.28; fiji|nadi@-17.77,177.44; bora bora@-16.5,-151.74; tahiti|french polynesia@-17.65,-149.43;
+    nusa penida|nusa lembongan@-8.73,115.54; lombok|gili trawangan|gili islands@-8.65,116.32; flores|labuan bajo|komodo@-8.5,119.89; raja ampat@-0.5,130.6;
     kerala; konkan; sri lanka; thailand; philippines; malaysia; croatia; montenegro; albania; cyprus; florida; caribbean; brazil; australia; samoa; tonga; vanuatu`,
   island: `
-    bali|denpasar|kuta|seminyak|canggu|sanur|uluwatu|nusa dua@-8.65,115.15; ubud@-8.51,115.26; nusa penida|nusa lembongan@-8.73,115.54; lombok|gili trawangan|gili islands@-8.65,116.32; flores|labuan bajo|komodo@-8.5,119.89; bromo|mount bromo|malang@-7.94,112.95; raja ampat@-0.5,130.6; indonesia; java; sulawesi`,
+    bali|denpasar|kuta|seminyak|canggu|sanur|uluwatu|nusa dua@-8.65,115.15; ubud@-8.51,115.26; indonesia; java; sulawesi`,
   forest: `
     kanha@22.33,80.61; bandhavgarh@23.72,80.96; pench@21.7,79.3; tadoba@20.22,79.36; satpura@22.55,78.1; ranthambore|ranthambhore@26.02,76.5; sariska@27.32,76.43; jim corbett|corbett@29.53,78.77; sasan gir|gir forest|gir national park@21.12,70.82; kaziranga@26.58,93.17; sundarbans|sundarban@21.95,88.9; periyar|thekkady@9.6,77.16; bandipur|nagarhole|kabini|mudumalai|masinagudi@11.66,76.63; dandeli@15.25,74.62; athirappilly|athirapally@10.29,76.57; dudhwa@28.5,80.6; chitwan@27.53,84.35; bardia@28.3,81.5; yala@6.37,81.52;
     masai mara|maasai mara@-1.49,35.14; serengeti@-2.33,34.83; ngorongoro@-3.24,35.49; amboseli@-2.65,37.26; tsavo@-2.98,38.47; nairobi@-1.29,36.82; arusha@-3.39,36.68; bwindi@-1.05,29.66; kruger@-23.99,31.55; okavango|chobe|maun@-19.98,23.42; victoria falls@-17.93,25.83; amazon|manaus@-3.12,-60.02; iquitos@-3.75,-73.25; monteverde@10.31,-84.81; la fortuna|arenal@10.47,-84.64; manuel antonio@9.39,-84.14; borneo|kota kinabalu|sabah@5.98,116.07; kuching|sarawak@1.55,110.34; taman negara@4.7,102.47; khao sok@8.91,98.53; yellowstone@44.43,-110.59; yosemite@37.87,-119.54; sequoia|redwood|redwoods@36.49,-118.57; olympic national park@47.8,-123.6; great smoky mountains|smoky mountains@35.61,-83.49; black forest@48.3,8.15; yakushima@30.34,130.51;
@@ -244,8 +245,7 @@ const SOUTH_INDIA: Box[] = [[7.9, 18.2, 74, 82.4]];
 /** Where the temples are pagodas and wats */
 const EAST_ASIA: Box[] = [[5.6, 29.5, 97.4, 110], [18, 46, 100, 125], [24, 46, 122, 146], [12, 23.7, 92.7, 97.5], [21.8, 25.4, 119.9, 122.1], [-9.2, -5.8, 105, 117]];
 const JAPAN: Box[] = [[30, 46, 129.3, 146], [24, 30, 122.9, 131.5]];
-/** Java to Flores, and Bali itself, whose temples are the drawing of an island */
-const INDONESIA: Box[] = [[-11, -5.5, 105, 141]];
+/** Bali, whose temples are the drawing of an island. The small islands around it are beaches. */
 const BALI: Box[] = [[-9.2, -7.9, 114.4, 117]];
 const EUROPE: Box[] = [[36, 71, -11, 28], [46, 60, 28, 40]];
 /** Greece, Egypt and the old Roman coast: a temple there is a ruin */
@@ -361,7 +361,7 @@ const LAND_WORDS: [RegExp, (at: LatLng | null) => Scene][] = [
   [/\bcastles?\b/, (at) => (!at || inAny(at, EUROPE) ? "castle" : "oldtown")],
   [/\b(?:ski|skiing|snow|snowy|glacier|glaciers|northern lights|aurora|frozen)\b/, () => "snow"],
   [/\b(?:deserts?|sand dunes|dunes|oasis|camel|camels)\b/, () => "desert"],
-  [/\b(?:beach|beaches|coast|coastal|seaside|seashore|surf|surfing|snorkell?ing|scuba|diving|islands?|isle|isles|sea|bay|riviera|cruise)\b/, (at) => (at && inAny(at, INDONESIA) ? "island" : "coast")],
+  [/\b(?:beach|beaches|coast|coastal|seaside|seashore|surf|surfing|snorkell?ing|scuba|diving|islands?|isle|isles|sea|bay|riviera|cruise)\b/, (at) => (at && nearScene(at) === "island" ? "island" : "coast")],
   [/\b(?:backwaters?|houseboats?)\b/, (at) => (at ? lakeOr(at) : "lake")],
   [/\b(?:lakes?|lagoon|fjords?|loch|lough|reservoir|dam|waterfalls?|falls)\b/, lakeOr],
   [/\b(?:pagodas?|torii|shinto|cherry blossoms?|sakura|zen|wat)\b/, () => "pagoda"],
@@ -523,10 +523,10 @@ const NOUNS: [string, Sort][] = [
   ["flight|flights|fly|airport|airlines|plane|indigo|air india|spicejet|akasa air|vistara|vuelo|aeropuerto|aeroport|aeroporto|flughafen|flug|volo|voo|san bay", "flight"],
   ["train|trains|railway station|train station|railway|metro|metro station|tram|vande bharat|rajdhani|shatabdi|eurostar|shinkansen|junction|central station|gare|bahnhof|hauptbahnhof|stazione|estacion|estacao|tren|treno|trem|zug|subway|underground", "train"],
   ["bus|coach|bus stand|bus station|bus stop|shuttle|minibus|autobus|autocar|onibus", "bus"],
-  ["car|cab|taxi|uber|ola|petrol|petrol pump|diesel|fuel|gas station|charging|jeep|scooter|bike|auto|rickshaw|tuk tuk|car rental|bike rental|pickup|pick up from|pick up at|airport pick up|hotel pick up|airport drop|airport transfer|transfer|self drive", "car"],
+  ["car|car pool|cab|taxi|uber|ola|petrol|petrol pump|diesel|fuel|gas station|charging|jeep|scooter|bike|auto|rickshaw|tuk tuk|car rental|bike rental|pickup|pick up from|pick up at|airport pick up|hotel pick up|airport drop|airport transfer|transfer|self drive", "car"],
   ["ferry|cruise|ship|yacht|catamaran|sailing|jetty|pier|harbour|harbor|speedboat|speed boat|boat to|ferry terminal|traghetto|fahre|bateau|crucero|kreuzfahrt|transbordador", "ship"],
   // Errands, and places on the way: no picture says "pharmacy", and the temple or the beach it is near is a wrong one
-  ["parking|car park|parking lot|checkpost|check post|checkpoint|toll|toll plaza|toll gate|toll booth|atm|pharmacy|chemist|medical store|hospital|clinic|police station|post office|laundry|embassy|consulate|visa office", "own-stop"],
+  ["parking|car park|parking lot|checkpost|check post|checkpoint|toll|toll plaza|toll gate|toll booth|atm|pharmacy|chemist|medical store|hospital|clinic|police station|post office|laundry|embassy|consulate|visa office|pool|pools|swimming pool|swimming pools", "own-stop"],
   ["ghat road|ghat roads|highway|expressway|motorway|autobahn|scenic route|road trip", "road"],
   ["boat|boats|boat ride|boating|kayak|kayaking|canoe|shikara|rowing|rafting|river|riverfront|riverside|sangam", "boat"],
   ["houseboat|house boat|lake|lakes|lagoon|pond|dam|reservoir|backwater|backwaters|kund|sarovar|talab|loch|fjord|lago|lac|laguna", "lake"],
@@ -667,7 +667,7 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
       if (southAsia || (at && inAny(at, ANCIENT) && !inAny(at, EUROPE))) return "fort";
       return at && (inAny(at, EAST_ASIA) || inAny(at, JAPAN)) ? "pagoda" : "castle";
     case "island?":
-      return at && inAny(at, INDONESIA) ? "island" : "beach";
+      return at && nearScene(at) === "island" ? "island" : "beach";
     // An Indian plate only where people eat from one
     case "meal":
       return at && southAsia && !/\b(?:breakfast|pizza|pizzeria|sushi|ramen|bbq|barbecue|grill|tapas|noodles|steakhouse)\b/.test(text) ? "thali" : "food";

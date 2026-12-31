@@ -372,8 +372,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
             <Icon name="chevronRight" className="w-5 h-5 text-muted" strokeWidth={1.9} />
           </button>
         </div>
-        <p className="td-hint">Orbit reads the date, time and booking number from a PDF or a pasted message. With a photo, you type them in.</p>
-        <p className="td-hint">{who ? `Only ${seenBy(trip, "they")} see these in the app.` : `Opens with no signal. Up to ${MAX_FILES} files at a time, 25 MB each.`}</p>
+        {who && <p className="td-hint">Only {seenBy(trip, "they")} see these in the app.</p>}
       </Sheet>
     );
 

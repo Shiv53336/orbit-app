@@ -43,7 +43,7 @@ describe("placeScene: the big scene of a place", () => {
       // No gate tower of Hampi, and no houseboat of Kerala, outside India
       "ruins-2": ["Angkor Wat", "Chichen Itza", "Mexico", "Cambodia trip", "Guatemala", "Sigiriya"],
       columns: ["Rome", "Roman Forum", "Athens", "Pompeii", "Ephesus"],
-      hills: ["Munnar", "Coorg"],
+      hills: ["Munnar", "Coorg", "Mount Bromo"],
       palace: ["Jaipur", "Jodhpur"],
       city: ["New York", "Tokyo", "Singapore", "Dubai", "Mumbai", "Sydney", "São Paulo"],
       oldtown: ["Florence", "Vienna", "Lisbon", "Zürich", "York"],
@@ -61,6 +61,14 @@ describe("placeScene: the big scene of a place", () => {
       forest: ["Kanha", "Jim Corbett National Park", "Masai Mara"],
       road: ["Road trip", "Tuscany"],
     });
+  });
+
+  it("gives the temple of Bali to Bali, and the beach to the small islands around it", () => {
+    scenes({ island: ["Bali", "Indonesia"], coast: ["Nusa Penida", "Lombok", "Labuan Bajo", "Raja Ampat"] });
+    expect(placeScene({ name: "Our island", coords: { lat: -8.73, lng: 115.54 } })).toBe("coast");
+    expect(placeScene({ name: "Our island", coords: { lat: -8.5, lng: 115.26 } })).toBe("island");
+    expect(stopKind({ name: "Nusa Penida island", coords: { lat: -8.73, lng: 115.54 } })).toBe("beach");
+    expect(stopKind({ name: "Mount Bromo" })).toBe("mountain");
   });
 
   it("finds the place inside a trip's name, and goes by where the trip is going", () => {
@@ -270,6 +278,8 @@ describe("stopKind: the small picture of a stop", () => {
 
   it("shows the map with a pin for a stop nobody can place, never the sight it is near", () => {
     kinds(VARANASI, { "own-stop": ["Meet Ravi", "ATM", "Pharmacy"] });
+    // A pool is in a town as often as by the sea
+    kinds(PARIS, { "own-stop": ["Swimming pool", "Rooftop pool"], beach: ["Swimming at the beach"], hotel: ["Pool villa"], car: ["Car pool"] });
     kinds({ lat: 19.83, lng: 79.47 }, { "own-stop": ["Warora checkpost", "Chandrapur — parking"] });
     expect(stopKind({ name: "Meet Ravi", coords: PARIS })).toBe("own-stop");
     expect(stopKind({ name: "Meet Ravi" })).toBe("own-stop");
