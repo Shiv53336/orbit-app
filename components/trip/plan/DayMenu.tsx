@@ -67,7 +67,7 @@ export function DayMenu({ day, acts, onMoveMany, onClose }: { day: number; acts:
           )
         )}
         {canEdit && <Row icon="pencil" label="Name this day" sub={title || "Not named yet"} onClick={() => setEditing(true)} />}
-        {(d.notes?.length || d.late || canEdit) && <Row icon="alert" label="Notes for the day" sub={d.notes?.join(" ") || (d.late ? "If you leave late" : "None yet")} onClick={d.notes?.length || d.late ? go(() => acts.dayNotes(day)) : () => setEditing(true)} />}
+        {(d.notes?.length || d.late || canEdit) && <Row icon="file" label="Notes for the day" sub={d.notes?.join(" ") || (d.late ? "If you leave late" : "None yet")} onClick={d.notes?.length || d.late ? go(() => acts.dayNotes(day)) : () => setEditing(true)} />}
         {stops.length > 0 && <Row icon="map" label="See it on the map" onClick={go(() => acts.map(day))} />}
         {over && <Row icon="image" label="Photos from this day" onClick={go(() => acts.photos(day))} />}
         {canEdit && over && <Row icon="plus" label="Add a stop" onClick={go(() => acts.addStop(day))} />}

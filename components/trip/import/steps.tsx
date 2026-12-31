@@ -77,7 +77,7 @@ export function PickStep({ online, ai, freeImports, error, onFiles, onPaste, onS
       <div className="nt-box">
         <Way icon="camera" title="Photo or screenshot" sub="A page, a notice or a screen" onClick={() => pickPhotos(onFiles)} />
         <Way icon="file" title="PDF" sub="From an agent, hotel or friend" onClick={() => pickPdf(onFiles)} />
-        <Way icon="pencil" title="Paste a message" sub="From WhatsApp, email or notes" onClick={onPaste} />
+        <Way icon="copy" title="Paste a message" sub="From WhatsApp, email or notes" onClick={onPaste} />
       </div>
       {freeImports !== null && <p className="nt-note text-center">A free trip gets {freeImports} AI imports. Pasted plans with days and times always work.</p>}
       <button type="button" className="nt-all" onClick={onSample}>

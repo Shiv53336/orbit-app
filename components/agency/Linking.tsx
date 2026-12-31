@@ -73,7 +73,7 @@ export function LinkHints() {
           </div>
           <div className="pp-acts">
             <PaperButton
-              tone="navy"
+              tone="gold"
               loading={busy === key(h)}
               onClick={async () => {
                 setBusy(key(h));

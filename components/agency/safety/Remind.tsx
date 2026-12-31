@@ -78,7 +78,7 @@ function One({ row, formTitle, onClose }: { row: SignRow; formTitle: string; onC
       footer={
         <div className="space-y-2">
           <PaperButton tone="navy" className="w-full" onClick={() => void go(false)}>
-            <Icon name={out.way === "copy" ? "copy" : out.way === "whatsapp" ? "send" : "share"} className="w-4 h-4" strokeWidth={2.2} />
+            <Icon name={out.way === "copy" ? "copy" : out.way === "whatsapp" ? "chat" : "share"} className="w-4 h-4" strokeWidth={2.2} />
             {SEND_ONE[out.way]}
           </PaperButton>
           {out.way === "whatsapp" && (
