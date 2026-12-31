@@ -1,0 +1,42 @@
+name: Team look
+on:
+  push:
+    branches: ["test/team-look-**"]
+permissions:
+  contents: read
+concurrency:
+  group: team-look
+  cancel-in-progress: false
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [shots, films, speed]
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_AUTH_PROVIDER: device
+      NEXT_PUBLIC_REPO_PROVIDER: local
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund && npm run preview:local
+      - if: matrix.part == 'speed'
+        run: npm run build:static > /dev/null
+      - run: npm i --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps chromium > /dev/null
+      - if: matrix.part == 'shots'
+        run: sudo timeout 150 apt-get install -y -q fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null || true
+      - run: node qa-team/${{ matrix.part }}.mjs
+      - if: always()
+        name: Results into the log
+        run: |
+          cd team-out && tar -cf - . | gzip -1 | base64 -w 7000 > /tmp/r.b64; wc -c /tmp/r.b64
+          echo RESULT-BEGIN; sed 's/^/R:/' /tmp/r.b64; echo RESULT-END
