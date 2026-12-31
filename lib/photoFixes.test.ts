@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { onTheWay, photoPlace } from "../components/trip/placeName";
 import { albumDays, photosNow, photoSays } from "./album";
 import { dayForTimestamp } from "./dates";
-import { photosForNewDates, placedAt, stopForPhoto, takenWall, takenWords, wallText } from "./photoDay";
+import { photosForNewDates, placedAt, stopForPhoto, takenWall, takenWords, turnOf, wallText } from "./photoDay";
 import { savedNote, type TakenOut } from "./photoSave";
 import { photoMatches } from "./photoSearch";
 import { setZoneLookup } from "./tripClock";
@@ -150,5 +150,12 @@ describe("who took it (PHO-39, 53)", () => {
     expect(photoSays(p, "Chandrapur", members, "new", { n: 4, of: 12 })).toBe("Photo 4 of 12 at Chandrapur, by Ravi");
     expect(photoSays(p, "", members, "new", { n: 1, of: 2, day: "Dec 29", time: "9:40 AM" })).toBe("Photo 1 of 2 on Dec 29, 9:40 AM, by Ravi");
     expect(photoSays(photo({ uploaderMemberId: "m2", caption: "Tea" }), "", members, "new", { n: 5, of: 12, time: "5:10 PM" })).toBe("Tea, 5:10 PM, by Ravi");
+  });
+
+  it("tells photos that still need a day apart too, with or without a date in them", () => {
+    const none = photo({ uploaderMemberId: "m2", day: null, takenAt: null });
+    const dated = photo({ uploaderMemberId: "m2", day: null, takenAt: Date.parse("2026-12-28T05:26:00"), takenLocal: "2026-12-28T05:26:00" });
+    const says = [dated, none].map((p, i) => photoSays(p, "", members, "new", { ...turnOf(p, i, 2, trip()), noDay: true }));
+    expect(says).toEqual([`Photo 1 of 2 without a day, ${takenWords(new Date(2026, 11, 28, 5, 26), trip())}, by Ravi`, "Photo 2 of 2 without a day, by Ravi"]);
   });
 });

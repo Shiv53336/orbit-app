@@ -1,6 +1,7 @@
 import { dateStyle, dayDate, dayForTimestamp, diffDays, fmtTime, fmtWeekdayMonthDay, hasDates, minutesOf, sortStops, tripEndISO } from "./dates";
 import { haversineKm } from "./geo";
 import { tripClock } from "./tripClock";
+import type { PhotoTurn } from "./album";
 import type { LatLng, Photo, Trip } from "./types";
 import { going } from "./skipped";
 
@@ -48,6 +49,12 @@ export function takenDay(wall: Date, trip: TripDays): string {
 
 /** "Mon 28 Dec, 5:34 AM" */
 export const takenWords = (wall: Date, trip: TripDays): string => `${takenDay(wall, trip)}, ${clockTime(wall)}`;
+
+/** Its number in a row of photos without a day, and the date and time that are in it (lib/album.ts photoSays) */
+export function turnOf(p: Taken, i: number, of: number, trip: TripDays): PhotoTurn {
+  const wall = takenWall(p, trip);
+  return { n: i + 1, of, time: wall ? takenWords(wall, trip) : undefined };
+}
 
 /** Before this hour a photo belongs to the evening before it (dayForTimestamp) */
 const NIGHT_HOURS = 4;

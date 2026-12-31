@@ -103,6 +103,8 @@ export interface PhotoTurn {
   of: number;
   /** "Dec 29", where the page doesn't say the day itself */
   day?: string;
+  /** It still needs a day: numbered among those, not in a day of the album */
+  noDay?: boolean;
   /** "9:40 AM", for a photo that has its time */
   time?: string;
 }
@@ -113,7 +115,7 @@ export interface PhotoTurn {
  */
 export function photoSays(p: Pick<Photo, "caption" | "uploaderMemberId">, place: string, members: Pick<Member, "id" | "name">[], meId: string, turn?: PhotoTurn): string {
   const by = members.find((m) => m.id === p.uploaderMemberId);
-  const which = turn ? `Photo ${turn.n} of ${turn.of}${turn.day ? ` on ${turn.day}` : ""}` : "Photo";
+  const which = turn ? `Photo ${turn.n} of ${turn.of}${turn.day ? ` on ${turn.day}` : turn.noDay ? " without a day" : ""}` : "Photo";
   const what = p.caption || (place ? `${which} at ${place}` : which);
   return `${what}${turn?.time ? `, ${turn.time}` : ""}, by ${p.uploaderMemberId === meId ? "you" : by ? greetName(by.name) : "a former member"}`;
 }

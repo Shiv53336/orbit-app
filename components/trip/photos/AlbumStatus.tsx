@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { photoSays, type PhotoTurn } from "@/lib/album";
+import { photoSays } from "@/lib/album";
 import { fmtMonthDay } from "@/lib/dates";
 import { useBlobUrl, useBlobUrlState, useMissingFiles, useOnline, usePendingPhotos, useWaitingPhotos } from "@/lib/hooks";
 import { doneAdding } from "@/lib/inbox";
 import { openUnlock } from "@/lib/paywall";
-import { takenWall, takenWords } from "@/lib/photoDay";
+import { turnOf } from "@/lib/photoDay";
 import { dismissQueue, dropWaiting, setQueuePaused, useLostPhotos, useUploadQueue } from "@/lib/photos";
 import { photosKeptUntil, photoStop, tripHasPro, tripLimits } from "@/lib/plans";
 import { repo } from "@/lib/repo";
@@ -104,12 +104,6 @@ export function AlbumStatus() {
       )}
     </section>
   );
-}
-
-/** Its number in a row of photos without a day, and the date and time that are in it */
-function turnOf(p: Photo, i: number, of: number, trip: Trip): PhotoTurn {
-  const wall = takenWall(p, trip);
-  return { n: i + 1, of, time: wall ? takenWords(wall, trip) : undefined };
 }
 
 function WaitingThumb({ photo, turn, onOpen }: { photo: Photo; turn: { i: number; of: number }; onOpen: () => void }) {

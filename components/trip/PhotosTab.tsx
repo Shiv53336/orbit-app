@@ -10,7 +10,7 @@ import { formatBytes } from "@/lib/money";
 import { greetName } from "@/lib/names";
 import { rowsIn } from "@/lib/moreRows";
 import { freeData } from "@/lib/net";
-import { clockTime, placedAt, takenWall } from "@/lib/photoDay";
+import { clockTime, placedAt, takenWall, turnOf } from "@/lib/photoDay";
 import { photoName, toggleFavorite } from "@/lib/photos";
 import { photoMatches } from "@/lib/photoSearch";
 import { dayTitle, stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -212,9 +212,11 @@ export function PhotosTab() {
         turn.set(id, { n: i + 1, of: d.items.length, time: wall ? clockTime(wall) : undefined, day: view === "album" ? undefined : fmtMonthDay(dayDate(trip, d.day)) });
       });
     }
+    // In All and Loved the ones that still need a day stand among the others
+    undated.forEach((p, i) => turn.set(p.id, { ...turnOf(p, i, undated.length, trip), noDay: true }));
     return turn;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days, trip, view, zoned]);
+  }, [days, undated, trip, view, zoned]);
   const [burst, setBurst] = useState<string | null>(null);
   const look = useCallback(
     (p: Photo): PrintLook => {
