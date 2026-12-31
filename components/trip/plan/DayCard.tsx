@@ -330,7 +330,7 @@ function fewPlaces(places: string[]): string {
 
 /** A card draws again only when something it shows has changed */
 function same(a: DayCardProps, b: DayCardProps): boolean {
-  const keys: (keyof DayCardProps)[] = ["dayNum", "sig", "wd", "dn", "date", "state", "last", "open", "only", "sorting", "en", "online", "canEdit", "nowMin", "nextId", "meet", "late", "shiftNote", "stayKey", "art", "hasPhotos", "docsByStop", "acts", "list"];
+  const keys: (keyof DayCardProps)[] = ["dayNum", "sig", "wd", "dn", "date", "state", "last", "open", "only", "sorting", "en", "online", "canEdit", "nowMin", "nextId", "morningKm", "morningGuess", "roadsComing", "meet", "late", "shiftNote", "stayKey", "art", "hasPhotos", "docsByStop", "acts", "list"];
   return keys.every((k) => a[k] === b[k]) && a.fit?.headline === b.fit?.headline && a.fit?.detail === b.fit?.detail;
 }
 
