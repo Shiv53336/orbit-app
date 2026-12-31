@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DAWN, FIRST_ART, FIRST_STEP, FRIEND_SIZE, FULL_DAY, HOLD, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, STROLL, UNIT, WORDS, WORLD_ART, markLeft, opensAt, paintWorld, pose, strideFor, turnMark, walkOn, worldView } from "./littleWorld";
+import { DAWN, FIRST_ART, FIRST_STEP, FRIEND_SIZE, FULL_DAY, HOLD, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, STROLL, UNIT, WORDS, WORLD_ART, markAt, markLeft, openingAfter, opensAt, paintWorld, pose, strideFor, turnMark, walkOn, worldView } from "./littleWorld";
+import { TURN_MS, leaveSplash, splashTurn } from "./splashTurn";
 
 const STEPS = 480;
 const at = (size: number, i: number) => pose(size, (((i % STEPS) + STEPS) % STEPS) / STEPS, 66 * size);
@@ -79,7 +80,7 @@ describe("the pictures", () => {
       for (const opening of [0, 0.4, HOLD, 1.8, DAWN - 0.001, DAWN, 2.5, WORDS, 3.7, 5, FULL_DAY]) {
         for (const pictures of [{}, art]) {
           const v = wide ? worldView(1280, 720, true) : worldView(360, 640, false);
-          paintWorld(c, pictures, { ...v, turn: -500, start: -62, t: opening * 7, opening, shown: opening, steps: FIRST_STEP, stride: 1.4, facing: -1 }, {} as CanvasImageSource);
+          paintWorld(c, pictures, { ...v, turn: -500, start: -62, t: opening * 7, opening, shown: opening, came: 200, steps: FIRST_STEP, stride: 1.4, facing: -1 }, {} as CanvasImageSource);
         }
       }
     }
@@ -94,6 +95,52 @@ describe("the opening", () => {
     expect(DAWN).toBeLessThan(LIGHT);
     expect(LIGHT).toBeLessThan(WORDS);
     expect(WORDS).toBeLessThan(3.5); // nobody waits longer for the buttons
+  });
+  it("takes the mark over where the starting screen had it, and carries it up in one movement", () => {
+    for (let from = 0; from < 360; from += 15) {
+      const first = markAt(0, from);
+      expect(first.up).toBe(0);
+      expect((((first.turn - from) % 360) + 360) % 360).toBeCloseTo(0, 6);
+      // At the pace it already had
+      expect((markAt(0.01, from).turn - first.turn) / 10).toBeCloseTo(360 / TURN_MS, 1);
+      for (let T = 0; T < 1.2; T += 0.01) {
+        expect(markAt(T + 0.01, from).turn).toBeGreaterThanOrEqual(markAt(T, from).turn - 1e-9);
+        expect(markAt(T + 0.01, from).up).toBeGreaterThanOrEqual(markAt(T, from).up);
+      }
+      expect(markAt(HOLD, from).up).toBe(1);
+      expect(markAt(HOLD, from).turn).toBeCloseTo(0, 9);
+    }
+  });
+  it("brings the words in on a light sky after a tap too, and never stops for the pictures then", () => {
+    // Tapped half a second in
+    let at = openingAfter(0.5, 0.016, false, true);
+    expect(at).toBe(DAWN);
+    let waits = 0;
+    while (at < WORDS) {
+      at = openingAfter(at, 0.016, false, true);
+      waits += 0.016;
+    }
+    expect(waits).toBeGreaterThan(0.8); // the sky needs that long
+    expect(waits).toBeLessThan(1);
+    // Without a tap the mark waits for them
+    expect(openingAfter(HOLD, 0.1, false, false)).toBe(HOLD);
+    expect(openingAfter(HOLD, 0.1, true, false)).toBeCloseTo(HOLD + 0.1, 9);
+  });
+  it("counts the turn on over the moment between the two screens", () => {
+    leaveSplash(TURN_MS * 2.25, 5000);
+    expect(splashTurn(5000)).toBeCloseTo(90, 6);
+    expect(splashTurn(5000 + TURN_MS / 2)).toBeCloseTo(270, 6);
+  });
+  it("draws the mark whole and in the middle at first", () => {
+    const arcs: number[][] = [];
+    const moved: number[][] = [];
+    const c = new Proxy({} as Record<string, unknown>, {
+      get: (_, k) => (String(k).startsWith("create") ? () => ({ addColorStop: () => {} }) : (...n: number[]) => void (k === "arc" ? arcs.push(n) : k === "translate" && moved.push(n))),
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    paintWorld(c, {}, { ...worldView(390, 844, false), turn: -62, start: -62, t: 0, opening: 0, shown: 0, came: 30, steps: FIRST_STEP, stride: 1, facing: 1 });
+    expect(arcs.some(([x, y, r]) => x === 195 && y === 422 && Math.abs(r - 30.5) < 0.1)).toBe(true); // its heart
+    expect(moved).toContainEqual([195, 422]); // its ring
   });
   it("waits only for pictures it has", () => {
     for (const a of FIRST_ART) expect(WORLD_ART).toContain(a);

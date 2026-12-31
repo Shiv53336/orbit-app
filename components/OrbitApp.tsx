@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { installErrorReporting } from "@/lib/analytics";
 import { paidPlansEnabled } from "@/lib/billing";
 import { useAuthUser, useMounted } from "@/lib/hooks";
@@ -11,6 +11,7 @@ import { initPurchases } from "@/lib/purchases";
 import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/router";
 import { followPhoneTheme } from "@/lib/storage";
+import { leaveSplash } from "@/lib/splashTurn";
 import { installTextSize } from "@/lib/textSize";
 import { DELETED_FLAG } from "@/lib/wipe";
 import { AGENCY_SAVE_FAILED, syncAgency, useAgencyState } from "@/lib/agency";
@@ -41,14 +42,23 @@ const INTRO_KEY = "orbit.v1.introSeen";
  * `intro`: the first launch plays the trip turning and the name; later launches show it only while loading.
  */
 function Splash({ intro = false, leaving = false }: { intro?: boolean; leaving?: boolean }) {
+  const ring = useRef<SVGGElement>(null);
+  // The welcome's own mark goes on from where this one was (login/LittleWorld.tsx)
+  useLayoutEffect(
+    () => () => {
+      const turning = ring.current?.getAnimations?.()[0]?.currentTime;
+      if (typeof turning === "number") leaveSplash(turning, performance.now());
+    },
+    [],
+  );
   return (
     <div className={`absolute inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-navy transition-opacity duration-300 ${leaving ? "opacity-0 pointer-events-none" : "opacity-100"}`} aria-label="Orbit is starting" role="status">
-      <svg viewBox="0 0 200 200" className="w-40 h-40" aria-hidden>
+      <svg viewBox="0 0 200 200" className="w-[160px] h-[160px]" aria-hidden>
         {/* The Orbit mark (public/icons/icon.svg); the trip and its moon circle the world. */}
         <g transform="translate(100 100) scale(3.75) translate(-20 -20)">
           <circle cx="20" cy="20" r="10.17" fill="#e9c46a" />
-          <g>
-            <animateTransform attributeName="transform" type="rotate" from="0 20 20" to="360 20 20" dur={intro ? "1.6s" : "1.2s"} repeatCount="indefinite" />
+          {/* One turn is TURN_MS in lib/splashTurn.ts; with less motion on, it stands still */}
+          <g ref={ring} className={`[transform-origin:20px_20px] animate-spin motion-reduce:animate-none ${intro ? "[animation-duration:1.6s]" : "[animation-duration:1.2s]"}`}>
             <path d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93" fill="none" stroke="#e9c46a" strokeWidth="3.84" strokeLinecap="round" />
             <circle cx="29.04" cy="4.34" r="3.39" fill="#fff" />
           </g>

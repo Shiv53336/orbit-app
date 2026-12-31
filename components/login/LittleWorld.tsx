@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
-import { DAWN, FIRST_ART, FIRST_STEP, FULL_DAY, HOLD, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, STROLL, WORDS, WORLD_ART, markLeft, nightCopy, paintWorld, strideFor, turnMark, walkOn, worldView, type WorldArt } from "@/lib/littleWorld";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
+import { FIRST_ART, FIRST_STEP, FULL_DAY, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, STROLL, WORDS, WORLD_ART, markLeft, nightCopy, openingAfter, paintWorld, strideFor, turnMark, walkOn, worldView, type WorldArt } from "@/lib/littleWorld";
+import { splashTurn } from "@/lib/splashTurn";
 
 export interface LittleWorldHandle {
-  /** A tap during the opening: straight to the sunrise */
+  /** A tap during the opening: straight to the sunrise, or to the morning when its pictures are not in. onLight and onWords follow as it gets light */
   skip: () => void;
   /** The friends walk briskly on, as the welcome gives way to sign-in */
   hurry: () => void;
@@ -79,7 +80,8 @@ export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref
     },
   }), []);
 
-  useEffect(() => {
+  // Before the first frame: the mark of the starting screen has just gone, and this one stands in the same place
+  useLayoutEffect(() => {
     const el = canvas.current;
     const c = el?.getContext("2d");
     const told = { light: false, words: false };
@@ -126,6 +128,8 @@ export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref
     let waited = 0;
     let shown = 0;
     let mark = MARK_AT_REST;
+    /** How far round the mark was when it came over from the starting screen */
+    let came: number | null = null;
     let sharp = Math.min(SHARPEST, window.devicePixelRatio || 1);
     let late = 0;
 
@@ -151,15 +155,11 @@ export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref
       if (ready) shown += passed;
       if (n.still || missed) opening = shown = FULL_DAY;
       else if (opening < FULL_DAY) {
-        mark = turnMark(mark, passed, !ready && opening >= LAPPED);
-        opening = ready && markLeft(mark) <= MARK_NEARLY ? opening + passed : Math.min(HOLD, opening + passed);
-        if (e.skip && opening < DAWN) {
-          opening = DAWN;
-          mark = MARK_AT_REST;
-        }
+        mark = e.skip ? MARK_AT_REST : turnMark(mark, passed, !ready && opening >= LAPPED);
+        opening = openingAfter(opening, passed, ready && markLeft(mark) <= MARK_NEARLY, e.skip);
       }
       missed = false;
-      tell(e.skip ? Math.max(opening, WORDS) : opening);
+      tell(opening);
       // The night's copy of the friends is a big picture: made for the opening, and let go once the sun is up
       if (opening > WORDS + 1) friendsNight = null;
       else if (!friendsNight && art.friends) friendsNight = nightCopy(art.friends);
@@ -192,7 +192,7 @@ export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref
         el.height = ph;
       }
       c.setTransform(pw / w, 0, 0, ph / h, 0, 0);
-      paintWorld(c, art, { ...view, turn: e.turn, start, t: n.still ? 3 : t / 1000, opening, shown, mark: mark.turn, steps, stride, facing: e.facing }, friendsNight);
+      paintWorld(c, art, { ...view, turn: e.turn, start, t: n.still ? 3 : t / 1000, opening, shown, came: (came ??= splashTurn(t)), mark: mark.turn, steps, stride, facing: e.facing }, friendsNight);
     };
     const frame = (t: number) => {
       paint(t);

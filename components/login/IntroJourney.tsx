@@ -40,8 +40,9 @@ export function markIntroSeen() {
   }
 }
 
-/** The words and buttons are there by now whatever happens to the picture, in ms: nobody is kept waiting by it */
+/** The sun comes up by now whatever happens to the picture, in ms, and the words and buttons a little later: nobody is kept waiting by it */
 const OPEN_AT_LAST = 7000;
+const WORDS_AT_LAST = 8500;
 
 export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => void }) {
   const still = useMedia("(prefers-reduced-motion: reduce)");
@@ -70,13 +71,14 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
   }, []);
 
   const opened = words || still;
-  const openNow = useCallback(() => {
-    world.current?.skip();
-    setLight(true);
-    setWords(true);
-  }, []);
+  // The words are dark, so they still wait for the sky behind them to be light (onWords)
+  const openNow = useCallback(() => world.current?.skip(), []);
   useEffect(() => {
     later(openNow, OPEN_AT_LAST);
+    later(() => {
+      setLight(true);
+      setWords(true);
+    }, WORDS_AT_LAST);
     return calm;
   }, [calm, later, openNow]);
 

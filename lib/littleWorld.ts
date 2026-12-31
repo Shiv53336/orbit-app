@@ -7,6 +7,7 @@
  * so every step is as smooth as the screen can draw and a foot that is down stays put on the ground.
  */
 import type { HomePlace } from "./intro";
+import { SPLASH_RING, TURN_MS } from "./splashTurn";
 
 export type WorldArt = "world" | "far" | "near" | "friends" | "palm" | "oak" | "blossom" | "sails" | "balloon-1" | "balloon-2" | "balloon-3" | "night" | "lights" | "dawn-clouds";
 export const WORLD_ART: WorldArt[] = ["world", "night", "friends", "lights", "near", "far", "dawn-clouds", "palm", "oak", "blossom", "sails", "balloon-1", "balloon-2", "balloon-3"];
@@ -18,7 +19,7 @@ const OPENS_AT: Record<HomePlace, number> = { palace: -62, tower: -236, pyramids
 export const opensAt = (place: HomePlace) => OPENS_AT[place];
 
 /**
- * The opening, in seconds from its first moment. The mark's lap ends at 1.15 and waits at HOLD for the pictures; the ring
+ * The opening, in seconds from its first moment. The mark's lap ends at LAP and waits at HOLD for the pictures; the ring
  * grows, DAWN is when the sun starts up (a tap goes straight there), it is light enough for dark icons at LIGHT, and the
  * words and buttons come in at WORDS. FULL_DAY is any time after it is all over.
  */
@@ -29,6 +30,13 @@ export const DAWN = 2.1;
 export const LIGHT = 2.7;
 export const WORDS = 3.05;
 export const FULL_DAY = 99;
+
+/** Where the opening is after `passed` more seconds: the mark waits at HOLD until the pictures are in, and a tap goes to DAWN and on from there. */
+export function openingAfter(opening: number, passed: number, ready: boolean, skip: boolean): number {
+  if (opening >= FULL_DAY) return opening;
+  const next = ready || skip ? opening + passed : Math.min(HOLD, opening + passed);
+  return skip ? Math.max(DAWN, next) : next;
+}
 
 /**
  * The mark while the pictures are still on their way: after its lap it turns on, and once they are in it comes to rest a
@@ -267,6 +275,8 @@ export interface WorldMoment extends WorldView {
   mark?: number;
   steps: readonly number[];
   stride: number;
+  /** How far round the mark was as it came over from the starting screen (degrees, lib/splashTurn.ts) */
+  came: number;
   /** 1 walking on, -1 walking back */
   facing: 1 | -1;
 }
@@ -345,10 +355,29 @@ function friend(c: Ctx, sheet: CanvasImageSource, row: number, p: number, stride
   }
 }
 
+/** The mark's lap at the start of the opening, in seconds, and its ring's radius in px */
+const LAP = 1.15;
+const RING = 59.7;
+
+/**
+ * The mark at `T` seconds: `up` is how far it has come from the middle of the screen, where the app starts with it, to its
+ * place in the sky (0 to 1), and `turn` how far it still has to go round (degrees, 0 or less). It starts at the pace it was
+ * already turning, from where it was, and comes to rest upright.
+ */
+export function markAt(T: number, from: number): { up: number; turn: number } {
+  const u = clamp(T / LAP);
+  const pace = (360 / TURN_MS) * 1000 * LAP;
+  // To upright, and far enough that it never has to turn back on the way
+  let far = 360 - (((from % 360) + 360) % 360);
+  if (far < pace / 3) far += 360;
+  const gone = far * u * u * (3 - 2 * u) + pace * u * (1 - u) ** 2;
+  return { up: lapEase(u), turn: gone - far };
+}
+
 /** The gap in the mark's ring, as angles: the same mark as public/icons/icon.svg */
 const RING_FROM = Math.atan2(-8.49, 15.96);
 const RING_TO = Math.atan2(-18.07, -0.63) + TAU;
-/** The radius of the mark's gold heart, in px; its ring is 59.7 on the same scale */
+/** The radius of the mark's gold heart, in px, on the same scale as RING */
 const HEART = 33.6;
 
 /** The colour of the page's own paper as morning comes: night blue, violet, peach, then cream */
@@ -372,9 +401,11 @@ export function paintWorld(c: Ctx, art: Art, m: WorldMoment, friendsNight: Canva
   const lit = there(T, 2.15, 1.55, inOut);
   const dark = 1 - there(T, 2.15, 1.75, inOut);
   const open = there(Math.min(T, m.shown), 0, 0.75, inOut);
-  /** The mark's middle, and where the sun ends up */
+  /** The mark's middle and its size, on its way up from the middle of the screen, and where the sun ends up */
+  const { up: lap, turn: lapLeft } = markAt(T, m.came);
   const markX = W / 2;
-  const markY = (wide ? 0.3 : 0.235) * H;
+  const markY = (0.5 + ((wide ? 0.3 : 0.235) - 0.5) * lap) * H;
+  const big = SPLASH_RING / RING + (Math.min(1.25, Math.max(1, H / 900)) - SPLASH_RING / RING) * lap;
   const sunX = X + r * 0.36;
   const sunY = ground - r * (wide ? 0.5 : 0.47);
   const sunR = r * 0.135;
@@ -481,7 +512,6 @@ export function paintWorld(c: Ctx, art: Art, m: WorldMoment, friendsNight: Canva
     c.globalAlpha = 1;
   }
   // The gold heart of the mark sinks behind the world, and comes up again as its sun
-  const big = Math.min(1.25, Math.max(1, H / 900));
   const heart = HEART * big;
   const low = ground + r * 0.35;
   const risen = T >= DAWN + 0.02;
@@ -589,24 +619,25 @@ export function paintWorld(c: Ctx, art: Art, m: WorldMoment, friendsNight: Canva
   }
 
   // Before the night has come up out of the navy: the mark's heart alone
-  const lap = there(T, 0, 1.15, lapEase);
-  const inkIn = Math.min(1, lap / 0.25);
   if (open < 1) {
     c.globalAlpha = 1 - open;
     c.fillStyle = "#101a3c";
     c.fillRect(0, 0, W, H);
-    c.globalAlpha = inkIn;
-    c.fillStyle = "#e9c46a";
-    c.beginPath();
-    c.arc(markX, markY, heart, 0, TAU);
-    c.fill();
+    // One heart: where the one behind is, and once that sinks this one goes as the night comes up
+    if (!risen) {
+      c.globalAlpha = T < 1.3 ? 1 : 1 - open;
+      c.fillStyle = "#e9c46a";
+      c.beginPath();
+      c.arc(atX, atY, size, 0, TAU);
+      c.fill();
+    }
   }
   // The ring of the mark opens out and settles as the edge of the world; its moon goes round and sets
   if (T < 3.6) {
-    const spin = (-300 * (1 - lap) + (m.mark ?? 0)) * RAD;
+    const spin = (lapLeft + (m.mark ?? 0)) * RAD;
     const grown = there(T, 1.25, 1.15, grow);
-    const ring = 59.7 * big + (r - 59.7 * big) * grown;
-    const seen = inkIn * (1 - there(T, 2.35, 0.8));
+    const ring = RING * big + (r - RING * big) * grown;
+    const seen = 1 - there(T, 2.35, 0.8);
     c.lineCap = "round";
     if (seen > 0) {
       const to = RING_TO + (RING_FROM + TAU - RING_TO) * there(T, 1.25, 0.6);
@@ -631,9 +662,9 @@ export function paintWorld(c: Ctx, art: Art, m: WorldMoment, friendsNight: Canva
       c.restore();
     }
     const gone = there(T, 1.25, 1.9, moonset);
-    const moon = inkIn * (1 - there(T, 2.6, 0.6));
+    const moon = 1 - there(T, 2.6, 0.6);
     if (moon > 0) {
-      const far = 59.7 * big + (r * 1.62 - 59.7 * big) * gone;
+      const far = RING * big + (r * 1.62 - RING * big) * gone;
       const at = (-60 - 108 * gone) * RAD + spin;
       const px = markX + (X - markX) * gone + Math.cos(at) * far;
       const py = markY + (middle - markY) * gone + Math.sin(at) * far;
