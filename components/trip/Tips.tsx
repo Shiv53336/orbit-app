@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { agencyTrips } from "@/lib/agency";
 import { hasDates, tripPhase } from "@/lib/dates";
 import { useMyTrips } from "@/lib/hooks";
-import { endTips, friendAt, isClear, lastWords, scrollFor, tipDone, tipsDone, tipsFor, tipsSeen, type Box, type Room, type Tip, type TipSet } from "@/lib/tips";
+import { endTips, lastWords, placeFor, scrollFor, tipDone, tipsDone, tipsFor, tipsSeen, type Box, type Room, type Tip, type TipSet } from "@/lib/tips";
 import type { TabKey } from "@/lib/types";
 import { patchTripUI } from "@/lib/ui-state";
 import { reducedMotion } from "../ui/motion";
@@ -163,13 +163,14 @@ function Pointing({ set, tab, onEnd }: { set: TipSet; tab: TabKey; onEnd: () => 
           main.scrollTo({ top: to, behavior: reducedMotion() ? "auto" : "smooth" });
           return;
         }
-        // Never a light on something that is under a bar
-        if (!isClear(box, page)) return without();
       }
+      // Never a light on something that is under a bar, and never one under the friend and Skip
+      const place = placeFor(box, page, room, tall);
+      if (!place) return without();
       missing = tries = 0;
       target.current = { el, way };
       const css = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 14;
-      const next = { ...box, round: Math.min(css + p, box.height / 2), el, friend: friendAt(box, room, tall) };
+      const next = { ...box, ...place, round: Math.min(css + p, place.height / 2), el };
       setLit((was) => (was && (Object.keys(next) as (keyof typeof next)[]).every((k) => was[k] === next[k]) ? was : next));
     };
     look();

@@ -96,6 +96,8 @@ export interface Room {
 /** Between the light and the friend, and between either and the edge of its room */
 const GAP = 18;
 const EDGE = 8;
+/** Less than this of a thing is not worth a light: a finger's height, and the light round it */
+const LEAST = 56;
 
 /** Nothing lies over it. A thing taller than its room is as clear as it gets with its top in view */
 export const isClear = (lit: Box, page: Room): boolean => lit.top >= page.top - 1 && (lit.top + lit.height <= page.bottom + 1 || (lit.height > page.bottom - page.top && lit.top <= page.top + EDGE));
@@ -107,12 +109,13 @@ const fits = (lit: Box, room: Room, friend: number) => under(lit) + friend <= ro
 /**
  * How far to scroll until a thing is clear of the bars (`page`) with room for the friend (`room`): to the middle, higher
  * when the friend would not fit under it there, and on a low screen down to the foot, so that the friend stands over it.
+ * Where even that is too little for both, all of the friend comes first, and the thing starts under it.
  */
 export function scrollFor(lit: Box, page: Room, room: Room, friend: number): number {
   if (isClear(lit, page) && fits(lit, room, friend)) return 0;
   const lowest = page.bottom - EDGE - lit.height;
   const high = Math.min((page.top + page.bottom - lit.height) / 2, lowest - GAP - friend);
-  return Math.round(lit.top - (high >= page.top + EDGE ? high : Math.max(page.top, lowest)));
+  return Math.round(lit.top - (high >= page.top + EDGE ? high : Math.max(page.top, lowest, room.top + friend + EDGE)));
 }
 
 /** Where the friend's top is: under what is lit, else over it, else as far from it as the screen allows. All of the friend stays on the screen */
@@ -121,4 +124,26 @@ export function friendAt(lit: Box, room: Room, friend: number): number {
   if (over(lit, friend) >= room.top) return over(lit, friend);
   const above = lit.top - room.top >= room.bottom - lit.top - lit.height;
   return above ? room.top : Math.max(room.top, room.bottom - EDGE - friend);
+}
+
+/**
+ * Where the friend stands and how much of the thing is lit, from its top down. The friend's last line is Skip, so nothing
+ * lit is ever under the friend: when both don't fit, on a small phone with large text, the foot of the thing stays dark.
+ * Null when a bar is over the thing, or too little of it would be lit. A tab or a button in the bar (no `page`) is small.
+ */
+export function placeFor(lit: Box, page: Room | null, room: Room, friend: number): { friend: number; height: number } | null {
+  const at = friendAt(lit, room, friend);
+  if (!page) return { friend: at, height: lit.height };
+  const end = lit.top + lit.height;
+  const cut = end > page.bottom + 1;
+  const most = page.bottom - EDGE - Math.max(page.top, room.top + friend + EDGE);
+  if (lit.top < page.top - 1 || (cut && lit.height <= most)) return null;
+  const foot = cut ? page.bottom - EDGE : end;
+  // A page stops within 2 px of where it was sent
+  const over = { friend: room.top, height: lit.top >= room.top + friend + EDGE - 2 ? foot - lit.top : 0 };
+  const low = room.bottom - EDGE - friend;
+  const below = { friend: low, height: Math.min(foot, low - EDGE) - lit.top };
+  const [first, other] = at === room.top ? [over, below] : [below, over];
+  const best = fits(lit, room, friend) ? { friend: at, height: foot - lit.top } : other.height > first.height ? other : first;
+  return best.height >= Math.min(lit.height, LEAST) ? best : null;
 }
