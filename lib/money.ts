@@ -630,11 +630,10 @@ export interface Ledger {
  * one phone while another, without signal, saves a bill that this name paid: it was dropped here, and 900 that three
  * people owed was owed to nobody. formerNames says who the id was.
  *
- * `direct`: each person pays the ones who paid for them (directDebts), for an agency's trip. Its travellers may not
- * know each other, and the fewest payments told two who had no tea to pay for the tea of two others. Friends make as
- * few payments as they can (simplifyDebts). The balances are the same either way.
+ * `known`: on an agency's trip, where travellers may be strangers, the payments go between people who shared a cost
+ * wherever the balances allow it (settleKnown). The balances and what each person pays or gets are the same either way.
  */
-export function computeLedger(members: Member[], allExpenses: Expense[], allPayments: Payment[], currency: CurrencyCode = "INR", direct = false): Ledger {
+export function computeLedger(members: Member[], allExpenses: Expense[], allPayments: Payment[], currency: CurrencyCode = "INR", known = false): Ledger {
   const now = idNow(members);
   const expenses = allExpenses.filter((e) => currencyOf(e) === currency).map((e) => expenseNow(e, members));
   const payments = allPayments.filter((p) => currencyOf(p) === currency).map((p) => ({ ...p, from: now(p.from), to: now(p.to) }));
@@ -647,7 +646,7 @@ export function computeLedger(members: Member[], allExpenses: Expense[], allPaym
     paid[m.id] = 0;
   }
   let totalPaise = 0;
-  const owes: Transfer[] = [];
+  const costs: Transfer[] = [];
 
   for (const e of expenses) {
     totalPaise += e.amountPaise;
@@ -659,7 +658,7 @@ export function computeLedger(members: Member[], allExpenses: Expense[], allPaym
     for (const [id, share] of Object.entries(split)) {
       balances[id] -= share;
       shares[id] += share;
-      if (e.paidBy) owes.push({ from: id, to: e.paidBy, amountPaise: share });
+      if (known && e.paidBy) costs.push({ from: id, to: e.paidBy, amountPaise: share });
     }
   }
 
@@ -667,12 +666,11 @@ export function computeLedger(members: Member[], allExpenses: Expense[], allPaym
     if (p.from in balances || p.to in balances) {
       balances[p.from] = (balances[p.from] ?? 0) + p.amountPaise;
       balances[p.to] = (balances[p.to] ?? 0) - p.amountPaise;
-      owes.push({ from: p.to, to: p.from, amountPaise: p.amountPaise });
     }
   }
 
   const least = Math.max(50, coinOf(currency));
-  return { totalPaise, balances, shares, paid, transfers: direct ? directDebts(owes, least) : simplifyDebts(balances, least) };
+  return { totalPaise, balances, shares, paid, transfers: known ? settleKnown(balances, costs, payments, least) : simplifyDebts(balances, least) };
 }
 
 /** Names of people who paid for something and are no longer on the trip's list, by their old id. */
@@ -714,22 +712,57 @@ export function settlementId(t: Pick<Transfer, "from" | "to">, currency: Currenc
 }
 
 /**
- * What each two people owe each other, taken together: one payment between them at most, the biggest first. Nobody is
- * asked to pay for somebody else, so there can be more payments than simplifyDebts finds.
+ * The payments that settle a group, between people who shared a cost first. simplifyDebts told two travellers who had
+ * no tea to pay for the tea of two others. The balances alone say who pays and how much, here too: somebody at zero is
+ * never asked for anything, whoever they paid and whichever version of Orbit told them to. `costs` and `paid` only say
+ * who goes with whom. What finds no such pair is settled as among friends.
  */
-export function directDebts(owes: Transfer[], minPaise = 50): Transfer[] {
-  const pairs = new Map<string, Transfer>();
-  for (const { from, to, amountPaise } of owes) {
-    if (from === to) continue;
+export function settleKnown(balances: Record<string, number>, costs: Transfer[], paid: Transfer[], minPaise = 50): Transfer[] {
+  const pairs = new Map<string, { from: string; to: string; cost: number; left: number }>();
+  const pairOf = ({ from, to }: Transfer) => {
     const key = [from, to].sort().join("~");
-    const pair = pairs.get(key) ?? { from, to, amountPaise: 0 };
-    pair.amountPaise += from === pair.from ? amountPaise : -amountPaise;
+    const pair = pairs.get(key) ?? { from, to, cost: 0, left: 0 };
     pairs.set(key, pair);
+    return pair;
+  };
+  for (const t of costs) {
+    if (t.from === t.to) continue;
+    const pair = pairOf(t);
+    const n = t.from === pair.from ? t.amountPaise : -t.amountPaise;
+    pair.cost += n;
+    pair.left += n;
   }
-  return [...pairs.values()]
-    .map((p) => (p.amountPaise < 0 ? { from: p.to, to: p.from, amountPaise: -p.amountPaise } : p))
-    .filter((p) => p.amountPaise >= minPaise)
-    .sort((a, b) => b.amountPaise - a.amountPaise);
+  for (const t of paid) {
+    if (t.from === t.to) continue;
+    const pair = pairOf(t);
+    pair.left -= t.from === pair.from ? t.amountPaise : -t.amountPaise;
+  }
+  const wants = [...pairs.values()]
+    // Paid already, or more than that: between these two there is nothing left
+    .filter((p) => p.cost * p.left > 0)
+    .map((p) => (p.left < 0 ? { from: p.to, to: p.from, amt: -p.left } : { from: p.from, to: p.to, amt: p.left }))
+    .sort((a, b) => b.amt - a.amt);
+
+  const rest = { ...balances };
+  const out = new Map<string, Transfer>();
+  const pay = (from: string, to: string, amountPaise: number) => {
+    rest[from] = (rest[from] ?? 0) + amountPaise;
+    rest[to] = (rest[to] ?? 0) - amountPaise;
+    const key = `${from}~${to}`;
+    out.set(key, { from, to, amountPaise: (out.get(key)?.amountPaise ?? 0) + amountPaise });
+  };
+  for (const { from, to, amt } of wants) {
+    const owes = -(rest[from] ?? 0);
+    const gets = rest[to] ?? 0;
+    const both = Math.min(owes, gets);
+    if (both < minPaise) continue;
+    // Never leave either of them an amount too small to pay on its own
+    const part = Math.min(amt, both);
+    const tiny = [owes - part, gets - part].some((n) => n > 0 && n < minPaise);
+    pay(from, to, tiny ? both : part);
+  }
+  for (const t of simplifyDebts(rest, minPaise)) pay(t.from, t.to, t.amountPaise);
+  return [...out.values()].filter((t) => t.amountPaise >= minPaise).sort((a, b) => b.amountPaise - a.amountPaise);
 }
 
 /** Greedy min-cash-flow: biggest debtor pays biggest creditor until everyone is square. */
@@ -764,11 +797,7 @@ export function simplifyDebts(balances: Record<string, number>, minPaise = 50): 
  */
 export function stillOwed(balances: Record<string, number>, transfers: Transfer[], minPaise = 50): { id: string; amountPaise: number }[] {
   const coming = new Map<string, number>();
-  for (const t of transfers) {
-    coming.set(t.to, (coming.get(t.to) ?? 0) + t.amountPaise);
-    // On an agency's trip somebody can be owed by one and owe another
-    coming.set(t.from, (coming.get(t.from) ?? 0) - t.amountPaise);
-  }
+  for (const t of transfers) coming.set(t.to, (coming.get(t.to) ?? 0) + t.amountPaise);
   return Object.entries(balances)
     .map(([id, b]) => ({ id, amountPaise: Math.round(b - (coming.get(id) ?? 0)) }))
     .filter((x) => x.amountPaise >= minPaise)

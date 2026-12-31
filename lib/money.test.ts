@@ -1,7 +1,7 @@
 import { linkMember } from "./members";
 import { CURRENCIES } from "./types";
 import { describe, expect, it } from "vitest";
-import { sampleOwed, coinOf, stillOwed, MAX_AMOUNT_MINOR, amountChars, amountNote, computeLedger, directDebts, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, settlementId, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
+import { sampleOwed, coinOf, stillOwed, MAX_AMOUNT_MINOR, amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, settlementId, expenseShares, formatINR, formatMoney, parseRupees, readAmount, settleKnown, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
 import type { Expense, Member, Payment } from "./types";
 
 const members: Member[] = ["shiv", "aarav", "rohan", "priya"].map((id, i) => ({
@@ -473,89 +473,96 @@ describe("the sample on the first screen", () => {
   });
 });
 
-describe("an agency's trip: who shared a cost owes it, to whoever paid", () => {
+
+describe("an agency's trip: payments go between people who shared a cost, and a settled trip stays settled", () => {
   const group = (n: number): Member[] => ["office", ...Array.from({ length: n - 1 }, (_, i) => `t${i + 1}`)].map((id, i) => ({ id, name: id, color: "indigo", userId: `u_${id}`, role: i ? "member" : "owner" }));
   const cost = (id: string, amountPaise: number, paidBy: string, splitAmong: string[], x: Partial<Expense> = {}): Expense => ({ ...exp(id, 0, paidBy, splitAmong), amountPaise, ...x });
-  const paid = (from: string, to: string, amountPaise: number): Payment => ({ id: `${from}-${to}`, tripId: "t", from, to, amountPaise, createdAt: 1, createdBy: "u" });
+  const paid = (from: string, to: string, amountPaise: number): Payment => ({ id: `${from}-${to}-${amountPaise}`, tripId: "t", from, to, amountPaise, createdAt: 1, createdBy: "u" });
+  const old = (all: Member[], costs: Expense[], payments: Payment[]) => computeLedger(all, costs, payments, "INR");
+  const now = (all: Member[], costs: Expense[], payments: Payment[]) => computeLedger(all, costs, payments, "INR", true);
   const pairs = (l: { transfers: { from: string; to: string; amountPaise: number }[] }) => l.transfers.map((t) => `${t.from}>${t.to} ${t.amountPaise}`).sort();
-  /** What the payments bring each person is their balance, to the last unit; only what is too small to pay is left out, and said */
-  const adds = (l: ReturnType<typeof computeLedger>, least = 50) => {
-    expect(Object.values(l.balances).reduce((a, b) => a + b, 0)).toBe(0);
-    for (const [id, b] of Object.entries(l.balances)) {
-      const comes = l.transfers.reduce((n, t) => n + (t.to === id ? t.amountPaise : 0) - (t.from === id ? t.amountPaise : 0), 0);
-      expect(Math.abs(b - comes)).toBeLessThan(least * Object.keys(l.balances).length);
-      if (least === 1) expect(comes).toBe(b);
+  /** What each person is asked to pay (-) or gets (+), whoever it is with */
+  const each = (l: { transfers: { from: string; to: string; amountPaise: number }[] }) => {
+    const out: Record<string, number> = {};
+    for (const t of l.transfers) {
+      out[t.from] = (out[t.from] ?? 0) - t.amountPaise;
+      out[t.to] = (out[t.to] ?? 0) + t.amountPaise;
     }
+    return out;
   };
+  const four = group(5);
+  // t1 paid tea for t2 and t3, t4 paid a bigger cab for the office's guide: the fewest payments crossed them
+  const crossed = [cost("tea", 90_000, "t1", ["t1", "t2", "t3"]), cost("cab", 80_000, "t4", ["t4", "office"])];
 
-  it("tea for two is owed by those two, among 41 with a bus to pay for", () => {
+  it("the two who had the tea pay for it, not two strangers", () => {
+    expect(pairs(old(four, crossed, []))).toEqual(["office>t1 40000", "t2>t1 20000", "t2>t4 10000", "t3>t4 30000"]);
+    expect(pairs(now(four, crossed, []))).toEqual(["office>t4 40000", "t2>t1 30000", "t3>t1 30000"]);
+  });
+
+  it("everything paid the old way: nothing is asked, of anybody", () => {
+    const all = old(four, crossed, []).transfers.map((t) => paid(t.from, t.to, t.amountPaise));
+    const l = now(four, crossed, all);
+    expect(l.transfers).toEqual([]);
+    expect(Object.values(l.balances).every((b) => b === 0)).toBe(true);
+  });
+
+  it("half paid the old way: everybody pays and gets just what the old way still asked", () => {
+    const some = old(four, crossed, []).transfers.slice(0, 2).map((t) => paid(t.from, t.to, t.amountPaise));
+    expect(each(now(four, crossed, some))).toEqual(each(old(four, crossed, some)));
+    expect(some.length).toBe(2);
+  });
+
+  it("a debt that was paid is not asked for again between the same two while they owe others", () => {
+    const costs = [cost("tea", 60_000, "t1", ["t2", "t3"]), cost("bus", 20_000, "office", ["t2"])];
+    const l = now(group(4), costs, [paid("t2", "t1", 30_000)]);
+    expect(pairs(l)).toEqual(["t2>office 20000", "t3>t1 30000"]);
+  });
+
+  it("somebody who paid too much gets it back, as before", () => {
+    const l = [cost("tea", 60_000, "t1", ["t1", "t2"])];
+    expect(pairs(now(group(3), l, [paid("t2", "t1", 50_000)]))).toEqual(["t1>t2 20000"]);
+    expect(pairs(old(group(3), l, [paid("t2", "t1", 50_000)]))).toEqual(["t1>t2 20000"]);
+  });
+
+  it("the bus for forty and a tea for three: nobody is sent to a stranger", () => {
     const all = group(41);
     const ids = all.map((m) => m.id);
-    const costs = [cost("bus", 8_200_000, "office", ids), cost("tea", 90_000, "t1", ["t1", "t2", "t3"])];
-    const l = computeLedger(all, costs, [], "INR", true);
-    expect(l.transfers.filter((t) => t.to === "t1")).toEqual([{ from: "t2", to: "t1", amountPaise: 30_000 }, { from: "t3", to: "t1", amountPaise: 30_000 }]);
-    // The agency's bill stays whole beside it
-    expect(l.transfers.filter((t) => t.to === "office").map((t) => t.amountPaise)).toEqual(Array(40).fill(200_000));
-    expect(l.balances).toEqual(computeLedger(all, costs, [], "INR").balances);
-    adds(l, 1);
-    // Rahul paid for his tea: only Anjali is left, and the bus is as it was
-    const after = computeLedger(all, costs, [paid("t2", "t1", 30_000)], "INR", true);
-    expect(after.transfers.filter((t) => t.to === "t1").map((t) => t.from)).toEqual(["t3"]);
-    expect(after.transfers.filter((t) => t.to === "office")).toHaveLength(40);
-    adds(after, 1);
+    const l = now(all, [cost("bus", 8_200_000, "office", ids), cost("tea", 90_000, "t1", ["t1", "t2", "t3"])], []);
+    expect(l.transfers).toHaveLength(40);
+    expect(l.transfers.every((t) => t.to === "office")).toBe(true);
+    expect(each(l).t2).toBe(-230_000);
+    expect(each(l).t1).toBe(-140_000);
   });
 
-  it("three people: what two owe each other is one payment, and paying every line settles all", () => {
-    const three = group(3);
-    const costs = [cost("cab", 100_00, "t1", ["office", "t1", "t2"]), cost("lunch", 50_01, "t2", ["t1", "t2"]), cost("tickets", 70_00, "office", ["t2"], { splitMode: "exact", exactShares: { t2: 70_00 } })];
-    const l = computeLedger(three, costs, [], "INR", true);
-    // t2's third of the cab (33.33) less t1's half of the lunch (25.01)
-    expect(pairs(l)).toEqual(["office>t1 3334", "t2>office 7000", "t2>t1 832"]);
-    adds(l, 1);
-    const part = [paid("t2", "office", 20_00)];
-    expect(pairs(computeLedger(three, costs, part, "INR", true))).toEqual(["office>t1 3334", "t2>office 5000", "t2>t1 832"]);
-    const done = computeLedger(three, costs, l.transfers.map((t) => paid(t.from, t.to, t.amountPaise)), "INR", true);
-    expect(done.transfers).toEqual([]);
-    expect(Object.values(done.balances)).toEqual([0, 0, 0]);
-  });
-
-  it("a payment that was more than the debt, or for another one, comes back between the same two", () => {
-    const l = computeLedger(group(3), [cost("tea", 90_000, "t1", ["t1", "t2"])], [paid("office", "t1", 10_000), paid("t2", "t1", 50_000)], "INR", true);
-    expect(pairs(l)).toEqual(["t1>office 10000", "t1>t2 5000"]);
-    adds(l, 1);
-  });
-
-  it("ten and 41 people with many uneven bills lose no unit, in rupees, yen and rupiah", () => {
-    for (const n of [3, 10, 41])
-      for (const currency of ["INR", "JPY", "IDR"] as const) {
-        const all = group(n);
+  it("two phones, one with the old Orbit: whatever either of them says is paid, the end is the same", () => {
+    let n = 7;
+    const rnd = (k: number) => (n = (n * 48271) % 2147483647) % k;
+    for (const size of [3, 5, 12, 41])
+      for (let round = 0; round < 12; round++) {
+        const all = group(size);
         const ids = all.map((m) => m.id);
-        const costs = Array.from({ length: 12 }, (_, i) => cost(`c${i}`, (100_003 + i * 7_919) * coinOf(currency), ids[(i * 5) % n], i % 3 ? ids.filter((_, j) => (i + j) % 3) : ids, { currency, ...(i % 4 === 3 ? { splitMode: "shares" as const, shareUnits: Object.fromEntries(ids.map((id, j) => [id, 1 + (j % 3)])) } : {}) }));
-        const some = computeLedger(all, costs, [], currency, true).transfers.slice(0, 3).map((t) => ({ ...paid(t.from, t.to, t.amountPaise), currency }));
-        const l = computeLedger(all, costs, some, currency, true);
-        expect(l.balances).toEqual(computeLedger(all, costs, some, currency).balances);
-        adds(l);
-        // Every debt, however small: exactly the balances
-        const rest = [...l.transfers.map((t) => ({ ...paid(t.from, t.to, t.amountPaise), currency }))];
-        const end = computeLedger(all, costs, [...some, ...rest], currency, true);
-        expect(end.transfers).toEqual([]);
-        for (const b of Object.values(end.balances)) expect(Math.abs(b)).toBeLessThan(50 * n);
+        const costs = Array.from({ length: 2 + rnd(9) }, (_, i) => cost(`c${i}`, 100 + rnd(900_000), ids[rnd(size)], rnd(3) ? ids.filter(() => rnd(3) > 0).concat(ids[0]) : ids));
+        const done: Payment[] = [];
+        for (let step = 0; step < size * 8; step++) {
+          const [a, b] = [old(all, costs, done), now(all, costs, done)];
+          expect(b.balances).toEqual(a.balances);
+          const list = (rnd(2) ? a : b).transfers;
+          // Nobody is asked for more than they owe, or promised more than they are owed
+          for (const [id, sum] of Object.entries(each(b))) {
+            expect(Math.sign(sum)).toBe(Math.sign(b.balances[id]));
+            expect(Math.abs(sum)).toBeLessThanOrEqual(Math.abs(b.balances[id]));
+          }
+          expect(b.transfers.every((t) => b.balances[t.from] < 0 && b.balances[t.to] > 0)).toBe(true);
+          if (!list.length) break;
+          const t = list[rnd(list.length)];
+          done.push({ ...paid(t.from, t.to, t.amountPaise), id: `p${step}` });
+        }
+        expect(old(all, costs, done).transfers).toEqual([]);
+        expect(now(all, costs, done).transfers).toEqual([]);
       }
-    expect(directDebts([{ from: "a", to: "b", amountPaise: 30 }, { from: "b", to: "c", amountPaise: 7 }], 1)).toHaveLength(2);
   });
 
-  it("says who is still short only by what no payment brings", () => {
-    const all = group(3);
-    // t1 is owed by t2 and owes the office: nothing is missing
-    const l = computeLedger(all, [cost("tea", 200_00, "t1", ["t1", "t2"]), cost("bus", 60_00, "office", ["t1"])], [], "INR", true);
-    expect(l.balances.t1).toBe(40_00);
-    expect(stillOwed(l.balances, l.transfers)).toEqual([]);
-  });
-
-  it("among friends it stays the fewest payments", () => {
-    const all = group(3);
-    const costs = [cost("bus", 300_00, "office", ["office", "t1", "t2"]), cost("tea", 100_00, "t1", ["t2"])];
-    expect(pairs(computeLedger(all, costs, []))).toEqual(["t2>office 20000"]);
-    expect(pairs(computeLedger(all, costs, [], "INR", true))).toEqual(["t1>office 10000", "t2>office 10000", "t2>t1 10000"]);
+  it("with every balance at zero it asks for nothing, whatever the costs and payments were", () => {
+    expect(settleKnown({ a: 0, b: 0, c: 0 }, [{ from: "a", to: "b", amountPaise: 500 }], [{ from: "a", to: "c", amountPaise: 500 }])).toEqual([]);
   });
 });

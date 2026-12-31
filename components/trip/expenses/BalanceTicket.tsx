@@ -132,13 +132,11 @@ export function BalanceTicket({
                 ? mySmall
                   ? `You are still owed ${formatMoney(mySmall.amountPaise, cur)}, in shares too small to pay one by one.`
                   : "What is left is too small to pay one by one."
-                : lenders.some((id) => debtors.includes(id))
-                  ? "Others on this trip still have costs to settle."
-                  : ledger.transfers.length
-                    ? `${listNames(debtors.map(names.plain))} still ${debtors.length > 1 ? "owe" : "owes"} ${listNames(lenders.map(names.plain))}.`
-                    : many
-                      ? `Nobody owes anything in ${cur}.`
-                      : "Nobody owes anything on this trip."}
+                : ledger.transfers.length
+                  ? `${listNames(debtors.map(names.plain))} still ${debtors.length > 1 ? "owe" : "owes"} ${listNames(lenders.map(names.plain))}.`
+                  : many
+                    ? `Nobody owes anything in ${cur}.`
+                    : "Nobody owes anything on this trip."}
             </p>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeLedger, expenseShares, tripCurrencies } from "./money";
-import { billText, byDay, dayLabel, dayShort, dueWords, listNames, onLatest, remindText, shortNames, stampDate, tripBill, type Bill, summaryText } from "./moneyView";
+import { billText, byDay, dayLabel, dayShort, dueWords, listNames, onLatest, remindText, shortNames, stampDate, tripBill, type Bill } from "./moneyView";
 import type { CurrencyCode, Expense, Member, Payment } from "./types";
 
 const person = (id: string, name: string, was?: string[]): Member => ({ id, name, color: "indigo", userId: `u_${id}`, role: "member", ...(was ? { was } : {}) });
@@ -201,17 +201,4 @@ describe("onLatest", () => {
     // and takes all of the other's when only the name was changed here
     expect(onLatest(opened, typed({ title: "Supper" }), latest)).toMatchObject({ title: "Supper", amountPaise: 900_00, splitMode: "exact", exactShares: { shiv: 400_00, asha: 500_00 } });
   });
-});
-
-it("the bill and the message of an agency's trip name the people who shared the cost", () => {
-  const costs = [exp("Bus", 400_000, "asha", 1, { splitAmong: four.map((m) => m.id) }), exp("Tea", 90_000, "shiv", 1, { splitAmong: ["shiv", "rohan", "meera"] })];
-  const bill = tripBill(four, costs, [], ["INR"], "shiv", true);
-  expect(bill.dues.map((d) => [d.kind, d.transfer?.from, d.transfer?.to, d.amount])).toEqual([["owe", "shiv", "asha", 100_000], ["owed", "rohan", "shiv", 30_000], ["owed", "meera", "shiv", 30_000]]);
-  const [s] = bill.sections;
-  expect(s.share - s.paid).toBe(100_000 - 60_000);
-  expect(s.small).toBe(0);
-  const text = summaryText("Bali", four, costs, [], ["INR"], 3, true);
-  expect(text).toContain("Rohan Patil pays Shiv Rao ₹300");
-  expect(text).toContain("Shiv Rao pays Asha Rao ₹1,000");
-  expect(summaryText("Bali", four, costs, [], ["INR"])).not.toContain("pays Shiv Rao");
 });

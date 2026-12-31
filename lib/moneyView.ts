@@ -108,10 +108,9 @@ export interface Bill {
 
 /**
  * Your bill for the trip: your share of each expense, what you paid for the group, what you have sent and
- * received since, and what that leaves. One section for each currency, nothing converted. `direct`: as on an agency's
- * trip (lib/money.ts computeLedger).
+ * received since, and what that leaves. One section for each currency, nothing converted.
  */
-export function tripBill(members: Member[], expenses: Expense[], payments: Payment[], currencies: CurrencyCode[], meId: string, direct = false): Bill {
+export function tripBill(members: Member[], expenses: Expense[], payments: Payment[], currencies: CurrencyCode[], meId: string, known = false): Bill {
   const now = idNow(members);
   const short = shortNames(members);
   const former = formerNames(members, expenses);
@@ -120,7 +119,7 @@ export function tripBill(members: Member[], expenses: Expense[], payments: Payme
   const dues: BillDue[] = [];
   let lastPaid: number | null = null;
   for (const currency of currencies) {
-    const ledger = computeLedger(members, expenses, payments, currency, direct);
+    const ledger = computeLedger(members, expenses, payments, currency, known);
     const lines = byDay(expenses.filter((e) => currencyOf(e) === currency))
       .flatMap((g) => g.items)
       .map((e) => ({ id: e.id, label: e.title, amount: expenseShares(e, members)[meId] ?? 0 }))
@@ -192,15 +191,15 @@ const line = (text: string) => (RTL.test(text) ? `\u200e${text}` : text);
 /**
  * What the trip cost and who pays whom, for the group's chat. Plain words: the stars and underscores that WhatsApp
  * turns into bold are clutter everywhere else. `among`: how many people share the costs, on an agency trip without
- * the agency's own. `direct`: as on an agency's trip (lib/money.ts computeLedger).
+ * the agency's own. `known`: see computeLedger.
  */
-export function summaryText(trip: string, members: Member[], expenses: Expense[], payments: Payment[], currencies: CurrencyCode[], among = members.length, direct = false): string {
+export function summaryText(trip: string, members: Member[], expenses: Expense[], payments: Payment[], currencies: CurrencyCode[], among = members.length, known = false): string {
   const alone = members.length < 2;
   const former = formerNames(members, expenses);
   const name = (id: string) => apart(memberNow(members, id)?.name ?? former.get(id) ?? "Former member");
   const out = [line(`${apart(trip)}: what ${alone ? "I" : "we"} spent`)];
   for (const c of currencies) {
-    const l = computeLedger(members, expenses, payments, c, direct);
+    const l = computeLedger(members, expenses, payments, c, known);
     const fm = (minor: number) => formatMoney(minor, c);
     out.push("");
     if (currencies.length > 1) out.push(currencyName(c));
