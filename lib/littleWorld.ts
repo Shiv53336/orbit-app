@@ -138,8 +138,8 @@ const PIECE: Record<string, [left: number, w: number, h: number, jx: number, jy:
   armN: [306, 20, 36, 10, 9],
   foreN: [326, 20, 36, 10, 9],
 };
-/** Pixels to a unit on the sheet, and the height of one friend's row */
-const SHEET = { k: 3.6, row: 136 };
+/** Pixels to a unit on the sheet, the height of one friend's row in units, and the sheet's own size in pixels */
+const SHEET = { k: 3.6, row: 136, w: 1245, h: 1958 };
 
 const TAU = Math.PI * 2;
 const RAD = Math.PI / 180;
@@ -249,19 +249,39 @@ const BIRDS = [
 /** The world picture's side, in the world's radius */
 const PICTURE = 4.0323;
 
-/** The sides of the big round pictures, in their own pixels */
-const ART_SIDE: Partial<Record<WorldArt, number>> = { world: 2800, near: 2300, far: 2000, lights: 1500 };
+/** The big round pictures: their side in their own pixels, and the part of them that is painted (left, top, width, height). The rest is empty */
+const ROUND: Partial<Record<WorldArt, { side: number; cut: [number, number, number, number] }>> = {
+  world: { side: 2800, cut: [398, 322, 1986, 2068] },
+  near: { side: 2300, cut: [598, 598, 1104, 1104] },
+  far: { side: 2000, cut: [282, 316, 1398, 1386] },
+  lights: { side: 1500, cut: [232, 292, 970, 992] },
+};
+/** The friends' pieces turn all the time, so they are kept this much sharper than they are drawn */
+const TO_TURN = 1.3;
+
+/** What to unpack of a picture (left, top, width, height in its own pixels), and how large */
+export interface ArtFit {
+  cut: [number, number, number, number];
+  w: number;
+  h: number;
+}
 /**
- * How many pixels wide a round picture is unpacked for a screen of `w` by `h` that is drawn `sharp`: unpacked whole they
- * take 78 MB, and a small phone can show only two thirds of that. Enough for the phone turned on its side too.
+ * How a picture is unpacked for a screen of `w` by `h` that is drawn `sharp`: whole they take 110 MB. The round ones without
+ * their empty edges, and neither they nor the friends larger than they are drawn, on the phone turned on its side too.
  * Undefined: as it is.
  */
-export function artWidth(name: WorldArt, w: number, h: number, sharp: number): number | undefined {
-  const side = ART_SIDE[name];
-  if (!side) return undefined;
+export function artFit(name: WorldArt, w: number, h: number, sharp: number): ArtFit | undefined {
   const r = Math.max(...[false, true].flatMap((wide) => [worldView(w, h, wide).r, worldView(h, w, wide).r]));
-  const need = Math.ceil(r * PICTURE * sharp);
-  return need < side * 0.95 ? need : undefined;
+  // A little less than it has is not worth painting it again
+  const scale = (need: number, has: number) => (need < has * 0.95 ? need / has : 1);
+  if (name === "friends") {
+    const k = scale(r * UNIT * sharp * TO_TURN, SHEET.k);
+    return k < 1 ? { cut: [0, 0, SHEET.w, SHEET.h], w: Math.ceil(SHEET.w * k), h: Math.ceil(SHEET.h * k) } : undefined;
+  }
+  const round = ROUND[name];
+  if (!round) return undefined;
+  const k = scale(r * PICTURE * sharp, round.side);
+  return { cut: round.cut, w: Math.ceil(round.cut[2] * k), h: Math.ceil(round.cut[3] * k) };
 }
 
 /** A CSS timing curve as a function */
@@ -345,7 +365,7 @@ function wash(c: Ctx, stops: [number, string][], ...at: number[]): CanvasGradien
 }
 
 /** A copy of the friends in the blue of the night, laid over them until the sun is up */
-export function nightCopy(sheet: ImageBitmap | HTMLImageElement): HTMLCanvasElement | null {
+export function nightCopy(sheet: ImageBitmap | HTMLImageElement | HTMLCanvasElement): HTMLCanvasElement | null {
   const copy = document.createElement("canvas");
   copy.width = "naturalWidth" in sheet ? sheet.naturalWidth : sheet.width;
   copy.height = "naturalHeight" in sheet ? sheet.naturalHeight : sheet.height;
@@ -362,6 +382,8 @@ export function nightCopy(sheet: ImageBitmap | HTMLImageElement): HTMLCanvasElem
 function friend(c: Ctx, sheet: CanvasImageSource, row: number, p: number, stride: number, night: CanvasImageSource | null, dim: number) {
   const S = FRIEND_SIZE[row];
   const at = pose(S, p, STRIDE * S * stride);
+  // The sheet may have been unpacked smaller than it is (artFit), and its night copy with it
+  const k = (SHEET.k * ((sheet as { width?: number }).width || SHEET.w)) / SHEET.w;
   // The sun is low behind them, so their shadows come long towards us
   c.save();
   c.transform(1, 0, -0.55, 1, 0, 0);
@@ -387,7 +409,7 @@ function friend(c: Ctx, sheet: CanvasImageSource, row: number, p: number, stride
     c.save();
     c.translate(x, y);
     c.rotate(turn);
-    const piece = (from: CanvasImageSource) => c.drawImage(from, left * SHEET.k, row * SHEET.row * SHEET.k, w * SHEET.k, h * SHEET.k, -jx, -jy, w, h);
+    const piece = (from: CanvasImageSource) => c.drawImage(from, left * k, row * SHEET.row * k, w * k, h * k, -jx, -jy, w, h);
     piece(sheet);
     if (night && dim > 0) {
       c.globalAlpha = dim;
@@ -464,11 +486,14 @@ export function paintWorld(c: Ctx, art: Art, m: WorldMoment, friendsNight: Canva
   c.translate(X, middle);
   const disc = (name: WorldArt, degrees: number) => {
     const img = art[name];
-    if (!img) return;
-    const s = r * PICTURE;
+    const round = ROUND[name];
+    if (!img || !round) return;
+    // Only its painted part is there (artFit): it goes where it was in the whole
+    const [left, top, w, h] = round.cut;
+    const k = (r * PICTURE) / round.side;
     c.save();
     c.rotate(degrees * RAD);
-    c.drawImage(img, -s / 2, -s / 2, s, s);
+    c.drawImage(img, (left - round.side / 2) * k, (top - round.side / 2) * k, w * k, h * k);
     c.restore();
   };
   disc("far", turn * 0.55 - 9);
@@ -516,13 +541,11 @@ export function paintWorld(c: Ctx, art: Art, m: WorldMoment, friendsNight: Canva
     c.fillRect(0, 0, W, H);
     if (art.lights) {
       // The lamps in the windows go out as it gets light
-      const s = r * PICTURE;
       c.globalCompositeOperation = "lighter";
       c.save();
       c.translate(X, middle);
-      c.rotate(turn * RAD);
       c.globalAlpha = dark ** 2.6 * (0.92 + 0.08 * Math.sin(t * 3));
-      c.drawImage(art.lights, -s / 2, -s / 2, s, s);
+      disc("lights", turn);
       c.restore();
     }
   }

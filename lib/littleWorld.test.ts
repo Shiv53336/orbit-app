@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { DAWN, FIRST_ART, FIRST_STEP, FRIEND_SIZE, FULL_DAY, HOLD, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, MORNING, NIGHT_ART, SHARPEST, SOFTEST, STROLL, UNIT, WORDS, WORLD_ART, artWidth, markAt, markLeft, openingAfter, opensAt, paceAfter, paintWorld, pose, sharpnessAfter, strideFor, turnMark, walkOn, worldView } from "./littleWorld";
+import { DAWN, FIRST_ART, FIRST_STEP, FRIEND_SIZE, FULL_DAY, HOLD, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, MORNING, NIGHT_ART, SHARPEST, SOFTEST, STROLL, UNIT, WORDS, WORLD_ART, artFit, markAt, markLeft, openingAfter, opensAt, paceAfter, paintWorld, pose, sharpnessAfter, strideFor, turnMark, walkOn, worldView } from "./littleWorld";
 import { TURN_MS, leaveSplash, splashTurn } from "./splashTurn";
 
 const STEPS = 480;
@@ -97,24 +98,72 @@ describe("the memory the pictures take", () => {
     return [f.readUIntLE(24, 3) + 1, f.readUIntLE(27, 3) + 1];
   };
   const round = ["world", "near", "far", "lights"] as const;
-  it("is what the screen can show: small phones unpack the big round ones smaller", () => {
-    for (const name of round) {
-      const [w, h] = size(name);
-      expect(w).toBe(h);
-      const small = artWidth(name, 360, 640, 2);
-      // Never larger than the file, never smaller than it is drawn
-      if (small) expect(small).toBeLessThan(w);
-      expect(small ?? w).toBeGreaterThanOrEqual(Math.min(w, Math.floor(worldView(360, 640, false).r * 4.0323 * 2)));
+  const files = Object.fromEntries(WORLD_ART.map((a) => [a, a === "night" ? [900, 1300] : size(a)]));
+  const mb = (w: number, h: number) => (w * h * 4) / 1e6;
+  const kept = (name: (typeof WORLD_ART)[number], w: number, h: number, sharp: number) => {
+    const fit = artFit(name, w, h, sharp);
+    return fit ? mb(fit.w, fit.h) : mb(files[name][0], files[name][1]);
+  };
+  it("is far less than the whole files: no empty edges, and nothing larger than it is drawn", () => {
+    // Every picture at once, with the blue copy of the friends
+    const all = (w: number, h: number, sharp: number) => WORLD_ART.reduce((sum, a) => sum + kept(a, w, h, sharp), kept("friends", w, h, sharp));
+    expect(all(412, 915, 2)).toBeLessThan(52);
+    expect(all(360, 640, 2)).toBeLessThan(42);
+    expect(all(412, 915, 1.5)).toBeLessThan(42);
+    expect(all(1280, 800, 2)).toBeLessThan(65);
+    // While one is unpacked it is there whole too: they come in one at a time, the first four in any order
+    for (const first of FIRST_ART) {
+      const others = FIRST_ART.filter((a) => a !== first).reduce((sum, a) => sum + kept(a, 412, 915, 2), 0);
+      expect(others + kept(first, 412, 915, 2) + mb(files[first][0], files[first][1]), first).toBeLessThan(65);
     }
-    const mb = (w: number, h: number, sharp: number) => round.reduce((sum, name) => sum + (artWidth(name, w, h, sharp) ?? size(name)[0]) ** 2 * 4, 0) / 1e6;
-    expect(mb(1280, 800, 2)).toBeCloseTo(77.5, 0);
-    expect(mb(360, 640, 2)).toBeLessThan(55);
-    expect(mb(412, 915, 1.5)).toBeLessThan(58);
   });
-  it("is enough for the phone turned on its side, and leaves the small ones as they are", () => {
-    expect(artWidth("world", 640, 360, 2)).toBe(artWidth("world", 360, 640, 2));
-    // The friends are cut out of theirs by the pixel
-    for (const name of WORLD_ART) if (!(round as readonly string[]).includes(name)) expect(artWidth(name, 320, 568, 1), name).toBeUndefined();
+  it("leaves out nothing that is painted", async () => {
+    for (const name of round) {
+      const [w, h] = files[name];
+      expect(w).toBe(h);
+      const { cut } = artFit(name, 1280, 800, 2)!;
+      const [left, top, cw, ch] = cut;
+      const alpha = await sharp(`public/welcome/${name}.webp`).extractChannel("alpha").raw().toBuffer();
+      let outside = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (alpha[y * w + x] && (x < left || y < top || x >= left + cw || y >= top + ch)) outside++;
+      expect(outside, name).toBe(0);
+    }
+  });
+  it("is no softer than the screen can show, on its side too", () => {
+    for (const [w, h] of [[320, 568], [360, 640], [412, 915], [820, 1180], [1280, 800]]) {
+      const r = Math.max(worldView(w, h, false).r, worldView(h, w, false).r);
+      for (const name of round) {
+        const { cut, w: got } = artFit(name, w, h, 2)!;
+        const drawn = (cut[2] / files[name][0]) * r * 4.0323 * 2;
+        expect(got, `${name} at ${w}`).toBeGreaterThanOrEqual(Math.floor(Math.min(cut[2], drawn)));
+        expect(got).toBeLessThanOrEqual(cut[2]);
+        expect(artFit(name, h, w, 2)).toEqual(artFit(name, w, h, 2));
+      }
+      // The friends: 3.6 pixels to a unit in the file
+      const fit = artFit("friends", w, h, 2);
+      if (fit) expect((fit.w / files.friends[0]) * 3.6).toBeGreaterThan(r * UNIT * 2 * 1.25);
+    }
+    for (const name of WORLD_ART) if (name !== "friends" && !(round as readonly string[]).includes(name)) expect(artFit(name, 320, 568, 1), name).toBeUndefined();
+  });
+  it("shows the same picture, however large it was unpacked", () => {
+    const drawn = (art: Record<string, unknown>) => {
+      const out: number[][] = [];
+      const c = new Proxy({} as Record<string, unknown>, {
+        get: (_, k) => (String(k).startsWith("create") ? () => ({ addColorStop: () => {} }) : (_what: unknown, ...n: number[]) => void (k === "drawImage" && out.push(n))),
+        set: () => true,
+      }) as unknown as CanvasRenderingContext2D;
+      paintWorld(c, art as never, { ...worldView(412, 915, false), turn: -70, start: -62, t: 3, opening: FULL_DAY, shown: FULL_DAY, came: 0, steps: FIRST_STEP, stride: 1, facing: 1 });
+      return out;
+    };
+    // The world's painted part, round the same middle as the whole was
+    const [x, y, w] = drawn({ world: {} })[0];
+    const k = (worldView(412, 915, false).r * 4.0323) / 2800;
+    expect([x, y, w]).toEqual([(398 - 1400) * k, (322 - 1400) * k, 1986 * k]);
+    // The friends' pieces: from half as far across a sheet of half the size, to the same place
+    const whole = drawn({ friends: { width: 1245 } });
+    const half = drawn({ friends: { width: 622.5 } });
+    expect(whole.length).toBeGreaterThan(40);
+    whole.forEach((n, i) => n.forEach((v, at) => expect(half[i][at]).toBeCloseTo(at < 4 ? v / 2 : v, 6)));
   });
   it("gets less in the morning: nothing of the night is drawn from then on", () => {
     const drawn = (opening: number) => {

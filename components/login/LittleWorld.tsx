@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
-import { FIRST_ART, FIRST_STEP, FULL_DAY, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, MORNING, NIGHT_ART, REST_AFTER, SHARPEST, STROLL, WORDS, WORLD_ART, artWidth, markLeft, nightCopy, openingAfter, paceAfter, paintWorld, sharpnessAfter, strideFor, turnMark, walkOn, worldView, type Sharpness, type WorldArt } from "@/lib/littleWorld";
+import { FIRST_ART, FIRST_STEP, FULL_DAY, HURRY, LAPPED, LIGHT, MARK_AT_REST, MARK_NEARLY, MORNING, NIGHT_ART, REST_AFTER, SHARPEST, STROLL, WORDS, WORLD_ART, artFit, markLeft, nightCopy, openingAfter, paceAfter, paintWorld, sharpnessAfter, strideFor, turnMark, walkOn, worldView, type ArtFit, type Sharpness, type WorldArt } from "@/lib/littleWorld";
 import { splashTurn } from "@/lib/splashTurn";
 
 export interface LittleWorldHandle {
@@ -27,7 +27,7 @@ const SOONEST = 12;
 const LITTLE_MEMORY = 4;
 const SHARP_ENOUGH = 1.5;
 
-type Picture = ImageBitmap | HTMLImageElement;
+type Picture = ImageBitmap | HTMLImageElement | HTMLCanvasElement;
 
 async function fetched(src: string, first: boolean): Promise<Blob | null> {
   try {
@@ -38,11 +38,11 @@ async function fetched(src: string, first: boolean): Promise<Blob | null> {
   }
 }
 
-/** A picture ready to be drawn, `side` pixels wide and high if given: unpacked away from the drawing, which stood still while it did that itself */
-async function unpacked(src: string, file: Blob | null, side?: number): Promise<Picture> {
+/** A picture ready to be drawn, only as much of it and as large as `fit` says: unpacked away from the drawing, which stood still while it did that itself */
+async function unpacked(src: string, file: Blob | null, fit?: ArtFit): Promise<Picture> {
   if (file && typeof createImageBitmap === "function") {
     try {
-      return await (side ? createImageBitmap(file, { resizeWidth: side, resizeHeight: side, resizeQuality: "high" }) : createImageBitmap(file));
+      return await (fit ? createImageBitmap(file, ...fit.cut, { resizeWidth: fit.w, resizeHeight: fit.h, resizeQuality: "high" }) : createImageBitmap(file));
     } catch {
       // the plain way, below
     }
@@ -50,7 +50,22 @@ async function unpacked(src: string, file: Blob | null, side?: number): Promise<
   const img = new Image();
   img.src = src;
   await img.decode();
-  return img;
+  if (!fit) return img;
+  const part = document.createElement("canvas");
+  part.width = fit.w;
+  part.height = fit.h;
+  const c = part.getContext("2d");
+  if (!c) throw new Error("no canvas");
+  c.imageSmoothingQuality = "high";
+  c.drawImage(img, ...fit.cut, 0, 0, fit.w, fit.h);
+  return part;
+}
+
+/** Let its memory go now, not whenever the browser gets to it */
+function close(img?: Picture) {
+  if (!img) return;
+  if ("close" in img) img.close();
+  else if (img instanceof HTMLCanvasElement) img.width = 0;
 }
 
 /**
@@ -129,7 +144,6 @@ export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref
     let opening = 0;
     const needed = now.current.still ? WORLD_ART.filter((a) => !NIGHT_ART.includes(a)) : WORLD_ART;
     const awaited = new Set<WorldArt>(FIRST_ART.filter((a) => needed.includes(a)));
-    const close = (img?: Picture) => img && "close" in img && img.close();
     const bringIn = (name: WorldArt, img: Picture) => {
       if (gone) return close(img);
       if (opening >= MORNING && NIGHT_ART.includes(name)) close(img); // too late to be of use
@@ -146,15 +160,17 @@ export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref
     const load = async (name: WorldArt, file: Blob | null) => {
       if (gone) return;
       try {
-        bringIn(name, await unpacked(`/welcome/${name}.webp`, file, artWidth(name, screenW, screenH, crisp)));
+        bringIn(name, await unpacked(`/welcome/${name}.webp`, file, artFit(name, screenW, screenH, crisp)));
       } catch {
         // left out
       }
     };
     const get = (name: WorldArt) => fetched(`/welcome/${name}.webp`, awaited.has(name));
-    // The four it opens with side by side, then the others one after another, so few are being unpacked at the same time
-    let queue: Promise<unknown> = Promise.all([...awaited].map(async (name) => load(name, await get(name))));
-    for (const name of needed.filter((a) => !awaited.has(a))) void get(name).then((file) => (queue = queue.then(() => load(name, file))));
+    // Fetched side by side but unpacked one at a time, since each is whole for a moment then. The four it opens with first, as they come in
+    let queue: Promise<unknown> = Promise.resolve();
+    const inTurn = (name: WorldArt) => get(name).then((file) => (queue = queue.then(() => load(name, file))));
+    const opens = Promise.all([...awaited].map(inTurn));
+    for (const name of needed.filter((a) => !awaited.has(a))) void get(name).then((file) => opens.then(() => (queue = queue.then(() => load(name, file)))));
     /** The opening was let go: no picture until it is whole, then it fades in as the day (app/globals.css) */
     let missed = false;
     const hide = (yes: boolean) => void (yes ? (el.dataset.away = "") : delete el.dataset.away);
