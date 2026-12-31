@@ -413,9 +413,9 @@
 /* ---------- Welcome (components/login/IntroJourney.tsx) ----------
    The painted sky is light in both themes, so these colours don't follow the theme. */
 @font-face {
-  font-family: "Young Serif";
+  font-family: "Gloock";
   font-display: swap;
-  src: url("/welcome/young-serif.woff2") format("woff2");
+  src: url("/welcome/gloock.woff2") format("woff2");
 }
 .ij-stage {
   position: fixed;
@@ -424,15 +424,17 @@
   overflow: hidden;
   overflow: clip;
   color: #14213d;
-  /* Navy until day breaks; without a canvas the sky itself */
-  background: #14213d;
+  /* Navy until the night is drawn */
+  background: #101a3c;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-.ij-day {
-  background: linear-gradient(#cfe0e6 0, #e9e6da 34%, #f8ead2 58%, #fbf4e6 72%);
+/* The morning sky, the same one sign-in has: without a canvas it stands in for the picture, and the welcome fades into it */
+.ij-out,
+.ij-leave {
+  background: linear-gradient(#cfe0e6 0, #e9e6da 34%, #f8ead2 56%, #fbf4e6 68%);
 }
 .ij-world {
   position: absolute;
@@ -440,62 +442,9 @@
   width: 100%;
   height: 100%;
 }
-/* The opening: the mark on navy, then its gold world grows into the painted one */
-.ij-opening {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.ij-night {
-  position: absolute;
-  inset: 0;
-  background: #14213d;
-}
-.ij-day .ij-night {
+.ij-leave .ij-world {
   opacity: 0;
-  transition: opacity 0.9s 0.1s;
-}
-.ij-gold {
-  position: absolute;
-  border-radius: 50%;
-  background: #e9c46a;
-}
-.ij-grow .ij-gold {
-  transform: none;
-  transition: transform 1.05s cubic-bezier(0.5, 0, 0.15, 1);
-}
-.ij-day .ij-gold {
-  opacity: 0;
-  transition:
-    transform 1.05s cubic-bezier(0.5, 0, 0.15, 1),
-    opacity 0.75s 0.75s;
-}
-.ij-mark {
-  position: absolute;
-  left: 50%;
-  top: 46%;
-  width: 132px;
-  height: 132px;
-  margin: -66px 0 0 -66px;
-  overflow: visible;
-}
-.ij-day .ij-mark {
-  opacity: 0;
-  transition: opacity 0.35s;
-}
-.ij-lap {
-  transform-box: view-box;
-  transform-origin: 20px 20px;
-  animation: ij-lap 1.15s cubic-bezier(0.3, 0, 0.2, 1) both;
-}
-@keyframes ij-lap {
-  from {
-    transform: rotate(-300deg);
-    opacity: 0;
-  }
-  25% {
-    opacity: 1;
-  }
+  transition: opacity 0.3s;
 }
 /* The words over the sky and the buttons under the world */
 .ij-title,
@@ -507,15 +456,42 @@
   transform: translateY(18px);
   pointer-events: none;
 }
+/* --l is the size of the two large words; the mark, the name and the line above them go by it */
 .ij-title {
-  top: max(8.5%, calc(var(--safe-t) + 40px));
-  font-family: "Young Serif", Georgia, serif;
-  font-size: clamp(32px, min(10vw, 5.4vh), 46px);
-  font-weight: 400;
-  line-height: 1.08;
-  letter-spacing: -0.012em;
+  --l: min(17.6vw, 9.4vh, 82px);
+  left: 20px;
+  right: 20px;
+  top: max(6.6%, calc(var(--safe-t) + 26px));
   text-align: center;
-  text-wrap: balance;
+  white-space: nowrap;
+}
+.ij-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42em;
+  font-weight: 700;
+  font-size: calc(var(--l) * 0.27);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.ij-lock svg {
+  width: 1.5em;
+  height: 1.5em;
+}
+.ij-title h1 {
+  margin-top: calc(var(--l) * 0.25);
+  font-family: Gloock, Georgia, serif;
+  font-size: calc(var(--l) * 0.4);
+  font-weight: 400;
+  line-height: 1.1;
+}
+.ij-title h1 b {
+  display: block;
+  margin-top: 0.02em;
+  font-size: var(--l);
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.018em;
 }
 .ij-ways {
   bottom: max(18px, calc(var(--safe-b) + 6px));
@@ -566,11 +542,10 @@
     --ij-edge: 7vw;
   }
   .ij-title {
+    --l: clamp(64px, min(7.4vw, 14vh), 118px);
     left: var(--ij-edge);
     right: auto;
-    top: 26%;
-    width: 34vw;
-    font-size: clamp(42px, 4.9vw, 72px);
+    top: 22%;
     text-align: left;
   }
   .ij-ways {
@@ -583,7 +558,7 @@
 }
 @media (min-width: 1024px) and (max-height: 700px) {
   .ij-title {
-    top: 18%;
+    top: 14%;
   }
   .ij-ways {
     bottom: 16%;
@@ -628,6 +603,57 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+  animation: lg-in-sky 0.35s both;
+}
+/* One sky from the welcome to sign-in: only what stands under it comes in */
+@keyframes lg-in-sky {
+  from {
+    opacity: 0;
+  }
+}
+/* Signed in (components/login/driveOff.ts): a copy of the picture over the next screen. The van drives off and the rest fades. */
+.lg-stage.lg-bye {
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+.lg-stage.lg-bye.lg-bye-now {
+  opacity: 0;
+}
+.lg-bye :is(.lg-picture, .lg-title, .lg-act) {
+  animation: none;
+}
+.lg-bye .lg-page {
+  animation: lg-bye-words 0.3s both;
+}
+.lg-bye .lg-folk {
+  transition: none;
+}
+.lg-bye .lg-folk.lg-out {
+  animation: lg-bye-words 0.25s both;
+}
+@keyframes lg-bye-words {
+  to {
+    opacity: 0;
+  }
+}
+.lg-bye .lg-here {
+  animation: lg-bye-van 0.8s cubic-bezier(0.45, 0, 0.85, 0.55) both;
+}
+@keyframes lg-bye-van {
+  to {
+    transform: translateX(calc(50vw + var(--s) * 560));
+  }
+}
+.lg-bye .lg-here .lg-wheel {
+  animation: lg-bye-wheel 0.8s cubic-bezier(0.45, 0, 0.85, 0.55) both;
+}
+@keyframes lg-bye-wheel {
+  to {
+    transform: rotate(900deg);
+  }
+}
+.lg-bye .lg-parked .lg-body {
+  animation: none;
 }
 .lg-clouds {
   position: absolute;
@@ -749,7 +775,7 @@
   padding: max(8.5dvh, calc(var(--safe-t) + 40px)) 24px 0;
 }
 .lg-title {
-  font-family: "Young Serif", Georgia, serif;
+  font-family: Gloock, Georgia, serif;
   font-size: clamp(2rem, min(10vw, 5.4dvh), 2.875rem);
   font-weight: 400;
   line-height: 1.08;
@@ -822,7 +848,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lg-stage :is(.lg-clouds, .lg-body, .lg-folk, .lg-title, .lg-act) {
+  .lg-stage :is(.lg-picture, .lg-clouds, .lg-body, .lg-folk, .lg-title, .lg-act) {
     animation: none;
     transition: none;
   }

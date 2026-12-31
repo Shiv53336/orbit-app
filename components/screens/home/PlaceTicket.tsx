@@ -1,16 +1,21 @@
 "use client";
 
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { HeroText, PaperButton, PaperHead, PlaceHero, Ticket } from "../../paper";
+import { useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { greetName } from "@/lib/names";
+import { PaperButton, PaperHead, Ticket } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { HomeIcon } from "./icons";
+import { TrainRide } from "./TrainRide";
 
-const HILLS = { sources: ["/art/hills.jpg"], photo: false };
+/** A longer name would not fit on the line: then it asks without it */
+const LONGEST = 18;
 /** Places to start from with one tap, from different parts of the world */
 const PICKS = ["Lisbon", "Bali", "Kyoto", "Goa"];
 
 /** Home while no trip is live or coming up: name a place and the New trip form opens with it filled in. */
-export function PlaceTicket({ greeting, first, onStart }: { greeting: ReactNode; /** No trip was ever made here */ first: boolean; onStart: (place: string) => void }) {
+export function PlaceTicket({ greeting, rows, name, covered, onStart }: { greeting: ReactNode; /** Rows of buttons under the greeting */ rows: number; name: string; /** Something is open over Home */ covered: boolean; onStart: (place: string) => void }) {
+  const called = greetName(name);
+  const who = [...called].length > LONGEST ? "" : called;
   const [place, setPlace] = useState("");
   const [missing, setMissing] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -27,13 +32,20 @@ export function PlaceTicket({ greeting, first, onStart }: { greeting: ReactNode;
   };
   return (
     <>
-      <PlaceHero picture={HILLS} className="hm-none hm-hero">
+      <div className="pp-hero hm-sky" style={{ "--rows": rows } as CSSProperties}>
+        <TrainRide covered={covered} />
         {greeting}
-        <HeroText className="hm-text">
-          <h2 className="pp-hero-title">{first ? "Where are you going first?" : "Where to next?"}</h2>
-          <div className="pp-hero-sub">Making a trip is free.</div>
-        </HeroText>
-      </PlaceHero>
+        {/* --em: about how long the line is, in ems, so that a longer name is set smaller and stays on it */}
+        <h1 className="hm-where" style={{ "--em": 5.4 + 0.62 * [...who].length } as CSSProperties}>
+          {who ? (
+            <>
+              Where to, <bdi>{who}</bdi>?
+            </>
+          ) : (
+            "Where to?"
+          )}
+        </h1>
+      </div>
       <form onSubmit={start} noValidate>
         <Ticket
           label="Start a trip"

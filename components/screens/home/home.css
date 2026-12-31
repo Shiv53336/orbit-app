@@ -23,6 +23,10 @@
   background: rgb(var(--pp-shade));
   opacity: 1;
 }
+.hm-cap-sky {
+  background: #dee9ec;
+  opacity: 1;
+}
 .hm-cap-page {
   background: var(--color-warmbg);
   opacity: 1;
@@ -215,12 +219,6 @@
   content: "";
   position: absolute;
   inset: -12px 0;
-}
-.hm-none .pp-hero-img {
-  object-position: center 70%;
-}
-.hm-none .pp-hero-sub {
-  margin-top: 4px;
 }
 
 .pp-tk-title.hm-first {
@@ -1062,4 +1060,93 @@
   display: grid;
   place-items: center;
   color: var(--color-muted);
+}
+
+/* ---------- Home with no trip ahead: a train crosses the bridge (TrainRide.tsx) ----------
+   The picture is light in both themes. --words is the sky above it, for the buttons and the line; --seen is how much of the
+   picture shows above the ticket: all of the train, and "Start this trip" still on the screen. */
+.hm-sky.pp-hero {
+  --words: calc(var(--safe-t) + var(--line, 114px) + var(--rows, 0) * 54px);
+  --seen: clamp(83vw, 100dvh - var(--words) - 236px, 99vw);
+  height: calc(var(--words) + var(--seen) + 40px);
+  justify-content: flex-start;
+  overflow: hidden;
+  color: #14213d;
+  background: linear-gradient(#dee9ec, #e5ebe8 calc(var(--words) * 0.5), #eeecdf var(--words), var(--color-warmbg) calc(var(--words) + 1px));
+}
+.hm-sky.pp-hero::before {
+  display: none;
+}
+/* The bridge goes into the page before the ticket's shadow falls on it */
+.hm-sky.pp-hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  z-index: -1;
+  height: 89px;
+  background: var(--color-warmbg);
+  -webkit-mask-image: linear-gradient(#0000, rgba(0, 0, 0, 0.55) 38%, rgba(0, 0, 0, 0.94) 68%, #000);
+  mask-image: linear-gradient(#0000, rgba(0, 0, 0, 0.55) 38%, rgba(0, 0, 0, 0.94) 68%, #000);
+}
+.hm-train {
+  position: absolute;
+  left: 0;
+  top: var(--words);
+  z-index: -1;
+  width: 100%;
+  aspect-ratio: 1014 / 1140;
+  pointer-events: none;
+}
+.hm-train > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hm-train video {
+  opacity: 0;
+}
+.hm-train .hm-rolling {
+  opacity: 1;
+}
+.hm-where {
+  padding: 0 20px;
+  font-family: Gloock, Georgia, serif;
+  font-size: clamp(21px, (100vw - 40px) / var(--em), 37px);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+}
+.hm-sky .hm-top + .hm-where {
+  padding-top: 10px;
+}
+.hm-sky + form .pp-tk::before {
+  box-shadow: 0 20px 30px -14px rgba(20, 33, 61, 0.2);
+}
+/* A short phone: the line moves up, so the wheels stay in sight above the ticket */
+@media (max-height: 700px) and (max-width: 639px) {
+  .hm-sky.pp-hero {
+    --line: 94px;
+  }
+  .hm-sky.pp-hero::after {
+    height: 57px;
+  }
+  .hm-me + .hm-where {
+    margin-top: -12px;
+  }
+}
+/* A tablet or a laptop: the line stands beside the profile button */
+@media (min-width: 640px) {
+  .hm-sky.pp-hero {
+    --line: 62px;
+    --seen: 552px;
+  }
+  .hm-me + .hm-where {
+    margin-top: -46px;
+    padding-right: 136px;
+  }
+  .hm-where {
+    font-size: 37px;
+  }
 }

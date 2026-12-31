@@ -3,7 +3,7 @@
 import { useOverlayStatusIcons } from "../ui/statusIcons";
 import { agencyIntent, setAgencyIntent } from "@/lib/agency";
 import { track } from "@/lib/analytics";
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { emailLinkEnabled, type EmailLink } from "@/lib/authEmail";
 import { clearIncomingEmailLink, clearPendingEmail, readPendingEmail, useIncomingEmailLink } from "@/lib/emailLinkInbox";
@@ -27,6 +27,7 @@ import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { AccountSheet } from "./AccountSheet";
+import { driveOff } from "./driveOff";
 import { EmailAsk, EmailFinish } from "./EmailLink";
 import { IntroJourney, introSeen } from "./IntroJourney";
 import { JoinPage } from "./JoinPage";
@@ -184,11 +185,24 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, on
   /** The trip itself, before signing in: it has its own name and picture, so it takes the headline's place */
   const preview = invite.status === "signin" && !!invite.peek;
   const invited = invite.status === "signin" || invite.status === "found";
-  const headline = invited ? "There's a seat for you" : who === "agency" ? "Every client trip, in one place" : "The whole trip, in one place";
+  const headline = invited ? "There's a seat for you" : who === "agency" ? "Every client trip, in\u00a0one\u00a0place" : "The whole trip, in\u00a0one\u00a0place";
   const quiet = "min-h-11 px-1 t-body font-semibold disabled:opacity-45";
 
+  // This screen goes when somebody is signed in: the van drives off as theirs comes
+  const stage = useRef<HTMLElement>(null);
+  const riding = useRef(who);
+  useLayoutEffect(() => {
+    riding.current = who;
+  }, [who]);
+  useLayoutEffect(() => {
+    const el = stage.current;
+    return () => {
+      if (el && auth().current()) driveOff(el, riding.current === "agency" ? "coach" : "van");
+    };
+  }, []);
+
   return (
-    <section className="lg-stage">
+    <section ref={stage} className="lg-stage">
       <VanScene who={who} still={still} />
       <div className="lg-page no-scrollbar">
         {preview ? (
@@ -349,7 +363,7 @@ function ProfileCheckStep({ failed, invite, onRetry }: { onRetry: () => void; fa
             </div>
           </div>
         ) : (
-          <div className="py-6 flex flex-col items-center justify-center gap-3" role="status">
+          <div className="py-6 flex flex-col items-center justify-center gap-3" role="status" data-loading>
             <span className="w-8 h-8 rounded-full border-[3px] border-orbit-200 border-t-orbit-600 animate-spin" aria-hidden />
             <p className="t-body font-semibold text-ink">Getting your profile</p>
           </div>

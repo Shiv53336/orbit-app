@@ -15,17 +15,21 @@ import { openTrip } from "./open";
 const longDay = (now: Date) => `${now.toLocaleDateString(dateStyle().locale, { weekday: "long" })}, ${fmtSpan(toISODate(now), toISODate(now))}`;
 
 /** The date, a hello, the bell and the person's own button, always at the top of the picture. */
-export function Greeting({ user, now, unread, onBell, onProfile }: { user: AppUser; now: Date; unread: number; /** Left out while there is no trip to hear about */ onBell?: () => void; onProfile: () => void }) {
+export function Greeting({ user, now, unread, onBell, onProfile, bare }: { /** The buttons alone: the picture under them has its own words */ bare?: boolean; user: AppUser; now: Date; unread: number; /** Left out while there is no trip to hear about */ onBell?: () => void; onProfile: () => void }) {
   const first = greetName(user.name) || "there";
   return (
     <header className="hm-me">
-      <div className="hm-hi">
-        <small>{longDay(now)}</small>
-        {/* Someone called Hi is not greeted "Hi Hi" */}
-        <h1>
-          {/^hi$/i.test(first) ? "Hello" : "Hi"} <bdi>{first}</bdi>
-        </h1>
-      </div>
+      {bare ? (
+        <div className="flex-1" />
+      ) : (
+        <div className="hm-hi">
+          <small>{longDay(now)}</small>
+          {/* Someone called Hi is not greeted "Hi Hi" */}
+          <h1>
+            {/^hi$/i.test(first) ? "Hello" : "Hi"} <bdi>{first}</bdi>
+          </h1>
+        </div>
+      )}
       {onBell && (
         <RoundButton label={unread ? `Notifications, ${unread} new` : "Notifications"} dot={unread > 0} onClick={onBell}>
           <HomeIcon name="bell" />

@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FIRST_STEP, FRIEND_SIZE, HURRY, STROLL, WORLD_ART, opensAt, paintWorld, pose, strideFor, walkOn, worldView } from "./littleWorld";
+import { DAWN, FIRST_ART, FIRST_STEP, FRIEND_SIZE, FULL_DAY, HOLD, HURRY, LIGHT, STROLL, UNIT, WORDS, WORLD_ART, opensAt, paintWorld, pose, strideFor, walkOn, worldView } from "./littleWorld";
 
 const STEPS = 480;
 const at = (size: number, i: number) => pose(size, (((i % STEPS) + STEPS) % STEPS) / STEPS, 66 * size);
@@ -33,7 +33,7 @@ describe("the friends' walk", () => {
     const stride = strideFor(STROLL);
     expect(stride).toBe(1);
     const [step] = walkOn([0, 0, 0, 0], -STROLL, stride);
-    expect(step * 66 * FRIEND_SIZE[0] * 0.00185).toBeCloseTo((STROLL * Math.PI) / 180, 6);
+    expect(step * 66 * FRIEND_SIZE[0] * UNIT).toBeCloseTo((STROLL * Math.PI) / 180, 6);
     expect(strideFor(-HURRY)).toBeGreaterThan(1.5);
     expect(strideFor(1000)).toBeLessThanOrEqual(1.9);
     for (const s of walkOn(FIRST_STEP, 500, 1)) expect(s).toBeLessThan(1);
@@ -44,7 +44,7 @@ describe("where the world stands", () => {
   it("keeps the four friends clear of the headline and the buttons on every phone", () => {
     for (const [w, h] of [[320, 568], [360, 640], [390, 844], [412, 915], [768, 1024]]) {
       const v = worldView(w, h, false);
-      const feet = v.ground + v.r * (1 - Math.cos((16.4 * Math.PI) / 180));
+      const feet = v.ground + v.r * (1 - Math.cos((20.5 * Math.PI) / 180));
       expect(feet).toBeLessThan(h - 170); // two rows of buttons
       expect(v.ground - v.r * 0.31).toBeGreaterThan(h * 0.3);
     }
@@ -66,7 +66,7 @@ describe("the pictures", () => {
       expect(existsSync(f), f).toBe(true);
       total += statSync(f).size;
     }
-    expect(total).toBeLessThan(800_000);
+    expect(total).toBeLessThan(1_150_000);
   });
   it("can be painted at any moment, before they have arrived too", () => {
     const calls: number[] = [];
@@ -76,14 +76,26 @@ describe("the pictures", () => {
     }) as unknown as CanvasRenderingContext2D;
     const art = Object.fromEntries(WORLD_ART.map((a) => [a, {} as CanvasImageSource]));
     for (const wide of [false, true]) {
-      for (const day of [0, 0.05, 1, 60]) {
+      for (const opening of [0, 0.4, HOLD, 1.8, DAWN - 0.001, DAWN, 2.5, WORDS, 3.7, 5, FULL_DAY]) {
         for (const pictures of [{}, art]) {
           const v = wide ? worldView(1280, 720, true) : worldView(360, 640, false);
-          paintWorld(c, pictures, { ...v, turn: -500, start: -62, t: day * 7, day, out: Math.max(0, day - 0.8), steps: FIRST_STEP, stride: 1.4, facing: -1 });
+          paintWorld(c, pictures, { ...v, turn: -500, start: -62, t: opening * 7, opening, shown: opening, steps: FIRST_STEP, stride: 1.4, facing: -1 }, {} as CanvasImageSource);
         }
       }
     }
     expect(calls.length).toBeGreaterThan(500);
     expect(calls.every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe("the opening", () => {
+  it("goes from the mark to the sunrise, then the words", () => {
+    expect(HOLD).toBeLessThan(DAWN);
+    expect(DAWN).toBeLessThan(LIGHT);
+    expect(LIGHT).toBeLessThan(WORDS);
+    expect(WORDS).toBeLessThan(3.5); // nobody waits longer for the buttons
+  });
+  it("waits only for pictures it has", () => {
+    for (const a of FIRST_ART) expect(WORLD_ART).toContain(a);
   });
 });

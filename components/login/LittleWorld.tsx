@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
-import { FIRST_STEP, HURRY, STROLL, WORLD_ART, paintWorld, strideFor, walkOn, worldView, type WorldArt } from "@/lib/littleWorld";
+import { DAWN, FIRST_ART, FIRST_STEP, FULL_DAY, HOLD, HURRY, LIGHT, STROLL, WORDS, WORLD_ART, nightCopy, paintWorld, strideFor, walkOn, worldView, type WorldArt } from "@/lib/littleWorld";
 
 export interface LittleWorldHandle {
+  /** A tap during the opening: straight to the sunrise */
+  skip: () => void;
   /** The friends walk briskly on, as the welcome gives way to sign-in */
   hurry: () => void;
   /** Spin it by hand: a finger's move across, in px, then its let-go */
@@ -15,26 +17,30 @@ export interface LittleWorldHandle {
 const SHARPEST = 2;
 const SOFTEST = 1.25;
 
+/** The opening waits this long for its pictures on a slow connection, in ms, then goes on without them */
+const WAIT_AT_MOST = 3500;
+
 /**
- * The painted world with four friends walking round it, on one canvas (the drawing itself: lib/littleWorld.ts).
+ * The painted world with four friends walking round it, on one canvas (the drawing itself: lib/littleWorld.ts). It runs its
+ * own opening, from the Orbit mark at night to the day, and says when it is light and when the words can come in.
  *
- *   day    the sky is up and the world turns        out   the friends have set out
- *   still  "reduce motion" is on: one picture, drawn again only when something changes
+ *   still  "reduce motion" is on: one picture of the day, drawn again only when something changes
  */
-export function LittleWorld({ ref, start, day, out, wide, still, onReady }: { ref?: Ref<LittleWorldHandle>; start: number; day: boolean; out: boolean; wide: boolean; still: boolean; onReady: () => void }) {
+export function LittleWorld({ ref, start, wide, still, onLight, onWords }: { ref?: Ref<LittleWorldHandle>; start: number; wide: boolean; still: boolean; onLight: () => void; onWords: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const now = useRef({ day, out, wide, still });
-  const eng = useRef({ turn: start, speed: 0, rush: 0, held: false, facing: 1 as 1 | -1 });
+  const now = useRef({ wide, still, onLight, onWords });
+  const eng = useRef({ turn: start, speed: 0, rush: 0, held: false, facing: 1 as 1 | -1, skip: false });
   const redraw = useRef<() => void>(() => {});
-  const ready = useRef(onReady);
 
   useEffect(() => {
-    now.current = { day, out, wide, still };
-    ready.current = onReady;
+    now.current = { wide, still, onLight, onWords };
     redraw.current();
   });
 
   useImperativeHandle(ref, () => ({
+    skip: () => {
+      eng.current.skip = true;
+    },
     hurry: () => {
       if (!now.current.still) eng.current.rush = 0.8;
     },
@@ -57,29 +63,44 @@ export function LittleWorld({ ref, start, day, out, wide, still, onReady }: { re
   useEffect(() => {
     const el = canvas.current;
     const c = el?.getContext("2d");
-    if (!el || !c) return ready.current(); // no canvas: the sky in the styles stands in
+    const told = { light: false, words: false };
+    const tell = (opening: number) => {
+      if (!told.light && opening >= LIGHT) {
+        told.light = true;
+        now.current.onLight();
+      }
+      if (!told.words && opening >= WORDS) {
+        told.words = true;
+        now.current.onWords();
+      }
+    };
+    if (!el || !c) return tell(FULL_DAY); // no canvas: the sky in the styles stands in
     const e = eng.current;
     const art: Partial<Record<WorldArt, HTMLImageElement>> = {};
+    let friendsNight: HTMLCanvasElement | null = null;
     let gone = false;
     let raf = 0;
+    const awaited = new Set<WorldArt>(FIRST_ART);
     for (const name of WORLD_ART) {
       const img = new Image();
       img.decoding = "async";
       img.onload = () => {
         if (gone) return;
         art[name] = img;
-        if (name === "world") ready.current();
+        awaited.delete(name);
         redraw.current();
       };
-      if (name === "world") img.onerror = () => !gone && ready.current();
+      img.onerror = () => void awaited.delete(name);
       img.src = `/welcome/${name}.webp`;
     }
 
     let steps: number[] = FIRST_STEP;
     let was = e.turn;
     let last = 0;
-    let dayAt = 0;
-    let outAt = 0;
+    /** Where the opening is, in seconds: it follows the clock, but stands at HOLD until the pictures are in */
+    let opening = 0;
+    let waited = 0;
+    let shown = 0;
     let sharp = Math.min(SHARPEST, window.devicePixelRatio || 1);
     let late = 0;
 
@@ -91,13 +112,26 @@ export function LittleWorld({ ref, start, day, out, wide, still, onReady }: { re
       const dt = last ? Math.min(0.05, (t - last) / 1000) : 0;
       const gap = last ? t - last : 0;
       last = t;
-      if (n.day && !dayAt) dayAt = t;
-      if (n.out && !outAt) outAt = t;
+      // The opening goes by the time that has passed, so a slow phone sees fewer frames of it and not a longer one. After a
+      // pause, such as another app or a big picture arriving, it goes on from where it was
+      const passed = Math.min(0.12, gap / 1000);
+      waited += gap;
+      const ready = !awaited.size || waited > WAIT_AT_MOST;
+      if (ready) shown += passed;
+      if (n.still) opening = FULL_DAY;
+      else if (opening < FULL_DAY) {
+        opening = ready ? opening + passed : Math.min(HOLD, opening + passed);
+        if (e.skip && opening < DAWN) opening = DAWN;
+      }
+      tell(e.skip ? Math.max(opening, WORDS) : opening);
+      // The night's copy of the friends is a big picture: made for the opening, and let go once the sun is up
+      if (opening > WORDS + 1) friendsNight = null;
+      else if (!friendsNight && art.friends) friendsNight = nightCopy(art.friends);
       if (!n.still) {
         if (e.rush) {
           e.speed += (HURRY - e.speed) * Math.min(1, dt * 5);
           e.rush = Math.max(0, e.rush - dt);
-        } else if (!e.held && n.day) e.speed += (STROLL - e.speed) * Math.min(1, dt * 1.6);
+        } else if (!e.held) e.speed += (STROLL - e.speed) * Math.min(1, dt * 1.6);
         if (!e.held) e.turn -= e.speed * dt;
       }
       const stride = strideFor(e.speed);
@@ -108,7 +142,7 @@ export function LittleWorld({ ref, start, day, out, wide, still, onReady }: { re
       const view = worldView(w, h, n.wide);
 
       // Frames keep coming late: a softer picture is less to draw. Not judged on a pause, such as the app coming back.
-      if (!n.still && dayAt && gap && gap < 200) {
+      if (!n.still && !awaited.size && gap && gap < 200) {
         late = late * 0.95 + (gap > 24 ? 0.05 : 0);
         if (late > 0.6 && sharp > SOFTEST) {
           sharp = Math.max(SOFTEST, sharp - 0.25);
@@ -122,8 +156,7 @@ export function LittleWorld({ ref, start, day, out, wide, still, onReady }: { re
         el.height = ph;
       }
       c.setTransform(pw / w, 0, 0, ph / h, 0, 0);
-      const since = (at: number) => (!at ? 0 : n.still ? 9 : Math.max(0.001, (t - at) / 1000));
-      paintWorld(c, art, { ...view, turn: e.turn, start, t: n.still ? 3 : t / 1000, day: since(dayAt), out: since(outAt), steps, stride, facing: e.facing });
+      paintWorld(c, art, { ...view, turn: e.turn, start, t: n.still ? 3 : t / 1000, opening, shown: n.still ? FULL_DAY : shown, steps, stride, facing: e.facing }, friendsNight);
     };
     const frame = (t: number) => {
       paint(t);

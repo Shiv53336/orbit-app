@@ -137,8 +137,11 @@ export function HubScreen({ user }: { user: AppUser }) {
     const top = page.current.scrollTop;
     setStrip(top > picture.offsetHeight - (cap.current?.offsetHeight ?? 0) - 40 ? "page" : top > 4 ? "photo" : "clear");
   };
-  // White over the picture, the theme's own over the page. Set again when Profile closes: the theme may have changed there
-  useEffect(() => setPageIcons(strip === "page" ? "page" : "photo"), [strip, profileOpen]);
+  // With no trip ahead the picture is a light morning sky, in the dark theme too
+  const sky = trips !== null && !live.length && !hero;
+  // White over the picture, dark over the light sky, the theme's own over the page. Set again when Profile closes: the theme may have changed there
+  useEffect(() => setPageIcons(strip === "page" ? "page" : sky ? "sky" : "photo"), [strip, sky, profileOpen]);
+  const covered = !!creating || joining || sample || importing || paywall || profileOpen || notifOpen;
   useEffect(() => resetTripStatusIcons, []);
   // Back from a trip, Home is where it was left: its card is in view, and its picture can shrink back into it
   const loaded = trips !== null;
@@ -149,9 +152,10 @@ export function HubScreen({ user }: { user: AppUser }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
-  const greeting = (
+  const greetingFor = (bare: boolean) => (
     <>
     <Greeting
+      bare={bare}
       user={user}
       now={now}
       unread={unread}
@@ -170,6 +174,9 @@ export function HubScreen({ user }: { user: AppUser }) {
     <AtTop trips={sorted} user={user} waiting={waiting} agency={agency} />
     </>
   );
+  const greeting = greetingFor(false);
+  // Rows of buttons that AtTop puts on the picture: the train's picture moves down for them
+  const topRows = (sorted.some((t) => t.ownerId === user.id && t.joinRequests?.length) ? 1 : 0) + (waiting.length || agency ? 1 : 0);
   const startAt = (place: string) => setCreating({ draft: weekendDraft(now, place) });
   const first = live[0];
   // Right under the ticket: what only some people have. Nothing of it shows for most.
@@ -189,7 +196,7 @@ export function HubScreen({ user }: { user: AppUser }) {
 
   return (
     <section className="relative flex-1 flex flex-col overflow-hidden bg-warmbg">
-      <div ref={cap} className={cn("hm-cap", strip !== "clear" && `hm-cap-${strip}`)} aria-hidden />
+      <div ref={cap} className={cn("hm-cap", strip !== "clear" && `hm-cap-${strip === "photo" && sky ? "sky" : strip}`)} aria-hidden />
       <div ref={page} onScroll={onScroll} className="hm-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar">
         {trips === null ? (
           <>
@@ -202,7 +209,7 @@ export function HubScreen({ user }: { user: AppUser }) {
                 <Unreachable title="Can't reach your trips" onRetry={() => setAttempt((n) => n + 1)} />
               </div>
             ) : (
-              <div className="pp-card hm-wait" role="status" aria-label="Loading your trips">
+              <div className="pp-card hm-wait" role="status" aria-label="Loading your trips" data-loading>
                 <div className="animate-pulse" aria-hidden>
                   <i />
                   <i />
@@ -232,7 +239,7 @@ export function HubScreen({ user }: { user: AppUser }) {
           </>
         ) : (
           <>
-            <PlaceTicket greeting={greeting} first={!past.length} onStart={startAt} />
+            <PlaceTicket greeting={greetingFor(true)} rows={topRows} name={user.name} covered={covered} onStart={startAt} />
             {notices}
             {wrap}
             <OtherWays busy={importing} onImport={() => void importPlan()} onJoin={() => setJoining(true)} onSample={past.length ? undefined : () => setSample(true)} />
