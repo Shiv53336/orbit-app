@@ -8,6 +8,7 @@ import { clearShared, installBackButton, installLinkHandler, isNative } from "@/
 import { resumePurges } from "@/lib/ops";
 import { resumeAll } from "@/lib/photos";
 import { initPurchases } from "@/lib/purchases";
+import { keepDrawings, startOfflineHelper } from "@/lib/offlineHelper";
 import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/router";
 import { followPhoneTheme } from "@/lib/storage";
@@ -112,16 +113,6 @@ function useIntro(): "show" | "leaving" | "done" {
   return stage;
 }
 
-function useServiceWorker() {
-  useEffect(() => {
-    if (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_DISABLE_SW === "1") return;
-    if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      /* sandboxed frames and some webviews refuse service workers — the app still works online */
-    });
-  }, []);
-}
-
 /** Stands before the screens, so the phone's text size is known when the first of them measures its words */
 function TextSize() {
   useLayoutEffect(installTextSize, []);
@@ -162,6 +153,10 @@ function Router() {
     }, 1500);
     return () => clearTimeout(t);
   }, [signedIn]);
+
+  // The website keeps the small drawings of stops for a trip with no signal, once there is a trip
+  const inTrip = !!signedIn && route.name === "trip";
+  useEffect(() => (inTrip ? keepDrawings() : undefined), [inTrip]);
 
   // Phone alerts, on whichever screen Orbit opens: a tapped alert or an invite doesn't pass Home
   const ready = user?.profileCompletedAt ? user.id : null;
@@ -252,7 +247,7 @@ function useInviteLinks() {
 export function OrbitApp() {
   const mounted = useMounted();
   const intro = useIntro();
-  useServiceWorker();
+  useEffect(() => startOfflineHelper(), []);
   useAndroidBackButton();
   useSheetHistory();
   useInviteLinks();

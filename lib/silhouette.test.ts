@@ -19,7 +19,7 @@ describe("the drawings", () => {
     for (const file of [...SCENES.map(sceneFile), ...KINDS.map(kindFile), OWN_PIC]) expect(existsSync(`public${file}`), file).toBe(true);
   });
 
-  it("are kept for offline use on the web, the small ones from the start", () => {
+  it("are kept for offline use on the web, the small ones once a trip is open", () => {
     const listed = /const KINDS =\s*"([^"]+)"/.exec(readFileSync("public/sw.js", "utf8"))?.[1].split(" ");
     expect(listed).toEqual([...KINDS]);
   });

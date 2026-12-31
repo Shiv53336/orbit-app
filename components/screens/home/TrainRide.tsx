@@ -2,12 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMedia } from "@/lib/hooks";
+import { savesData } from "@/lib/net";
 
 const STILL = "/art/home-train.webp";
 const FILM = "/art/home-train.mp4";
-
-/** Asked for less data: the still does */
-const savesData = () => !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
 
 /**
  * The train that crosses the picture on Home while there is no trip: a short film without sound that goes round and round.

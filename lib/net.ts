@@ -16,6 +16,9 @@ export function freeData(c: Conn | undefined = conn(), ua = typeof navigator ===
   return !/iPhone|iPad|Android/i.test(ua);
 }
 
+/** Asked for less data: nothing is fetched that only might be wanted */
+export const savesData = (): boolean => !!conn()?.saveData;
+
 export function onConnectionChange(cb: () => void): void {
   conn()?.addEventListener?.("change", cb);
 }
