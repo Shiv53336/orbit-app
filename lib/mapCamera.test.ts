@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { between, fit, isClear, kmPerPx, pan, project, toolsInPairs, unproject, zoomAt } from "./mapCamera";
+import { besideTools, between, fit, fitInsets, isClear, kmPerPx, pan, project, toolsInPairs, unproject, zoomAt } from "./mapCamera";
 
 const size = { w: 360, h: 430 };
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -52,6 +52,15 @@ describe("the map's camera", () => {
     expect(project(PARIS, pan(cam, 30, -10), size)).toMatchObject({ x: expect.closeTo(210, 3), y: expect.closeTo(205, 3) });
     expect(between(cam, closer, 1).center.lat).toBeCloseTo(closer.center.lat, 6);
     expect(between(cam, closer, 0)).toMatchObject({ zoom: 12 });
+  });
+
+  it("opens with every stop clear of the map's buttons, its number too", () => {
+    // map.css: a picture 52 wide whose number stands out by 7, all of it larger while the stop is chosen (.om-on)
+    const half = (26 + 7) * 1.14;
+    expect(besideTools(false) - half).toBeGreaterThan(58);
+    expect(besideTools(true) - half).toBeGreaterThan(106);
+    // A small phone's map still has room for the route beside them
+    expect(fitInsets({ top: 40, right: besideTools(true), bottom: 100, left: 34 }, { w: 288, h: 300 }).right).toBe(besideTools(true));
   });
 
   it("stands the buttons two by two when a column would go on under the card", () => {

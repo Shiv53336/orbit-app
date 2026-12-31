@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import type { Map as MLMap } from "maplibre-gl";
 import { useOnline } from "@/lib/hooks";
-import { fit, isClear, kmPerPx, toolsInPairs, zoomAt, type Insets } from "@/lib/mapCamera";
+import { besideTools, fit, isClear, kmPerPx, toolsInPairs, zoomAt, type Insets } from "@/lib/mapCamera";
 import type { MapExtras } from "@/lib/mapExtras";
 import { buildMarkers, scaleBar, unwrapDays, type Box, type MapDay } from "@/lib/mapMarkers";
 import { MAP_SOURCE } from "@/lib/mapStyle";
@@ -124,7 +124,7 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
 
   const [stage] = useState(() => {
     if (aim) return new Stage({ center: aim.start, zoom: aim.zoom });
-    const start = fit(about.length ? about : [{ lat: 20, lng: 15 }], { w: 360, h: 430 }, { top: ROOM.top, right: 90, bottom: 150, left: ROOM.side }, about.length ? NEAR_ZOOM : 1);
+    const start = fit(about.length ? about : [{ lat: 20, lng: 15 }], { w: 360, h: 430 }, { top: ROOM.top, right: besideTools(false), bottom: 150, left: ROOM.side }, about.length ? NEAR_ZOOM : 1);
     return new Stage(start ?? { center: { lat: 20, lng: 15 }, zoom: 1 });
   });
   stage.side = aim ? aim.start.lng : about.length ? (Math.min(...about.map((c) => c.lng)) + Math.max(...about.map((c) => c.lng))) / 2 : stage.side;
@@ -142,9 +142,9 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
   /** The map did not come: a line at the top of it says so and stays there */
   const trouble = !pack && !aim && (live === "gone" || gaps || (!online && live !== "on"));
   const pairs = toolsInPairs(above.length + 2 + below.length, size.h - bottom);
-  const over = useRef({ foot: bottom, head: 0, side: 0 });
-  over.current = { foot: bottom, head: trouble ? 38 : 0, side: pairs ? 106 : 58 };
-  const insets = useCallback((foot = over.current.foot): Insets => ({ top: ROOM.top + over.current.head, right: over.current.side + ROOM.side - 6, bottom: foot + ROOM.bottom, left: ROOM.side }), []);
+  const over = useRef({ foot: bottom, head: 0, side: besideTools(false) });
+  over.current = { foot: bottom, head: trouble ? 38 : 0, side: besideTools(pairs) };
+  const insets = useCallback((foot = over.current.foot): Insets => ({ top: ROOM.top + over.current.head, right: over.current.side, bottom: foot + ROOM.bottom, left: ROOM.side }), []);
 
   // The size of the box, kept up to date (full screen, a card that comes and goes, the phone turned)
   useLayoutEffect(() => {

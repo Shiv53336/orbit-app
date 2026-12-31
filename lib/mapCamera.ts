@@ -68,6 +68,9 @@ const TOOLS = { top: 10, each: 47, credit: 30 };
 /** On a short map a column of buttons would go on under the stop's card: then they stand two by two. `free`: the map's height over the card */
 export const toolsInPairs = (count: number, free: number): boolean => count > 2 && free > 0 && TOOLS.top + count * TOOLS.each + TOOLS.credit > free;
 
+/** How far from the right edge a stop's middle stays: the buttons (one or two of 48, 10 from the edge), then half a chosen stop's picture with its number */
+export const besideTools = (pairs: boolean): number => (pairs ? 106 : 58) + 40;
+
 /** The camera that shows all of `points` inside the insets, not closer than `maxZoom`. Null for no points. */
 export function fit(points: LatLng[], size: Size, insets: Insets, maxZoom: number): Camera | null {
   if (!points.length || !size.w || !size.h) return null;
