@@ -108,9 +108,11 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   // A day gone by is told by its stops; its km are in the Map view
   const far = heldKm(total, p.roadsComing);
   const km = (!route.known && !p.morningKm) || state === "done" ? null : under ? (
-    <>
+    // On one line, waiting or not: the rolling figures are a little wider than the ones that keep their place, and at the
+    // largest text "left" went to a second line when they came. Only a flight around the world is too long for one.
+    <span className={left < 10_000 ? "whitespace-nowrap" : undefined}>
       {far.wait ? fmtKm(Math.round(left), false, unit) : <RollingNumber value={Math.round(left)} format={(v) => fmtKm(Math.round(v), route.estimated, unit)} />} left
-    </>
+    </span>
   ) : (
     fmtKm(far.km, far.estimated, unit)
   );
