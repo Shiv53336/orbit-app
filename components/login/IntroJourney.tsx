@@ -7,6 +7,7 @@ import { opensAt } from "@/lib/littleWorld";
 import { useMedia } from "@/lib/hooks";
 import { cn } from "../ui/cn";
 import { LittleWorld, type LittleWorldHandle } from "./LittleWorld";
+import { fetchVanScene } from "./VanScene";
 
 /**
  * The first-run welcome: a small painted world at night, with four friends out walking round it. The ring of
@@ -44,7 +45,8 @@ export function markIntroSeen() {
 const OPEN_AT_LAST = 7000;
 const WORDS_AT_LAST = 8500;
 
-export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => void }) {
+/** `onLeave`: sign-in can come in under it. `onGone`: it has faded away over that. */
+export function IntroJourney({ onLeave, onGone }: { onLeave: (next: { code: boolean }) => void; onGone: () => void }) {
   const still = useMedia("(prefers-reduced-motion: reduce)");
   const wide = useMedia(WIDE_WELCOME);
   const [light, setLight] = useState(false);
@@ -82,6 +84,11 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
     return calm;
   }, [calm, later, openNow]);
 
+  // By now the welcome has all it opens with
+  useEffect(() => {
+    if (opened) fetchVanScene();
+  }, [opened]);
+
   const leave = useCallback(
     (code: boolean) => {
       if (left.current) return;
@@ -90,10 +97,11 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
       markIntroSeen();
       setLeaving(true);
       world.current?.hurry();
-      if (still) onDone({ code });
-      else later(() => onDone({ code }), 300);
+      onLeave({ code });
+      if (still) onGone();
+      else later(onGone, 300);
     },
-    [calm, later, onDone, still],
+    [calm, later, onLeave, onGone, still],
   );
 
   const cta = "w-full min-h-[52px] rounded-full t-body font-semibold transition active:scale-[0.98] flex items-center justify-center gap-2";
@@ -118,7 +126,7 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
   };
 
   return (
-    <div className={cn("ij-stage", opened && "ij-out", leaving && "ij-leave")} {...spin} onPointerCancel={spin.onPointerUp} onFocus={() => !opened && openNow()}>
+    <div inert={leaving} className={cn("ij-stage", opened && "ij-out", leaving && "ij-leave")} {...spin} onPointerCancel={spin.onPointerUp} onFocus={() => !opened && openNow()}>
       <LittleWorld ref={world} start={start} wide={wide} still={still} onLight={() => setLight(true)} onWords={() => setWords(true)} />
 
       <div className="ij-hello">

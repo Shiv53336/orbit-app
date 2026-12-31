@@ -74,7 +74,8 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
   // First time on this device, signed out and not arriving by an invite link: the welcome journey comes before sign-in
-  const [intro, setIntro] = useState(() => !introSeen());
+  // "leaving": it fades away over sign-in, which is already there
+  const [intro, setIntro] = useState<"on" | "leaving" | "gone">(() => (introSeen() ? "gone" : "on"));
   const [openCode, setOpenCode] = useState(false);
   // A sign-in link from an email opened this page (or the Android app)
   const emailLink = useIncomingEmailLink();
@@ -87,7 +88,7 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
   }, [signedIn, emailLink]);
 
   // Each step below is a screen of its own
-  useKeepPlace(user ? (outcome?.kind ?? (user.profileCheck ? "check" : "profile")) : emailLink ? "email" : intro && !inviteCode ? "intro" : "login");
+  useKeepPlace(user ? (outcome?.kind ?? (user.profileCheck ? "check" : "profile")) : emailLink ? "email" : intro === "on" && !inviteCode ? "intro" : "login");
 
   if (user && outcome?.kind === "requested") return <RequestedStep user={user} tripId={outcome.tripId} />;
   // New on this phone: the account's own profile first, so nobody is asked for a name they already gave
@@ -106,22 +107,26 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
           setEmailAgain(readPendingEmail()?.email ?? "");
           clearPendingEmail();
           clearIncomingEmailLink();
-          setIntro(false);
+          setIntro("gone");
         }}
       />
     );
   }
-  if (!user && intro && !inviteCode) {
-    return (
-      <IntroJourney
-        onDone={({ code }) => {
-          setOpenCode(code);
-          setIntro(false);
-        }}
-      />
-    );
-  }
-  return <LoginStep invite={invite} inviteCode={inviteCode} openCode={openCode} emailAgain={emailAgain} onRetry={again} />;
+  const welcome = !user && intro !== "gone" && !inviteCode;
+  return (
+    <>
+      {(!welcome || intro === "leaving") && <LoginStep invite={invite} inviteCode={inviteCode} openCode={openCode} emailAgain={emailAgain} afterWelcome={welcome} onRetry={again} />}
+      {welcome && (
+        <IntroJourney
+          onLeave={({ code }) => {
+            setOpenCode(code);
+            setIntro("leaving");
+          }}
+          onGone={() => setIntro("gone")}
+        />
+      )}
+    </>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -129,7 +134,7 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
 // ---------------------------------------------------------------------------
 
 
-function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, onRetry }: { onRetry: () => void; invite: InviteState; inviteCode: string | null; openCode?: boolean; emailAgain?: string | null }) {
+function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, afterWelcome = false, onRetry }: { /** The welcome is still fading away over it: the words wait until its own are gone */ afterWelcome?: boolean; onRetry: () => void; invite: InviteState; inviteCode: string | null; openCode?: boolean; emailAgain?: string | null }) {
   // The painted sky is light in the dark theme too
   useOverlayStatusIcons("dark");
   const still = useMedia("(prefers-reduced-motion: reduce)");
@@ -150,6 +155,7 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, on
   const svc = auth();
   const blocked = svc.requiresNetwork && !online;
   const [codeOpen, setCodeOpen] = useState(openCode);
+  const [late] = useState(afterWelcome);
 
   function onSignedIn(u: AppUser) {
     setSheetOpen(false);
@@ -206,7 +212,7 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, on
   }, []);
 
   return (
-    <section ref={stage} className="lg-stage">
+    <section ref={stage} className={cn("lg-stage", late && "lg-late")}>
       <VanScene who={who} still={still} />
       <div className="lg-page no-scrollbar">
         {preview ? (

@@ -481,7 +481,8 @@
   opacity: 0;
   transition-duration: 0.3s;
 }
-.ij-leave .ij-world {
+/* It fades away over sign-in, which is coming in under it. Its words go first: two headlines are never seen at once. */
+.ij-leave {
   opacity: 0;
   transition: opacity 0.3s;
 }
@@ -561,8 +562,8 @@
   opacity: 0;
   transform: translateY(-14px);
   transition:
-    opacity 0.35s,
-    transform 0.35s;
+    opacity 0.15s,
+    transform 0.3s;
   pointer-events: none;
 }
 .ij-go {
@@ -645,6 +646,11 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+  /* Until all of it is there (VanScene.tsx) */
+  opacity: 0;
+}
+.lg-picture.lg-whole {
+  opacity: 1;
   animation: lg-in-sky 0.35s both;
 }
 /* One sky from the welcome to sign-in: only what stands under it comes in */
@@ -661,7 +667,7 @@
 .lg-stage.lg-bye.lg-bye-now {
   opacity: 0;
 }
-.lg-bye :is(.lg-picture, .lg-title, .lg-act) {
+.lg-bye :is(.lg-picture.lg-whole, .lg-title, .lg-act) {
   animation: none;
 }
 .lg-bye .lg-page {
@@ -848,6 +854,21 @@
   background: linear-gradient(rgba(251, 244, 230, 0) 0, #fbf4e6 28px);
   animation: lg-in 0.7s both;
 }
+/* Straight from the welcome: its words are gone first, and a second tap on its button is not one on these */
+.lg-late:not(.lg-bye) .lg-title {
+  animation-delay: 0.12s;
+}
+.lg-late:not(.lg-bye) .lg-act {
+  animation:
+    lg-in 0.7s 0.12s both,
+    lg-no-tap 0.35s;
+}
+@keyframes lg-no-tap {
+  from,
+  to {
+    pointer-events: none;
+  }
+}
 .lg-wait {
   border: 1px solid #d8cfb9;
   background: #efe6d2;
@@ -891,7 +912,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lg-stage :is(.lg-picture, .lg-clouds, .lg-body, .lg-folk, .lg-title, .lg-act) {
+  .lg-stage :is(.lg-picture.lg-whole, .lg-clouds, .lg-body, .lg-folk, .lg-title, .lg-act) {
     animation: none;
     transition: none;
   }

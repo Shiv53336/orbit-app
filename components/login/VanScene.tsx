@@ -1,30 +1,47 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { changeOver, RIDERS, type Rider, type Spot } from "@/lib/signInRoad";
+import { cn } from "../ui/cn";
 
-export type Rider = "trip" | "agency";
+export type { Rider };
 
 /** Who pulls in: a van loaded for a trip, with its four friends beside it, or an agency's coach with the guide */
 const PARTY = {
-  trip: { car: "van", wheels: [112, 352] },
-  agency: { car: "coach", wheels: [120, 432] },
+  trip: { car: "van", folk: "crew", wheels: [112, 352] },
+  agency: { car: "coach", folk: "guide", wheels: [120, 432] },
 } as const;
-const RIDERS = Object.keys(PARTY) as Rider[];
 
-type Spot = "out" | "here" | "gone";
 /** The painting is waited for before the van sets off, but not for long on a slow connection */
 const WAIT_AT_MOST = 1500;
+/** The place itself is waited for longer: the sky, the words and the buttons are there without it, and in loose pieces it looks broken */
+const PLACE_AT_MOST = 4000;
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-async function painted(src: string) {
-  const img = new Image();
-  img.src = src;
-  await Promise.race([img.decode?.().catch(() => {}) ?? wait(0), wait(WAIT_AT_MOST)]);
+/** `names` are ready to be shown, or `most` ms have gone by. One that can't be had is not waited for. */
+async function painted(names: string[], most: number) {
+  const all = names.map((name) => {
+    const img = new Image();
+    img.src = `/welcome/${name}.webp`;
+    return img.decode?.().catch(() => {});
+  });
+  await Promise.race([Promise.all(all), wait(most)]);
+}
+const PLACE = ["place", "clouds", "wheel"];
+const partyOf = (id: Rider) => [PARTY[id].car, PARTY[id].folk];
+
+/** While the welcome is on show: what sign-in opens with, so that it is there at once. After everything the welcome needs itself. */
+export function fetchVanScene() {
+  for (const name of [...PLACE, ...partyOf("trip")]) {
+    const img = new Image();
+    img.fetchPriority = "low";
+    img.src = `/welcome/${name}.webp`;
+  }
 }
 
 /**
  * The painted road behind sign-in. The van drives in and its party gets out to wave; when `who` changes it drives
- * off and the other one pulls in. The wheels turn as far as the road goes by. `still` ("reduce motion"): each is
+ * off and the other one pulls in (lib/signInRoad.ts). The wheels turn as far as the road goes by. `still` ("reduce motion"): each is
  * simply there. The styles are in app/globals.css (.lg-*).
  */
 export function VanScene({ who, still }: { who: Rider; still: boolean }) {
@@ -33,6 +50,16 @@ export function VanScene({ who, still }: { who: Rider; still: boolean }) {
   const spots = useRef<Record<Rider, Spot>>({ trip: "out", agency: "out" });
   /** One drive at a time: a second tap waits for the road to clear */
   const road = useRef<Promise<void>>(Promise.resolve());
+  /** The place is all there: it comes in once, whole, and the van after it */
+  const [whole, setWhole] = useState(false);
+  const first = useRef(who);
+  useEffect(() => {
+    let here = true;
+    road.current = painted([...PLACE, PARTY[first.current].car], PLACE_AT_MOST).then(() => void (here && setWhole(true)));
+    return () => {
+      here = false;
+    };
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -57,28 +84,27 @@ export function VanScene({ who, still }: { who: Rider; still: boolean }) {
       car.classList.toggle("lg-parked", to === "here");
     }
 
-    road.current = road.current.then(async () => {
-      if (!current) return;
-      for (const id of RIDERS) {
-        if (id === who || spots.current[id] !== "here") continue;
-        folk.current[id]?.classList.remove("lg-out");
-        if (!still) await wait(260);
-        await drive(id, "gone");
-      }
-      if (spots.current[who] === "here") return;
-      if (!still) await painted(`/welcome/${PARTY[who].car}.webp`);
-      const there = drive(who, "here");
-      if (!still) await wait(1150);
-      folk.current[who]?.classList.add("lg-out");
-      await there;
-    });
+    road.current = road.current.then(() =>
+      changeOver(
+        {
+          spots: spots.current,
+          isOut: (id) => !!folk.current[id]?.classList.contains("lg-out"),
+          party: (id, out) => void folk.current[id]?.classList.toggle("lg-out", out),
+          painted: (id) => (still ? wait(0) : painted(partyOf(id), WAIT_AT_MOST)),
+          drive,
+          wait: (ms) => wait(still ? 0 : ms),
+        },
+        who,
+        () => current,
+      ),
+    );
     return () => {
       current = false;
     };
   }, [who, still]);
 
   return (
-    <div className="lg-picture" aria-hidden>
+    <div className={cn("lg-picture", whole && "lg-whole")} aria-hidden>
       <div className="lg-clouds" />
       <div className="lg-road">
         <div className="lg-place" />
