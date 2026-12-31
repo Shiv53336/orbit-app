@@ -14,7 +14,7 @@ import { SheetTitle } from "./parts";
 /** The trip's money as a message for the group: the total and who pays whom, in each currency. */
 export function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onClose: () => void }) {
   const { trip, expenses, payments } = useTripData();
-  const text = summaryText(trip.name, trip.members, expenses, payments, currencies, trip.agency ? splitByDefault(trip).size : undefined);
+  const text = summaryText(trip.name, trip.members, expenses, payments, currencies, trip.agency ? splitByDefault(trip).size : undefined, !!trip.agency);
   const alone = trip.members.length < 2;
 
   async function copy() {

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCollection } from "@/lib/hooks";
-import { computeLedger, currencyOf, formatMoney, phoneCurrency, tripCurrencies, type Transfer } from "@/lib/money";
+import { computeLedger, currencyOf, formatMoney, phoneCurrency, tripCurrencies, type Ledger, type Transfer } from "@/lib/money";
 import { removals } from "@/lib/moneyTrace";
 import type { CurrencyCode, Expense } from "@/lib/types";
 import { useTripUI, type ExpenseView } from "@/lib/ui-state";
@@ -74,11 +74,12 @@ export function ExpensesTab() {
   const many = currencies.length > 1;
   const cur = ui.expCurrency && currencies.includes(ui.expCurrency) ? ui.expCurrency : currencies[0];
   // The trip's books, one per currency: nothing is converted
-  const ledgers = useMemo(() => new Map(currencies.map((c) => [c, computeLedger(trip.members, expenses, payments, c)])), [currencies, trip.members, expenses, payments]);
+  const ledgers = useMemo(() => new Map(currencies.map((c) => [c, computeLedger(trip.members, expenses, payments, c, !!trip.agency)])), [currencies, trip.members, trip.agency, expenses, payments]);
   const ledger = ledgers.get(cur)!;
   const counts = useMemo(() => new Map(currencies.map((c) => [c, expenses.filter((e) => currencyOf(e) === c).length])), [currencies, expenses]);
-  const cards: WalletCard[] = currencies.map((c) => ({ currency: c, totalMinor: ledgers.get(c)!.totalPaise, count: counts.get(c) ?? 0, myNet: ledgers.get(c)!.balances[me.id] ?? 0 }));
-  const open = [...ledgers.values()].some((l) => l.transfers.some((t) => t.from === me.id || t.to === me.id));
+  const mineOpen = (l: Ledger) => l.transfers.some((t) => t.from === me.id || t.to === me.id);
+  const cards: WalletCard[] = currencies.map((c) => ({ currency: c, open: mineOpen(ledgers.get(c)!), totalMinor: ledgers.get(c)!.totalPaise, count: counts.get(c) ?? 0, myNet: ledgers.get(c)!.balances[me.id] ?? 0 }));
+  const open = [...ledgers.values()].some(mineOpen);
   // The chosen currency comes first on the bill
   const billCurrencies = useMemo(() => [cur, ...currencies.filter((c) => c !== cur)], [cur, currencies]);
 

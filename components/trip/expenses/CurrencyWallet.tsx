@@ -11,6 +11,8 @@ export interface WalletCard {
   count: number;
   /** Your net in this currency: + you get back, − you owe */
   myNet: number;
+  /** There is something for this person to pay or to get, also when the two come to nothing */
+  open: boolean;
 }
 
 /** Card faces, in turn: navy, slate blue, gold. Fixed colours (--color-money-*, end of globals.css) that read the same in both themes. */
@@ -67,7 +69,7 @@ export function CurrencyWallet({ cards, value, onChange }: { cards: WalletCard[]
           const y = fan ? i * FAN_STEP : shown * PEEK;
           const scale = fan ? 1 : 1 - shown * SHRINK;
           const front = pos === 0;
-          const status = card.myNet >= 50 ? `you get back ${formatMoney(card.myNet, card.currency)}` : card.myNet <= -50 ? `you owe ${formatMoney(-card.myNet, card.currency)}` : "settled";
+          const status = card.myNet >= 50 ? `you get back ${formatMoney(card.myNet, card.currency)}` : card.myNet <= -50 ? `you owe ${formatMoney(-card.myNet, card.currency)}` : card.open ? "still open" : "settled";
           const style: CSSProperties = {
             background: face.bg,
             height: `${CARD_H}em`,

@@ -72,7 +72,7 @@ export function BillScreen({
   const lastKey = last ? `${last.id}:${last.createdAt}` : null;
   const lastWords = !last ? "" : last.from === me.id ? `Paid ${formatMoney(last.amountPaise, currencyOf(last))} to ${names.plain(last.to)}` : `Received ${formatMoney(last.amountPaise, currencyOf(last))} from ${names.plain(last.from)}`;
   const titleId = useId();
-  const bill = useMemo(() => tripBill(trip.members, expenses, payments, currencies, me.id), [trip.members, expenses, payments, currencies, me.id]);
+  const bill = useMemo(() => tripBill(trip.members, expenses, payments, currencies, me.id, !!trip.agency), [trip.members, trip.agency, expenses, payments, currencies, me.id]);
   // The buttons are about one payment at a time: what you owe first, then what you are owed
   const dues = bill.dues;
   const [picked, setPicked] = useState<string | null>(first ? transferKey(first.transfer, first.currency) : null);

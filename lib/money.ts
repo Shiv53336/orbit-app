@@ -629,8 +629,12 @@ export interface Ledger {
  * Someone who paid but is no longer on the list keeps their balance, under their old id. A name can be taken off on
  * one phone while another, without signal, saves a bill that this name paid: it was dropped here, and 900 that three
  * people owed was owed to nobody. formerNames says who the id was.
+ *
+ * `direct`: each person pays the ones who paid for them (directDebts), for an agency's trip. Its travellers may not
+ * know each other, and the fewest payments told two who had no tea to pay for the tea of two others. Friends make as
+ * few payments as they can (simplifyDebts). The balances are the same either way.
  */
-export function computeLedger(members: Member[], allExpenses: Expense[], allPayments: Payment[], currency: CurrencyCode = "INR"): Ledger {
+export function computeLedger(members: Member[], allExpenses: Expense[], allPayments: Payment[], currency: CurrencyCode = "INR", direct = false): Ledger {
   const now = idNow(members);
   const expenses = allExpenses.filter((e) => currencyOf(e) === currency).map((e) => expenseNow(e, members));
   const payments = allPayments.filter((p) => currencyOf(p) === currency).map((p) => ({ ...p, from: now(p.from), to: now(p.to) }));
@@ -643,6 +647,7 @@ export function computeLedger(members: Member[], allExpenses: Expense[], allPaym
     paid[m.id] = 0;
   }
   let totalPaise = 0;
+  const owes: Transfer[] = [];
 
   for (const e of expenses) {
     totalPaise += e.amountPaise;
@@ -654,6 +659,7 @@ export function computeLedger(members: Member[], allExpenses: Expense[], allPaym
     for (const [id, share] of Object.entries(split)) {
       balances[id] -= share;
       shares[id] += share;
+      if (e.paidBy) owes.push({ from: id, to: e.paidBy, amountPaise: share });
     }
   }
 
@@ -661,10 +667,12 @@ export function computeLedger(members: Member[], allExpenses: Expense[], allPaym
     if (p.from in balances || p.to in balances) {
       balances[p.from] = (balances[p.from] ?? 0) + p.amountPaise;
       balances[p.to] = (balances[p.to] ?? 0) - p.amountPaise;
+      owes.push({ from: p.to, to: p.from, amountPaise: p.amountPaise });
     }
   }
 
-  return { totalPaise, balances, shares, paid, transfers: simplifyDebts(balances, Math.max(50, coinOf(currency))) };
+  const least = Math.max(50, coinOf(currency));
+  return { totalPaise, balances, shares, paid, transfers: direct ? directDebts(owes, least) : simplifyDebts(balances, least) };
 }
 
 /** Names of people who paid for something and are no longer on the trip's list, by their old id. */
@@ -705,6 +713,25 @@ export function settlementId(t: Pick<Transfer, "from" | "to">, currency: Currenc
   return `s${fnv(text, 2166136261)}${fnv(text, 40389)}`;
 }
 
+/**
+ * What each two people owe each other, taken together: one payment between them at most, the biggest first. Nobody is
+ * asked to pay for somebody else, so there can be more payments than simplifyDebts finds.
+ */
+export function directDebts(owes: Transfer[], minPaise = 50): Transfer[] {
+  const pairs = new Map<string, Transfer>();
+  for (const { from, to, amountPaise } of owes) {
+    if (from === to) continue;
+    const key = [from, to].sort().join("~");
+    const pair = pairs.get(key) ?? { from, to, amountPaise: 0 };
+    pair.amountPaise += from === pair.from ? amountPaise : -amountPaise;
+    pairs.set(key, pair);
+  }
+  return [...pairs.values()]
+    .map((p) => (p.amountPaise < 0 ? { from: p.to, to: p.from, amountPaise: -p.amountPaise } : p))
+    .filter((p) => p.amountPaise >= minPaise)
+    .sort((a, b) => b.amountPaise - a.amountPaise);
+}
+
 /** Greedy min-cash-flow: biggest debtor pays biggest creditor until everyone is square. */
 export function simplifyDebts(balances: Record<string, number>, minPaise = 50): Transfer[] {
   const debtors = Object.entries(balances)
@@ -737,7 +764,11 @@ export function simplifyDebts(balances: Record<string, number>, minPaise = 50): 
  */
 export function stillOwed(balances: Record<string, number>, transfers: Transfer[], minPaise = 50): { id: string; amountPaise: number }[] {
   const coming = new Map<string, number>();
-  for (const t of transfers) coming.set(t.to, (coming.get(t.to) ?? 0) + t.amountPaise);
+  for (const t of transfers) {
+    coming.set(t.to, (coming.get(t.to) ?? 0) + t.amountPaise);
+    // On an agency's trip somebody can be owed by one and owe another
+    coming.set(t.from, (coming.get(t.from) ?? 0) - t.amountPaise);
+  }
   return Object.entries(balances)
     .map(([id, b]) => ({ id, amountPaise: Math.round(b - (coming.get(id) ?? 0)) }))
     .filter((x) => x.amountPaise >= minPaise)

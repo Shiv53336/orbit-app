@@ -35,17 +35,20 @@ export function WrapUpCard({ trip, user, onNext }: { trip: Trip; user: AppUser; 
     if (!expenses || !payments || !me) return null;
     return tripCurrencies(expenses, payments)
       .map((c) => {
-        const { balances } = computeLedger(trip.members, expenses, payments, c);
-        return { c, net: balances[me.id] ?? 0, open: Object.values(balances).some((b) => Math.abs(b) >= OWED) };
+        const { balances, transfers } = computeLedger(trip.members, expenses, payments, c, !!trip.agency);
+        const net = balances[me.id] ?? 0;
+        const sum = (l: typeof transfers) => l.reduce((n, t) => n + t.amountPaise, 0);
+        // On an agency's trip somebody can owe the agency and be owed for the tea: two amounts, as Settle up has them
+        const [owed, owe] = trip.agency ? [sum(transfers.filter((t) => t.to === me.id)), sum(transfers.filter((t) => t.from === me.id))] : [Math.max(0, net), Math.max(0, -net)];
+        return { c, owed, owe, open: transfers.length > 0 || Object.values(balances).some((b) => Math.abs(b) >= OWED) };
       });
-  }, [expenses, payments, me, trip.members]);
+  }, [expenses, payments, me, trip.members, trip.agency]);
   // Nothing until it's all here: "All settled" must not flash up over an unpaid balance
   if (step === "closed" || !nets || !photos || !me) return null;
 
   const mark = (to: "video" | "closed") => setPrefs({ wrapUp: { ...getPrefs().wrapUp, [trip.id]: to } });
-  const mine = nets.filter((x) => Math.abs(x.net) >= OWED);
-  const owed = mine.filter((x) => x.net > 0).map((x) => formatMoney(x.net, x.c));
-  const owe = mine.filter((x) => x.net < 0).map((x) => formatMoney(-x.net, x.c));
+  const owed = nets.filter((x) => x.owed >= OWED).map((x) => formatMoney(x.owed, x.c));
+  const owe = nets.filter((x) => x.owe >= OWED).map((x) => formatMoney(x.owe, x.c));
   // The people of an agency's trip are its clients, not this person's own group: nobody comes along to the next one
   const others = trip.agency ? [] : trip.members.filter((m) => m.id !== me.id).map((m) => m.name);
   const says = wrapUp({

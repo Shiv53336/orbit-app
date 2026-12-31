@@ -35,6 +35,12 @@ describe("what somebody owes as the trip ends", () => {
     expect(oweItems({ ...trip, agency: { ownerId: "u-ag", name: "A", leaders: ["u-me"] } }, "u-me", [cost("hotel", "asha", 1_000_000)], [])).toEqual([]);
     expect(oweItems(trip, "u-stranger", [cost("hotel", "asha", 1_000_000)], [])).toEqual([]);
   });
+  it("on an agency's trip, tells each one what they owe to whoever paid for them", () => {
+    const members = [...trip.members, { id: "ag", name: "Desk", userId: "u-ag", color: "indigo", role: "owner" }] as Trip["members"];
+    const costs = [{ ...cost("bus", "ag", 90_000), splitAmong: ["me", "asha", "ag"] }, { ...cost("tea", "asha", 20_000), splitAmong: ["me", "asha"] }];
+    expect(oweItems({ ...trip, members }, "u-me", costs, []).map((i) => i.title)).toEqual(["You owe Desk ₹400"]);
+    expect(oweItems({ ...trip, members, agency: { ownerId: "u-ag", name: "A" } } as Trip, "u-me", costs, []).map((i) => i.title)).toEqual(["You owe Desk ₹300", "You owe Asha ₹100"]);
+  });
   it("keeps currencies apart", () => {
     const items = oweItems(trip, "u-me", [cost("hotel", "asha", 1_000_000), cost("cab", "asha", 4_000, "USD")], []);
     expect(items.map((i) => i.face.owe).sort()).toEqual(["INR", "USD"]);

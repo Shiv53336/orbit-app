@@ -40,6 +40,8 @@ export function Balances({ ledger, cur, onSettle, onCollect, onShare }: { ledger
   const plan = settlePlan(sorted);
   // What I owe stays in view with the names folded away, with its own button
   const rows = sorted.filter((t) => t.from === me.id || plan.rest.includes(t));
+  // Travellers who share costs in many small groups: a long list folds, never what I pay or get myself
+  const rowFold = useFold(trip.agency ? rows.length : 0, "payments", Math.max(5, rows.filter((t) => rank(t) < 2).length));
   // Dozens marked paid in one tap are one line, and are taken back in one
   const paid = batches(done);
   const paidFold = useFold(paid.length, "payments");
@@ -84,7 +86,8 @@ export function Balances({ ledger, cur, onSettle, onCollect, onShare }: { ledger
       ))}
       {(rows.length > 0 || done.length > 0) && (
         <div ref={box} className="mn-box !mt-1">
-          {rows.map(row)}
+          {(rowFold.more ? rows.slice(0, rowFold.shown) : rows).map(row)}
+          {rowFold.more}
           {paid.slice(0, paidFold.shown).map((list) => (list.length > 1 ? <PaidBatch key={list[0].id} list={list} /> : <PaidRow key={list[0].id} p={list[0]} />))}
           {paidFold.more}
         </div>
@@ -121,7 +124,7 @@ export function Balances({ ledger, cur, onSettle, onCollect, onShare }: { ledger
                 </div>
                 <em className={!open ? "mn-nil" : net > 0 ? "mn-pos" : "mn-neg"}>
                   <RollingNumber key={cur} value={Math.abs(net)} format={(v) => fm(Math.round(v))} />
-                  <small>{!net ? "settled" : !open ? "small change" : net > 0 ? (you ? "get back" : "gets back") : you ? "owe" : "owes"}</small>
+                  <small>{!net ? (ledger.transfers.some((t) => t.from === m.id || t.to === m.id) ? "evens out" : "settled") : !open ? "small change" : net > 0 ? (you ? "get back" : "gets back") : you ? "owe" : "owes"}</small>
                 </em>
               </div>
               <div className="mn-dv" aria-hidden>

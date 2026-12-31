@@ -24,7 +24,7 @@ export function oweItems(trip: Trip, userId: UserId, expenses: Expense[], paymen
   const at = dayDate(trip, trip.days.length).getTime();
   const former = formerNames(trip.members, expenses);
   return tripCurrencies(expenses, payments).flatMap((currency: CurrencyCode) =>
-    computeLedger(trip.members, expenses, payments, currency)
+    computeLedger(trip.members, expenses, payments, currency, !!trip.agency)
       .transfers.filter((t) => t.from === me.id)
       .map((t) => {
         const who = memberNow(trip.members, t.to);
