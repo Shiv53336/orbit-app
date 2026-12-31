@@ -34,6 +34,19 @@ export function placeCase(name: string): string {
   return name.replace(/(^|[\s-])([\p{L}\p{M}'’]+)/gu, (all, gap: string, word: string) => (gap && SMALL.has(word) ? all : gap + word[0].toUpperCase() + word.slice(1)));
 }
 
+/**
+ * The place still standing in the search box when somebody goes on: the result of exactly that name, else the words
+ * as they are ("Sint" never becomes a town nobody chose). Null when there is nothing to add: too short to be a place,
+ * or the one that was added last.
+ */
+export function typedPlace<H extends { label: string }>(q: string, hits: H[], last: { name: string } | undefined): { name: string; hit: H | null } | null {
+  const typed = q.trim();
+  const same = (name: string) => name.toLowerCase() === typed.toLowerCase();
+  if (typed.length < 2 || (last && same(last.name))) return null;
+  const hit = hits.find((h) => same(h.label)) ?? null;
+  return { name: hit?.label ?? typed, hit };
+}
+
 /** The country at the end of a search result's second line ("Kyoto Prefecture, Japan" → "Japan"). */
 export const countryOf = (detail: string | undefined): string => (detail ?? "").split(",").pop()!.trim();
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TRIP_IDEAS, autoTripName, calendarMonths, countryOf, daysWithSights, daysWords, lastDay, moveDay, ownSights, placeCase, shareDays, sharedEvenly, shortAbout, sightsLine } from "./newTrip";
+import { TRIP_IDEAS, autoTripName, calendarMonths, countryOf, daysWithSights, daysWords, lastDay, moveDay, ownSights, placeCase, shareDays, sharedEvenly, shortAbout, sightsLine, typedPlace } from "./newTrip";
 import { placeScene } from "./silhouette";
 import type { PlaceStay } from "./destinations";
 
@@ -179,4 +179,19 @@ describe("ideas", () => {
 
 it("names a round trip after the places on it, each once", () => {
   expect(autoTripName([{ name: "Jaipur", detail: "India" }, { name: "Agra", detail: "India" }, { name: "Jaipur", detail: "India" }])).toBe("Jaipur and Agra");
+});
+
+describe("a place that is typed when somebody presses Next", () => {
+  const hits = [{ label: "Sintra Mountains" }, { label: "Sintra" }];
+  it("is the result of that very name, else the words themselves", () => {
+    expect(typedPlace(" sintra ", hits, { name: "Porto" })).toEqual({ name: "Sintra", hit: hits[1] });
+    // Half a word is not the first result
+    expect(typedPlace("Sint", hits, { name: "Porto" })).toEqual({ name: "Sint", hit: null });
+    // Offline, or the first place of all
+    expect(typedPlace("Sintra", [], undefined)).toEqual({ name: "Sintra", hit: null });
+  });
+  it("is not added twice, and a letter is no place", () => {
+    expect(typedPlace("porto", [], { name: "Porto" })).toBeNull();
+    expect([typedPlace("", hits, undefined), typedPlace(" s ", hits, undefined)]).toEqual([null, null]);
+  });
 });

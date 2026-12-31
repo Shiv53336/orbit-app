@@ -30,7 +30,7 @@ import { FullPage } from "./FullPage";
 import { MoreOptions } from "./MoreOptions";
 import { StepSee, type SeePlace } from "./StepSee";
 import { StepWhen } from "./StepWhen";
-import { StepWhere } from "./StepWhere";
+import { StepWhere, type NewPlace } from "./StepWhere";
 import { TripReady } from "./TripReady";
 import { themeOf, useBadgeDraft } from "./badge";
 import { blankTrip, forgetTrip, hasWork, keepTrip, keptKey, keptTrip, sameStart, type TripInMaking } from "./kept";
@@ -230,7 +230,9 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
     ticket.current?.animate?.([{ transform: "none" }, { transform: "translateY(3px)" }, { transform: "none" }], { duration: 200, delay: 220 });
   }, [stays.length]);
 
-  function addPlace(p: Omit<TripPlace, "id" | "days">) {
+  /** Typed in step 1 and not tapped: "Next" takes it along */
+  const waiting = useRef<NewPlace | null>(null);
+  function addPlace(p: NewPlace) {
     setError(null);
     // What was under the finger is somewhere else now
     hush();
@@ -289,6 +291,10 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   }
   function next() {
     if (step === "where") {
+      if (waiting.current) {
+        addPlace(waiting.current);
+        return go("when");
+      }
       if (!stays.length && !name.trim()) return setError("Pick a place first, or give your trip a name.");
       return go("when");
     }
@@ -441,7 +447,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
               You&apos;re offline. You can fill this in now, but the trip can only be made once you&apos;re connected.
             </p>
           )}
-          {step === "where" && <StepWhere stays={stays} placed={stays.map((s, i) => !!(s.coords || spots[i]))} nearby={nearby} arts={scenes.map(sceneFile)} online={online} hint={draft?.hint} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onStartOver={work ? startOver : undefined} />}
+          {step === "where" && <StepWhere stays={stays} placed={stays.map((s, i) => !!(s.coords || spots[i]))} nearby={nearby} arts={scenes.map(sceneFile)} online={online} hint={draft?.hint} waiting={waiting} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onStartOver={work ? startOver : undefined} />}
           {step === "when" && (
             <StepWhen
               range={range}

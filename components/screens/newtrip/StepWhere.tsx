@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PlaceHit } from "@/lib/geo";
 import type { NearPlace } from "@/lib/nearPlaces";
-import { TRIP_IDEAS, countryOf } from "@/lib/newTrip";
+import { TRIP_IDEAS, countryOf, typedPlace } from "@/lib/newTrip";
 import { placeScene, sceneFile } from "@/lib/silhouette";
 import type { LatLng } from "@/lib/types";
 import { byNameHint, usePlaceSearch } from "../../trip/usePlaceSearch";
@@ -15,6 +15,11 @@ import { PicCard, PlaceThumb, SearchFailed } from "./pieces";
 
 /** Countries, states and islands: their middle is a wide area, so the place people go to may stand far from the pin */
 const WIDE = /^(?:boundary:|place:(?:country|state|region|province|county|district|island|archipelago)$)/;
+
+/** A place as step 1 hands it over */
+export type NewPlace = Omit<TripPlace, "id" | "days" | "coords"> & { coords: LatLng | null };
+
+const fromHit = (h: PlaceHit): NewPlace => ({ name: h.label, coords: h.coords, detail: h.detail || undefined, wide: WIDE.test(h.kind ?? "") });
 
 const artOf = (p: { name: string; coords: LatLng | null }) => sceneFile(placeScene(p));
 
@@ -29,6 +34,7 @@ export function StepWhere({
   arts,
   online,
   hint,
+  waiting,
   onAdd,
   onRemove,
   onEarlier,
@@ -44,7 +50,9 @@ export function StepWhere({
   arts: string[];
   online: boolean;
   hint?: string;
-  onAdd: (p: { name: string; coords: LatLng | null; detail?: string; wide?: boolean }) => void;
+  /** Filled in here: the place that is typed but not added yet, for the button that goes on */
+  waiting: RefObject<NewPlace | null>;
+  onAdd: (p: NewPlace) => void;
   onRemove: (id: string) => void;
   onEarlier: (i: number) => void;
   onImport?: () => void;
@@ -62,6 +70,11 @@ export function StepWhere({
   const last = stays[stays.length - 1];
   /** Tapping the place that was added last takes it out again. An earlier one is added once more: a round trip ends where it began. */
   const added = (name: string, coords: LatLng | null) => !!last && isStay(last, name, coords);
+  useEffect(() => {
+    const p = typedPlace(q, hits, last);
+    waiting.current = p && (p.hit ? fromHit(p.hit) : { name: p.name, coords: null });
+    return () => void (waiting.current = null);
+  });
   const addWord = (name: string, coords: LatLng | null) => (added(name, coords) ? "Added" : stays.some((s) => isStay(s, name, coords)) ? "Add again" : "Add");
 
   /** Adds or takes out what was tapped, and brings the ticket back into view: that is where it lands */
@@ -74,7 +87,7 @@ export function StepWhere({
     field.current?.blur();
     requestAnimationFrame(() => route.current?.focus({ preventScroll: true }));
   }
-  const pickHit = (h: PlaceHit, byKey = false) => choose({ name: h.label, coords: h.coords, detail: h.detail || undefined, wide: WIDE.test(h.kind ?? "") }, byKey);
+  const pickHit = (h: PlaceHit, byKey = false) => choose(fromHit(h), byKey);
 
   return (
     <>
