@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildMarkers, type MapDay } from "./mapMarkers";
 import { addPlaces, arrangePlaces, nearestOrder, slotTime } from "./arrange";
-import { MAX_SIGHTS, cachedPlace, fetchPlace, fetchSights, findPlace, halfName, forgetPlaces, pickPage, placeKey, placeQueries, plainText, rankSights, rememberPlace, type WikiPlace } from "./wikiPlaces";
+import { MAX_SIGHTS, cachedPlace, fetchPlace, fetchSights, findPlace, halfName, isEvent, forgetPlaces, pickPage, placeKey, placeQueries, plainText, rankSights, rememberPlace, type WikiPlace } from "./wikiPlaces";
 
 const VARANASI = { lat: 25.3176, lng: 82.9739 };
 const page = (title: string, lat: number | null, lon: number | null, index = 1) => ({ title, index, ...(lat === null ? {} : { coordinates: [{ lat, lon: lon! }] }) });
@@ -206,6 +206,65 @@ describe("places to see near a destination", () => {
     const page = (title: string, description?: string) => ({ title, description, coordinates: at });
     const list = [page("India", "Country in South Asia"), page("Tirupati Urban mandal", "Mandal in Andhra Pradesh, India"), page("Andhra Pradesh", "State in southern India"), page("Jhangirpur"), page("Padmavathi Temple", "Temple in Tirupati Rural mandal, India"), page("Chandragiri Fort"), page("Point Lobos", "State park in California")];
     expect(rankSights(list, "Tirupati").map((p) => p.title)).toEqual(["Padmavathi Temple", "Chandragiri Fort", "Point Lobos"]);
+  });
+
+  it("never offers something that happened, by its name or by the line about it", () => {
+    const events: [string, string][] = [
+      ["Pan Am Flight 812", "1974 aviation accident"],
+      ["Garuda Indonesia Flight 200", ""],
+      ["2002 Bali bombings", "Terrorist attack in Indonesia"],
+      ["2022 G20 Bali summit", "17th meeting of the G20"],
+      ["Merpati 6715", "Aircraft that crashed in 1995"],
+      ["Bhopal disaster", "Industrial disaster in India"],
+      ["Attack on Pearl Harbor", "1941 surprise attack by Japan"],
+      ["Akshardham Temple attack", "2002 attack in Gandhinagar, India"],
+      ["Al-Askari", "Series of bombings in Iraq"],
+      ["Jallianwala Bagh massacre", "1919 massacre in Amritsar"],
+      ["Battle of Gettysburg", "1863 battle of the American Civil War"],
+      ["Siege of Lucknow", ""],
+      ["Fall of Saigon", "End of the Vietnam War"],
+      ["Murder of a banker", "Unsolved murder in Rome"],
+      ["Great Fire", "1666 fire in London, England"],
+      ["Station nightclub fire", ""],
+      ["Lombok quake", "Earthquake in Indonesia"],
+      ["Krakatoa 1883", "Volcanic eruption and tsunami"],
+      ["Bank job", "Robbery in Glasgow"],
+      ["Ubud Writers Festival", "Annual literary festival in Bali"],
+      ["Island Grand Prix", "Motorcycle race"],
+      ["Beach Games", "Multi-sport event"],
+    ];
+    expect(events.filter(([t, d]) => !isEvent(t, d))).toEqual([]);
+    const pages = events.map(([title, description], i) => sight(i + 1, title, description, 9000, i));
+    expect(rankSights([...pages, sight(99, "Uluwatu Temple", "Hindu temple in Bali, Indonesia", 10, 99)], "Bali").map((p) => p.title)).toEqual(["Uluwatu Temple"]);
+  });
+
+  it("keeps what people go to see where it happened, and every other sight", () => {
+    const sights: [string, string][] = [
+      ["Bali Bombing Memorial", "Memorial in Kuta for the victims of the 2002 bombings"],
+      ["Hiroshima Peace Memorial", "Memorial to the atomic bombing in Hiroshima, Japan"],
+      ["National September 11 Memorial & Museum", "Memorial and museum in New York City"],
+      ["Gettysburg Battlefield", "Area of the July 1863 military engagements"],
+      ["Little Bighorn Battlefield National Monument", "National monument in Montana"],
+      ["Battle of Britain Bunker", "Underground operations room in Uxbridge"],
+      ["Battle Abbey", "Ruined abbey in East Sussex"],
+      ["1971 War Museum", ""],
+      ["Jallianwala Bagh", "Historic garden and memorial in Amritsar, India"],
+      ["USS Arizona Memorial", "Memorial at Pearl Harbor"],
+      ["USAT Liberty", "Cargo ship and dive site in Bali, wreck that sank in 1963"],
+      ["Kanchanaburi War Cemetery", "War cemetery in Thailand"],
+      ["Tuol Sleng Genocide Museum", "Museum of the genocide in Phnom Penh"],
+      ["Gateway of India", "Monument in Mumbai built to mark a royal visit"],
+      ["Yanar Dag", "Natural gas fire which blazes on a hillside"],
+      ["Ateshgah", "Fire temple in Baku"],
+      ["Royal Festival Hall", "Concert hall in London"],
+      ["Mount Batur", "Active volcano known for the eruption of 1963"],
+      ["India Gate", "War memorial in New Delhi, India"],
+      ["Plaza de la Revolución", "Square in Havana, Cuba"],
+      ["Crash Boat Beach", "Beach in Aguadilla"],
+      ["Checkpoint Charlie", "Cold War crossing point in Berlin"],
+      ["Tanah Lot", "Rock formation and Hindu temple in Bali"],
+    ];
+    expect(sights.filter(([t, d]) => isEvent(t, d))).toEqual([]);
   });
 
   it("keeps the nearest first when Wikipedia sends no read counts, and caps the list", () => {

@@ -152,8 +152,34 @@ const NOT_A_SIGHT =
 const AN_AREA = /^(?:[\p{L}-]+ ){0,3}?(?:country|sovereign state|state|nation|province|region|mandal|mandalam|territory|continent|subcontinent|county|prefecture|governorate|municipality|commune|parish|canton|oblast|voivodeship|borough|arrondissement|administrative division|panchayat|metropolis|megacity|settlement)(?: (?:in|of|on|and|comprising|located)\b|$)/iu;
 const AREA_NAME = /\b(?:mandal|mandalam|taluka?|tehsil|urban area|metropolitan area)$/i;
 
-/** Things that happened somewhere have a pin on the map too, and most of them no picture, which used to keep them out */
-const AN_EVENT = /^\d{4}\b|\b(?:bombings?|shootings?|massacre|riots?|crash|collision|stampede|murders?|attacks?|assassination)\b/i;
+/** Things that happen, or happened, as the thing a name or a line is about: "1974 aviation accident", "Battle of Plassey" */
+const HAPPENS =
+  /(?:^|\s)(?:accident|incident|disaster|catastrophe|tragedy|crash|crashes|collision|derailment|hijacking|shootdown|sinking|capsizing|collapse|stampede|crush|explosion|blast|eruption|earthquake|tsunami|flood|flooding|cyclone|typhoon|hurricane|tornado|storm|landslide|mudslide|avalanche|drought|famine|epidemic|pandemic|outbreak|(?:\d{4}|nightclub|building|hotel|factory|theat(?:er|re)|cinema|train|hospital|school|forest|wild|bush|house|mall) ?fire|wildfire|bombing|shooting|stabbing|massacre|genocide|pogrom|lynching|murder|homicide|killing|manslaughter|suicide|assassination|execution|kidnapping|abduction|disappearance|robbery|heist|theft|arson|rape|assault|attack|(?:murder|criminal|crime|court|legal|rape|kidnapping) case|crime|scandal|trials|riot|unrest|protest|demonstration|uprising|rebellion|revolt|mutiny|insurrection|coup|coup d'etat|revolution|war|battle|siege|raid|skirmish|conflict|invasion|event|festival|carnival|marathon|tournament|championship|competition|summit|conference|grand prix|(?:olympic|asian|commonwealth|national|beach) games|deaths?)s?$/;
+/** The same, but only in the line about it: as a part of a name these are places too ("Mill Race") */
+const HAPPENS_IN_LINE = /(?:^|\s)(?:race|fair|parade|march|strike|concert|campaign|operation)s?$/;
+/** "Fall of Saigon" */
+const HAPPENED_TO = /^(?:the )?(?:fall|capture|liberation|sack|burning|annexation) of\b/;
+/** A flight or a ship that is known for how it ended */
+const LOST = /\b(?:crashed|derailed|capsized|sank|hijacked|shot down)\b/;
+/** What is put up, or kept, where something happened: people do go and see it */
+const REMEMBERS = /\b(?:memorial|monument|museum|battlefield|cenotaph|cemetery|graves?|ossuary|bunker|historic(?:al)? (?:site|park|place)|military park|visitor cent(?:er|re)|wreck|shipwreck|dive site)\b/;
+/** Where the first few words of a name or a line end, and with them what it is: "Terrorist attack | in India", "Memorial | for the victims of the bombing" */
+const AFTER_IT = /[,;:(–—]|\s(?:in|of|on|at|near|by|for|from|to|over|off|under|during|between|against|after|before|following|with|and|or|as|that|which|who|where|when|is|was|involving|causing|caused|committed|carried|held|killing|commemorating|marking|dedicated|honou?ring|located|aboard)\b/;
+const itself = (text: string) => text.split(AFTER_IT)[0].trim();
+
+/**
+ * Something that happened there, not a place to go to. Its article has a pin on the map like any other: a plane crash
+ * of 1974 was the first sight of Bali. The line about it says so best ("1974 aviation accident"), then its name. The
+ * memorial, the museum and the battlefield stay.
+ */
+export function isEvent(title: string, about = ""): boolean {
+  const line = plain(about).replace(/^(?:an? |the )?(?:series|string|wave|set|pair|part|one) of (?:the |an? )?/, "");
+  const name = plain(title);
+  const what = itself(line);
+  if (HAPPENS.test(what) || HAPPENS_IN_LINE.test(what)) return true;
+  if (REMEMBERS.test(what) || REMEMBERS.test(name)) return false;
+  return (LOST.test(line) && !REMEMBERS.test(line)) || HAPPENS.test(itself(name)) || HAPPENED_TO.test(name) || /^\d{4}\b|\bflight \d+/.test(name);
+}
 
 /**
  * The places a visitor would pick, best known first: nearby articles that have
@@ -167,7 +193,7 @@ export function rankSights(pages: WikiPage[], destination: string): WikiPage[] {
   return pages
     .filter((p) => {
       if (!p.title || !placeAt(p)) return false;
-      if (p.title.toLowerCase() === dest || /^(?:list|timeline|history|geography|economy|demographics|culture|transport) of\b/i.test(p.title) || AN_EVENT.test(p.title)) return false;
+      if (p.title.toLowerCase() === dest || /^(?:list|timeline|history|geography|economy|demographics|culture|transport) of\b/i.test(p.title) || isEvent(p.title, p.description)) return false;
       if (AREA_NAME.test(p.title) || AN_AREA.test((p.description ?? "").trim())) return false;
       // A bare name says nothing to pick it by ("Jhangirpur"), unless the name itself does ("Red Fort")
       if (!p.description?.trim() && stopKind({ name: p.title }) === "own-stop") return false;
