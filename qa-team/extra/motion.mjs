@@ -1,0 +1,36 @@
+const T = "#trip-desert", STOP = "^11:30.*Pushkar";
+/** Start the app again and wait until the welcome's canvas is there, so a time counts from the first moment of the opening */
+const opening = async (h, sel = "canvas.ij-world") => { await h.page.reload({ waitUntil: "commit" }); await h.page.waitForFunction((s) => !!document.querySelector(s), sel, { timeout: 15000, polling: 20 }); await h.mark("opening starts"); };
+const tapSky = async (h) => { await h.mark("tap the sky"); await h.page.touchscreen.tap(180, 300); };
+/** The welcome's pictures come `ms` late, or never (ms = 0) */
+const late = (h, ms) => h.page.route(/\/welcome\/.*\.webp/, async (r) => { if (!ms) return r.abort(); await new Promise((q) => setTimeout(q, ms)); await r.continue().catch(() => {}); });
+/** Where the starting mark is and how far it has turned, every frame */
+const watchMark = (h) => h.page.addInitScript(() => { window.__mark = []; const go = (t) => { const s = document.querySelector('[aria-label="Orbit is starting"] svg'), g = s?.querySelector("g g"), r = s?.getBoundingClientRect(), w = document.querySelector("canvas.ij-world"); window.__mark.push([Math.round(t), r ? Math.round(r.top + r.height / 2) : null, r ? Math.round(r.width) : null, g ? getComputedStyle(g).transform : null, !!w]); if (window.__mark.length < 900) requestAnimationFrame(go); }; requestAnimationFrame(go); });
+const spot = async (h, x) => { const b = await h.page.evaluate((x) => { const e = window.__qa.find(x, 0, true); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.left + 60, r.top + r.height / 2]; }, x); return Array.isArray(b) ? b : [100, 300]; };
+const finger = (h, type, x, y) => h.cdp.send("Input.dispatchTouchEvent", { type, touchPoints: /End|Cancel/.test(type) ? [] : [{ x, y }] });
+const slide = async (h, b, far) => { await finger(h, "touchStart", b[0], b[1]); for (let i = 1; i <= far / 10; i++) { await finger(h, "touchMove", b[0] + i * 10, b[1]); await h.wait(16); } };
+const pressed = (h) => h.eval(() => window.__qa.all().filter((e) => /^Mark .* done/.test(window.__qa.label(e))).map((e) => [window.__qa.label(e), e.getAttribute("aria-pressed")]));
+/** Where a stop's row stands in every frame while it is ticked */
+const tick = (id, w, z) => ({ id, world: "desert", hash: T, w, h: w === 320 ? 600 : 780, z, reduce: false, go: async (h) => {
+  await h.eval(() => { const e = window.__qa.find("^11:30.*Pushkar", 0, true); e.scrollIntoView({ block: "center" }); }); await h.wait(700); await h.shot("before");
+  await h.eval(() => { window.__row = []; let e = window.__qa.find("^11:30.*Pushkar", 0, true); const go = (t) => { if (!e.isConnected) e = window.__qa.find("^11:30.*Pushkar", 0, true) ?? e; window.__row.push([Math.round(t), +e.getBoundingClientRect().top.toFixed(1)]); if (window.__row.length < 240) requestAnimationFrame(go); }; requestAnimationFrame(go); });
+  await h.press("Mark Pushkar Lake done", 0, false, 2200); await h.shot("after"); h.data("row", await h.eval(() => window.__row)); h.data("pressed", await pressed(h)); } });
+
+export const EXTRA = [
+  { id: "motion-swipe-broken", world: "desert", hash: T, reduce: false, go: async (h) => {
+    await h.wait(1800); const b = await spot(h, STOP); await h.wait(400); h.data("0", await pressed(h));
+    await slide(h, b, 200); await h.shot("1-held"); await finger(h, "touchCancel"); await h.wait(1500); await h.shot("2-broken-off"); h.data("1", await pressed(h));
+    const c = await spot(h, STOP); await h.wait(300); await slide(h, c, 200); await finger(h, "touchEnd"); await h.wait(1800); await h.shot("3-let-go"); h.data("2", await pressed(h)); } },
+  tick("motion-tick-320", 320, 1), tick("motion-tick-320big", 320, 1.3), tick("motion-tick-320huge", 320, 2), tick("motion-tick-360", 360, 1),
+  { id: "motion-look-guide", world: "first", go: async (h) => { await h.wait(1500); await h.tap("Get started", 0, false, 1500); await h.tap("I run an agency", 0, false, 2500); await h.shot(); } },
+  { id: "motion-splash", site: true, world: "first", film: true, settle: 0, go: async (h) => { await watchMark(h); await h.page.route(/\.js(\?|$)/, async (r) => { await new Promise((q) => setTimeout(q, 1500)); await r.continue().catch(() => {}); }); await h.page.reload({ waitUntil: "commit" }); await h.wait(7000); h.data("mark", await h.eval(() => window.__mark)); } },
+  { id: "motion-splash-less", site: true, world: "first", film: true, reduce: true, settle: 0, go: async (h) => { await watchMark(h); await h.page.route(/\.js(\?|$)/, async (r) => { await new Promise((q) => setTimeout(q, 1500)); await r.continue().catch(() => {}); }); await h.page.reload({ waitUntil: "commit" }); await h.wait(4500); h.data("mark", await h.eval(() => window.__mark)); } },
+  { id: "motion-early-tap", world: "first", film: true, settle: 0, go: async (h) => { await opening(h); await h.wait(300); await tapSky(h); await h.wait(2800); await opening(h); await h.wait(1500); await tapSky(h); await h.wait(2800); } },
+  { id: "motion-late-art", world: "first", film: true, settle: 0, go: async (h) => { await late(h, 6000); await opening(h); await h.wait(8500); await opening(h); await h.wait(1200); await tapSky(h); await h.wait(6500); } },
+  { id: "motion-no-art", world: "first", film: true, settle: 0, go: async (h) => { await late(h, 0); await opening(h); await h.wait(6000); await h.press("Get started", 0, false, 5500); } },
+  { id: "motion-quick-taps", world: "first", film: true, go: async (h) => { await h.wait(4500); await h.press("Get started", 0, false, 3000); const go = async (l, gap) => { for (const x of l) await h.press(x, 0, false, gap); await h.wait(4200); }; const A = "I run an agency", B = "I'm travelling"; await go([A, B, A], 450); await go([B, A, B], 450); await go([A, B], 90); } },
+  { id: "motion-pages", world: "desert", hash: "#orbits", film: true, go: async (h) => { await h.press("New trip", 0, false, 1200); await h.press("^(Back|Close|Cancel)", 0, true, 1000); await h.press("Notifications", 0, false, 1000); await h.press("Back to Home", 0, false, 1000); await h.press("Open Desert week", 0, false, 1800); await h.press("Trip info for", 0, false, 1100); await h.press("Invite", 0, false, 1100); await h.press("^(Back|Close)", 0, true, 1000); await h.scroll(400); await h.wait(300); await h.press("Delete trip", 0, false, 1100); await h.press("^(Keep|Cancel|Close|No)", 0, true, 1000); await h.press("^Back$", 0, true, 1100); } },
+  { id: "motion-agency", world: "agency", hash: "#trip-varan-manage", film: true, go: async (h) => { await h.press("Travellers", 0, false, 1200); await h.press("^(Back|Close)", 0, true, 1100); await h.press("Payments", 0, false, 1200); await h.press("^(Back|Close)", 0, true, 1100); } },
+  { id: "motion-settle-early", world: "desert", hash: `${T}-expenses`, w: 780, h: 360, film: true, go: async (h) => { await h.press("Settle up", 0, false, 900); await h.press("Close", 0, false, 1600); await h.press("Settle up", 0, false, 4500); await h.press("Close", 0, false, 1200); } },
+  { id: "motion-look-rest", world: "first", film: true, settle: 0, go: async (h) => { await h.wait(44000); await h.mark("touch it again"); await h.page.touchscreen.tap(180, 330); await h.wait(3500); } },
+];
