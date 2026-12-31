@@ -1,8 +1,9 @@
 /**
  * Draws five of Orbit's big scenes (public/art/<scene>.jpg, picked by lib/silhouette.ts): a city with an iron tower,
  * one with a clock tower, one of canals and one under a castle (before them every European city had the same old
- * town), and the temple ruins, which were a smaller file than the rest and looked soft on a phone.
- * Same size, sky, sun, water and colours as the other scenes. Run: node scripts/draw-covers.mjs [folder]
+ * town), and the temple ruins, which were a smaller file than the rest and looked soft on a phone. Then two for the
+ * world outside India, each with its small picture for a stop: a lake with no houseboat, and stone steps in a forest.
+ * Same size, sky, sun, water and colours as the other scenes. Run: node scripts/draw-covers.mjs [folder] [only these, by name]
  * All scenes are saved 1290 px wide: at 860 a phone of today had to stretch them, and their edges went soft. The ones
  * that were drawn elsewhere are brought up to that size here, with their edges made crisp again.
  */
@@ -11,6 +12,7 @@ import sharp from "sharp";
 const W = 860;
 const H = 800;
 const out = process.argv[2] ?? "public/art";
+const only = process.argv.slice(3);
 
 /** Numbers that look random and are the same on every run */
 function dice(seed) {
@@ -41,7 +43,7 @@ function birds(list) {
 }
 
 /** The whole picture: a sky, a sun, what stands on the bank, and all of it once more in the water */
-function scene({ seed, sky, sun, water = 545, back = "", land, front = "", boats = "", lights = [] }) {
+function scene({ seed, sky, sun, water = 545, back = "", land, front = "", boats = "", lights = [], more = "", still = "#d79c86" }) {
   const roll = dice(seed);
   const [sx, sy] = sun;
   const glints = Array.from({ length: 46 }, () => {
@@ -51,7 +53,7 @@ function scene({ seed, sky, sun, water = 545, back = "", land, front = "", boats
     return `<rect x="${r(sx + (roll() - 0.5) * 2 * spread - w / 2)}" y="${r(y)}" width="${r(w)}" height="${r(1.2 + roll() * 1.2)}" rx="1" fill="#ffe6b4" opacity="${r(0.35 + roll() * 0.5)}"/>`;
   }).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <defs>${DEFS.replace("SEED", String(seed))}${grad("skyfill", sky)}
+  <defs>${DEFS.replace("SEED", String(seed))}${grad("skyfill", sky)}${more}
     <clipPath id="under"><rect y="${water}" width="${W}" height="${H - water}"/></clipPath>
     <g id="land">${back}${land}</g></defs>
   <rect width="${W}" height="${H}" fill="url(#skyfill)"/>
@@ -60,7 +62,7 @@ function scene({ seed, sky, sun, water = 545, back = "", land, front = "", boats
   <circle cx="${sx}" cy="${sy}" r="39" fill="#fffbea"/>
   <use xlink:href="#land"/>
   <g clip-path="url(#under)">
-    <rect y="${water}" width="${W}" height="${H - water}" fill="#d79c86"/>
+    <rect y="${water}" width="${W}" height="${H - water}" fill="${still}"/>
     <g filter="url(#ripple)"><g transform="translate(0 ${water * 2}) scale(1 -1)" opacity=".62"><rect y="${water - 260}" width="${W}" height="260" fill="#8b86a8" opacity=".5"/><use xlink:href="#land"/></g></g>
     ${glints}
     <rect y="${water}" width="${W}" height="${H - water}" fill="url(#deep)"/>
@@ -335,12 +337,145 @@ function ruins() {
 </svg>`;
 }
 
-for (const [name, draw] of Object.entries({ tower, clock, canal, castle, ruins })) {
+/** Hills one behind the other: points along a ridge, joined by soft curves */
+function ridge(points, foot, fill, more = "") {
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  let d = `M${points[0].map(r).join(" ")}`;
+  for (let i = 1; i < points.length - 1; i++) d += `Q${points[i].map(r).join(" ")} ${mid(points[i], points[i + 1]).map(r).join(" ")}`;
+  return `<path d="${d}L${points.at(-1).map(r).join(" ")}V${foot}H${r(points[0][0])}z" fill="${fill}"${more}/>`;
+}
+/** The same ridge, with small rises between the points so it looks like land and not like a wave */
+function land(roll, points, foot, fill, rough = 9, more = "") {
+  const out = [];
+  points.forEach((p, i) => {
+    out.push(p);
+    const q = points[i + 1];
+    if (q) for (const t of [0.33, 0.66]) out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t + (roll() - 0.5) * 2 * rough]);
+  });
+  return ridge(out, foot, fill, more);
+}
+/** A fir: three skirts on a short trunk */
+const fir = (x, y, h, fill) => {
+  const w = h * 0.36;
+  return `<path d="M${r(x)} ${r(y - h)}L${r(x + w * 0.34)} ${r(y - h * 0.6)}H${r(x + w * 0.18)}L${r(x + w * 0.46)} ${r(y - h * 0.33)}H${r(x + w * 0.24)}L${r(x + w * 0.58)} ${r(y - h * 0.06)}H${r(x + w * 0.08)}V${r(y)}H${r(x - w * 0.08)}V${r(y - h * 0.06)}H${r(x - w * 0.58)}L${r(x - w * 0.24)} ${r(y - h * 0.33)}H${r(x - w * 0.46)}L${r(x - w * 0.18)} ${r(y - h * 0.6)}H${r(x - w * 0.34)}z" fill="${fill}"/>`;
+};
+
+// ---------- A quiet lake under mountains, anywhere in the world: no boat, no flowers ----------
+function lake2() {
+  const roll = dice(83);
+  const shore = 490;
+  const firs = (from, to, step, h, fill, y = shore) => {
+    let s = "";
+    for (let x = from; x < to; x += step * (0.6 + roll() * 0.8)) s += fir(x, y + 1, h * (0.62 + roll() * 0.6), fill);
+    return s;
+  };
+  const mountains = `
+    ${land(roll, [[-20, 340], [52, 322], [112, 276], [160, 252], [214, 290], [282, 340], [356, 362], [440, 326], [500, 270], [552, 226], [596, 262], [652, 300], [716, 276], [776, 306], [880, 346]], shore, "url(#far)", 9)}
+    ${land(roll, [[-20, 372], [60, 392], [150, 410], [262, 424], [360, 402], [470, 432], [600, 398], [706, 344], [790, 372], [880, 340]], shore, "url(#middle)", 7)}
+    <rect y="410" width="${W}" height="80" fill="url(#mist)"/>
+    ${land(roll, [[-20, 392], [52, 372], [128, 408], [214, 452], [310, 484], [372, 492]], shore, "url(#near)", 6)}
+    ${land(roll, [[520, 492], [612, 472], [700, 452], [790, 424], [880, 400]], shore, "url(#near)", 5)}
+    ${firs(-6, 236, 15, 58, "#2f6a68")}${firs(236, 330, 13, 34, "#3c7674")}${firs(566, 690, 13, 34, "#3c7674")}${firs(690, 870, 15, 60, "#2f6a68")}
+    ${firs(-8, 118, 21, 92, "#1f4f56")}${firs(764, 872, 21, 96, "#1f4f56")}
+    <rect y="${shore - 3}" width="${W}" height="3" fill="#fff0cf" opacity=".8"/>`;
+  const stone = (x, y, w, h) => `<path d="M${r(x - w / 2)} ${y}Q${r(x - w * 0.46)} ${r(y - h * 0.8)} ${r(x - w * 0.08)} ${r(y - h)}T${r(x + w / 2)} ${y}z" fill="url(#pebble)"/><path d="M${r(x - w * 0.36)} ${r(y - h * 0.62)}Q${r(x - w * 0.22)} ${r(y - h * 0.98)} ${r(x + w * 0.04)} ${r(y - h * 0.97)}" fill="none" stroke="#ffe2b8" stroke-opacity=".5" stroke-width="2.500" stroke-linecap="round"/><rect x="${r(x - w * 0.56)}" y="${y - 1}" width="${r(w * 1.12)}" height="2" rx="1" fill="#ffe6b4" opacity=".35"/>`;
+  const reed = (x, y, h) => `<path d="M${x} ${y}q${r(3 + roll() * 5)} ${r(-h * 0.6)} ${r(1 + roll() * 9)} ${-h}" fill="none" stroke="#16364a" stroke-width="3" stroke-linecap="round"/>`;
+  const bank = `<path d="M-10 806V716Q70 700 150 726T320 784L352 806z" fill="#12263f"/><path d="M870 806V742Q800 734 744 758T640 806z" fill="#12263f"/>${Array.from({ length: 13 }, (_, i) => reed(6 + i * 13 + roll() * 6, 736 + i * 2, 44 + roll() * 58)).join("")}${Array.from({ length: 8 }, (_, i) => reed(772 + i * 12 + roll() * 6, 768 - i * 2, 40 + roll() * 50)).join("")}`;
+  return scene({
+    seed: 83,
+    sky: [[0, "#25477f"], [0.18, "#5b86b2"], [0.3, "#b3c0c4"], [0.4, "#f6cfa6"], [0.5, "#fdbf8c"], [1, "#fdbf8c"]],
+    sun: [398, 322],
+    water: shore,
+    still: "#93a6bd",
+    land: mountains,
+    front: `<rect y="${shore}" width="${W}" height="${H - shore}" fill="#2c62a0" opacity=".17"/>${stone(300, 752, 92, 24)}${stone(366, 768, 54, 15)}${bank}${birds([[236, 150, 1], [268, 136, 0.7], [610, 166, 0.9], [640, 154, 0.65]])}`,
+    more: `${grad("far", [[0, "#9193b0"], [1, "#d3bcb4"]])}${grad("middle", [[0, "#6d7fa0"], [1, "#9aa0b0"]])}${grad("near", [[0, "#467a8c"], [1, "#6d99a0"]])}${grad("mist", [[0, "#ffe3c0", 0], [0.8, "#ffe3c0", 0.4], [1, "#ffe3c0", 0.55]])}${grad("pebble", [[0, "#5f7193"], [1, "#1b2f54"]])}`,
+  });
+}
+
+// ---------- Old stone steps in a forest: as true for the Maya cities as for those of the Khmer ----------
+function ruins2() {
+  const roll = dice(57);
+  const cx = 470;
+  const foot = 520;
+  // A tree of the forest: a round crown made of a few leafy heaps, light on the side of the sun
+  const crown = (x, y, k, dark, light, trunk = 0) => {
+    const heaps = [[0, 2, 36], [-30, 14, 25], [30, 13, 26], [-17, -18, 26], [17, -20, 25], [-42, 26, 15], [44, 26, 15]];
+    const sunny = [[-14, -20, 19], [-30, 6, 15], [4, -26, 15], [-8, -4, 14]];
+    const all = (list, fill) => list.map(([dx, dy, q]) => `<circle cx="${r(x + dx * k)}" cy="${r(y + dy * k)}" r="${r(q * k)}" fill="${fill}"/>`).join("");
+    return `${trunk ? `<path d="M${r(x - 6 * k)} ${r(y + trunk)}Q${r(x - 1 * k)} ${r(y + trunk * 0.5)} ${r(x - 3 * k)} ${r(y)}h${r(7 * k)}Q${r(x + 3 * k)} ${r(y + trunk * 0.5)} ${r(x + 8 * k)} ${r(y + trunk)}z" fill="#4b3b3e"/>` : ""}${all(heaps, dark)}${all(sunny, light)}`;
+  };
+  const forest = (y, k, dark, light, step, from = -10, to = W + 10) => {
+    let s = "";
+    for (let x = from; x < to; x += step * (0.75 + roll() * 0.5)) s += crown(x, y + roll() * 22 - 11, k * (0.8 + roll() * 0.45), dark, light);
+    return s;
+  };
+  // Six broad steps, each a little narrower, with a stair up the middle and a small stone room on top
+  const tiers = 6;
+  const rise = 38;
+  const half = (i) => 186 - i * 23;
+  let steps = "";
+  for (let i = 0; i < tiers; i++) {
+    const [y, a] = [foot - i * rise, half(i)];
+    steps += `<path d="M${cx - a} ${y}L${cx - a + 8} ${y - rise}H${cx + a - 8}L${cx + a} ${y}z" fill="url(#block)"/><path d="M${cx + a * 0.42} ${y}V${y - rise}H${cx + a - 8}L${cx + a} ${y}z" fill="#4a3340" opacity=".2"/>`;
+    for (let k = 0; k < 9 - i; k++) steps += `<rect x="${r(cx - a + 14 + roll() * (2 * a - 50))}" y="${r(y - rise + 13 + roll() * 15)}" width="${r(12 + roll() * 12)}" height="3" rx="1.500" fill="#6b4a4a" opacity=".32"/>`;
+    steps += `<rect x="${cx - a + 3}" y="${y - rise - 2}" width="${2 * a - 6}" height="7" rx="2" fill="#f3d3a2"/><rect x="${cx - a + 9}" y="${y - rise + 5}" width="${2 * a - 18}" height="3" fill="#5b3a40" opacity=".35"/>`;
+  }
+  const top = foot - tiers * rise;
+  const flights = Array.from({ length: 27 }, (_, i) => { const y = foot + 6 - (i * (tiers * rise + 6)) / 27; const w = 41 - i * 0.62; return `<rect x="${r(cx - w)}" y="${r(y - 8.700)}" width="${r(2 * w)}" height="8.900" fill="${i % 2 ? "#d79f70" : "#cd9267"}"/><rect x="${r(cx - w)}" y="${r(y - 8.700)}" width="${r(2 * w)}" height="2.400" fill="#ffe2b4" opacity=".85"/>`; }).join("");
+  const rail = (s) => `<path d="M${cx + s * 41} ${foot + 6}L${cx + s * 24} ${top - 2}h${s * 9}L${cx + s * 54} ${foot + 6}z" fill="${s < 0 ? "#edc08d" : "#a9714f"}"/>`;
+  const room = `<rect x="${cx - 50}" y="${top - 46}" width="100" height="46" fill="url(#block)"/><rect x="${cx + 18}" y="${top - 46}" width="32" height="46" fill="#4a3340" opacity=".2"/><rect x="${cx - 57}" y="${top - 53}" width="114" height="8" rx="2" fill="#f3d3a2"/><path d="M${cx - 42} ${top - 53}l7 -17h70l7 17z" fill="url(#block)"/><rect x="${cx - 38}" y="${top - 74}" width="76" height="6" rx="2" fill="#f3d3a2"/><path d="M${cx - 26} ${top - 74}l6 -15h40l6 15z" fill="#c78b60"/><rect x="${cx - 22}" y="${top - 92}" width="44" height="5" rx="2" fill="#f3d3a2"/>${[-34, 0, 34].map((d) => `<rect x="${cx + d - (d ? 7 : 10)}" y="${top - (d ? 31 : 35)}" width="${d ? 14 : 20}" height="${d ? 31 : 35}" fill="#3b2430"/><rect x="${cx + d - (d ? 9 : 13)}" y="${top - (d ? 35 : 39)}" width="${d ? 18 : 26}" height="5" rx="1" fill="#f3d3a2"/>`).join("")}`;
+  // The forest is taking the stones back
+  const green = [[0, -146, 52], [1, 122, 44], [2, -104, 38], [3, 84, 32], [4, -66, 26]].map(([i, dx, w]) => {
+    const [x, y] = [cx + dx - w / 2, foot - (i + 1) * rise + 2];
+    return `<path d="M${x} ${y}q${r(w * 0.06)} -9 ${r(w * 0.3)} -8q${r(w * 0.2)} -7 ${r(w * 0.4)} -1q${r(w * 0.24)} 0 ${r(w * 0.3)} 9z" fill="#6b945a"/>${Array.from({ length: Math.round(w / 6) }, (_, k) => `<path d="M${r(x + 3 + k * 6)} ${y - 1}v${r(2 + roll() ** 2 * 17)}" stroke="#6b945a" stroke-width="5" stroke-linecap="round"/>`).join("")}`;
+  }).join("");
+  const block = (x, y, w, h, tilt = 0) => `<g transform="rotate(${tilt} ${x} ${y})"><rect x="${x}" y="${y - h}" width="${w}" height="${h}" rx="2" fill="url(#block)"/><rect x="${x}" y="${y - h}" width="${w}" height="4" rx="2" fill="#f3d3a2"/></g>`;
+  const leaf = (x, y, l, a, c) => `<path d="M0 0Q${r(l * 0.45)} ${r(-l * 0.2)} ${r(l)} 0Q${r(l * 0.45)} ${r(l * 0.13)} 0 0z" fill="${c}" transform="translate(${x} ${y}) rotate(${a})"/>`;
+  const fern = (x, y, l, from, to, c) => Array.from({ length: 8 }, (_, i) => leaf(x, y, l * (0.72 + roll() * 0.4), from + ((to - from) * i) / 7, c)).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>${DEFS.replace("SEED", "52")}
+    ${grad("skyfill", [[0, "#2f5f74"], [0.24, "#7fa89a"], [0.42, "#e2d0a0"], [0.56, "#f8dba6"], [1, "#f8dba6"]])}
+    ${grad("block", [[0, "#dfa878"], [1, "#b67a55"]])}
+    ${grad("grass", [[0, "#93a862"], [1, "#4d7352"]])}
+    ${grad("mist", [[0, "#ffe9c0", 0], [0.6, "#ffe9c0", 0.5], [1, "#ffe9c0", 0]])}
+    ${grad("night", [[0, "#12303a", 0], [0.5, "#12303a", 0.35], [1, "#0d2230", 0.92]])}</defs>
+  <rect width="${W}" height="${H}" fill="url(#skyfill)"/>
+  <circle cx="226" cy="246" r="270" fill="url(#glow)"/>
+  <g mask="url(#sky)"><rect width="${W}" height="430" filter="url(#cloud)" opacity=".5"/></g>
+  <circle cx="226" cy="246" r="39" fill="#fffbea"/>
+  ${land(roll, [[-20, 392], [110, 356], [236, 384], [390, 360], [560, 340], [700, 372], [880, 338]], 560, "#a3b69c", 8, ' opacity=".8"')}
+  ${forest(420, 0.8, "#86aa8e", "#8fb193", 40)}
+  <rect y="380" width="${W}" height="110" fill="url(#mist)"/>
+  ${forest(462, 1.05, "#5b8f76", "#659a7d", 50)}
+  <path d="M0 500Q240 482 ${W} 496V800H0z" fill="url(#grass)"/>
+  ${crown(212, 420, 1.35, "#3f7664", "#4b8470", 104)}${crown(748, 408, 1.5, "#3f7664", "#4b8470", 116)}
+  ${steps}${rail(-1)}${flights}${rail(1)}${room}${green}
+  <path d="M${cx - 50} ${foot + 5}h100C${cx + 66} 600 ${cx + 60} 640 ${cx + 34} 690S${cx + 30} 770 ${cx + 40} 806H${cx - 200}C${cx - 176} 730 ${cx - 120} 690 ${cx - 84} 640S${cx - 54} 570 ${cx - 50} ${foot + 5}z" fill="#e6c48f" opacity=".9"/>
+  ${block(206, 548, 46, 26, -4)}${block(250, 556, 30, 18, 6)}${block(698, 556, 52, 28, 5)}${block(676, 566, 26, 16, -8)}
+  ${person(cx - 14, 566, PEOPLE[3], 1)}${person(cx + 12, 570, PEOPLE[4], 1)}${person(cx + 48, 618, PEOPLE[1], 1.1)}${person(cx - 6, top + 66, PEOPLE[0], 0.72)}
+  ${crown(74, 470, 2.1, "#2d6156", "#386f61", 130)}${crown(824, 476, 1.95, "#2d6156", "#386f61", 124)}${crown(-6, 560, 1.8, "#24514c", "#2d5f56", 80)}${crown(880, 572, 1.8, "#24514c", "#2d5f56", 80)}
+  <rect y="540" width="${W}" height="260" fill="url(#night)"/>
+  ${fern(40, 812, 190, -112, -14, "#16404a")}${fern(196, 822, 130, -140, -34, "#1b4a50")}${fern(824, 812, 200, -168, -66, "#16404a")}${fern(676, 824, 126, -150, -40, "#1b4a50")}
+  ${birds([[352, 168, 1], [382, 154, 0.7], [690, 148, 0.9]])}
+</svg>`;
+}
+
+const DRAWN = { tower, clock, canal, castle, ruins, "lake-2": lake2, "ruins-2": ruins2 };
+/** The same picture for a stop: the part of it that says what it is, by its left edge, top and side */
+const SMALL = { "lake-2": [110, 158, 470], "ruins-2": [268, 146, 436] };
+
+for (const [name, draw] of Object.entries(DRAWN)) {
+  if (only.length && !only.includes(name)) continue;
   const file = `${out}/${name}.jpg`;
   // Drawn at twice the size and brought down, so thin lines stay clean
   const big = await sharp(Buffer.from(draw()), { density: 144 }).png().toBuffer();
   const { size } = await sharp(big).resize(W * 1.5, H * 1.5).jpeg({ quality: 82, mozjpeg: true }).toFile(file);
   console.log(file, `${Math.round(size / 1024)} KB`);
+  if (!SMALL[name]) continue;
+  const [left, top, side] = SMALL[name].map((n) => n * 2);
+  const stop = await sharp(big).extract({ left, top, width: side, height: side }).resize(480, 480).jpeg({ quality: 82, mozjpeg: true }).toFile(`${out}/p-${name}.jpg`);
+  console.log(`p-${name}.jpg`, `${Math.round(stop.size / 1024)} KB`);
 }
 
 for (const name of ["canal", "castle", "city", "clock", "coast", "columns", "desert", "forest", "hills", "island", "lake", "mosque", "oldtown", "pagoda", "palace", "river", "road", "ruins", "snow", "temple", "tower"]) {

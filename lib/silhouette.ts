@@ -11,13 +11,13 @@ import { inEnglish } from "./words";
  */
 
 /** The big scenes, /art/<scene>.jpg */
-export const SCENES = ["river", "coast", "island", "temple", "ruins", "columns", "hills", "palace", "city", "oldtown", "pagoda", "mosque", "desert", "snow", "lake", "forest", "road", "tower", "clock", "canal", "castle"] as const;
+export const SCENES = ["river", "coast", "island", "temple", "ruins", "ruins-2", "columns", "hills", "palace", "city", "oldtown", "pagoda", "mosque", "desert", "snow", "lake", "lake-2", "forest", "road", "tower", "clock", "canal", "castle"] as const;
 export type Scene = (typeof SCENES)[number];
 
 /** The small square pictures, /art/p-<kind>.jpg. "own-stop" is the map with a pin, for a stop nothing fits. */
 export const KINDS = [
-  "temple", "temple-2", "temple-3", "temple-4", "temple-5", "temple-6", "temple-7", "temple-8", "temple-9", "temple-10", "temple-11", "temple-12", "temple-13", "temple-14", "temple-15", "stupa", "shrine", "church", "mosque", "pagoda", "fort", "castle", "palace", "ruins", "columns", "monument", "statue", "museum", "tower", "clock", "keep", "spire", "minar", "lighthouse", "bridge", "street", "market", "market-2", "shop",
-  "park", "stadium", "beach", "sea", "island", "lake", "waterfall", "river", "ghat", "ghat-2", "ghat-3", "mountain", "snow", "desert", "forest", "bamboo", "cave", "view", "trek", "city",
+  "temple", "temple-2", "temple-3", "temple-4", "temple-5", "temple-6", "temple-7", "temple-8", "temple-9", "temple-10", "temple-11", "temple-12", "temple-13", "temple-14", "temple-15", "stupa", "shrine", "church", "mosque", "pagoda", "fort", "castle", "palace", "ruins", "ruins-2", "columns", "monument", "statue", "museum", "tower", "clock", "keep", "spire", "minar", "lighthouse", "bridge", "street", "market", "market-2", "shop",
+  "park", "stadium", "beach", "sea", "island", "lake", "lake-2", "waterfall", "river", "ghat", "ghat-2", "ghat-3", "mountain", "snow", "desert", "forest", "bamboo", "cave", "view", "trek", "city",
   "cafe", "food", "thali", "chaat", "drink", "night", "show", "theatre", "hotel", "train", "bus", "flight", "car", "road", "ship",
 ] as const;
 export type StopKind = (typeof KINDS)[number] | "own-stop";
@@ -102,10 +102,13 @@ const PLACES: Record<Scene, string> = {
     thimphu@27.47,89.64; paro@27.43,89.42; punakha@27.59,89.86; kathmandu@27.72,85.32; nagarkot@27.72,85.52; highlands|scottish highlands@57.12,-4.71; isle of skye@57.27,-6.22; snowdonia@53.07,-4.08; peak district@53.35,-1.83; madeira|funchal@32.65,-16.91; grand canyon@36.11,-112.11; zion@37.3,-113.03; medellin@6.24,-75.58; cappadocia|goreme@38.64,34.83;
     bhutan; meghalaya; himachal|himachal pradesh; uttarakhand; nagaland; arunachal|arunachal pradesh; assam; north east india|northeast india; western ghats; sahyadri; scotland; wales; armenia; ethiopia; rwanda; maharashtra`,
   lake: `
-    alleppey|alappuzha@9.5,76.34; kumarakom@9.62,76.43; srinagar|dal lake|kashmir@34.08,74.8; udaipur@24.58,73.71; pushkar@26.49,74.55; nainital@29.38,79.46; bhimtal@29.35,79.56; pangong|pangong tso|pangong lake@33.76,78.66; tso moriri@32.9,78.31; bhandardara@19.54,73.76; pawna|pawna lake@18.65,73.48; pokhara@28.21,83.99; rara@29.53,82.09;
+    alleppey|alappuzha@9.5,76.34; kumarakom@9.62,76.43; srinagar|dal lake|kashmir@34.08,74.8; udaipur@24.58,73.71; pushkar@26.49,74.55; nainital@29.38,79.46; bhimtal@29.35,79.56; pangong|pangong tso|pangong lake@33.76,78.66; tso moriri@32.9,78.31; bhandardara@19.54,73.76; pawna|pawna lake@18.65,73.48;
+    kerala backwaters`,
+  "lake-2": `
+    pokhara@28.21,83.99; rara@29.53,82.09;
     lake como|bellagio@45.99,9.26; =como@45.81,9.09; lake garda|sirmione@45.6,10.63; geneva|lake geneva@46.2,6.14; montreux@46.43,6.91; lucerne|luzern@47.05,8.31; annecy@45.9,6.13; bled|lake bled@46.37,14.09; hallstatt@47.56,13.65; plitvice|plitvice lakes@44.88,15.62; ohrid@41.12,20.8; lake district|windermere@54.46,-3.09; loch ness|inverness@57.48,-4.22; bergen@60.39,5.32; geiranger@62.1,7.21; flam@60.86,7.11;
     queenstown@-45.03,168.66; wanaka@-44.7,169.13; tekapo|lake tekapo@-44,170.48; milford sound@-44.67,167.93; rotorua@-38.14,176.25; lake tahoe|tahoe@39.1,-120.03; lake louise|moraine lake@51.42,-116.18; crater lake@42.94,-122.1; niagara|niagara falls@43.09,-79.08; titicaca|puno@-15.84,-70.02; atitlan|lake atitlan@14.69,-91.2; bariloche@-41.13,-71.31; ha long|ha long bay|halong|halong bay@20.91,107.18; ninh binh@20.25,105.97; inle|inle lake@20.55,96.91; lake toba|toba@2.68,98.88; baikal|lake baikal@53.56,108.17; azores@37.74,-25.67;
-    kerala backwaters; norway; slovenia; finland; new zealand; canada; malawi`,
+    norway; slovenia; finland; new zealand; canada; malawi`,
   palace: `
     jaipur@26.91,75.79; jodhpur@26.24,73.02; bundi@25.44,75.64; =kota@25.18,75.84; chittorgarh|chittaurgarh@24.88,74.63; kumbhalgarh@25.15,73.58; alwar@27.55,76.63; neemrana@27.99,76.39; mandawa|shekhawati@28.05,75.15; ajmer@26.45,74.64; mysore|mysuru@12.3,76.64; gwalior@26.22,78.18; jhansi@25.45,78.57; vadodara|baroda@22.31,73.18; patiala@30.34,76.39;
     rajasthan; golden triangle; north india; india; gujarat`,
@@ -117,8 +120,10 @@ const PLACES: Record<Scene, string> = {
     ashtavinayak; jyotirlinga|jyotirlingas; tamil nadu; andhra pradesh; telangana; odisha|orissa; south india`,
   ruins: `
     hampi@15.34,76.46; badami|pattadakal|aihole@15.92,75.68; ajanta@20.55,75.7; ellora@20.03,75.18; =aurangabad|chhatrapati sambhajinagar@19.88,75.34; khajuraho@24.83,79.92; mandu@22.33,75.4; sanchi@23.48,77.74; nalanda|rajgir@25.14,85.44; konark@19.89,86.09; mahabalipuram|mamallapuram@12.62,80.19; bidar@17.91,77.52; bijapur|vijayapura@16.83,75.71; gandikota@14.81,78.28; warangal@17.97,79.59; orchha@25.35,78.64; dholavira@23.89,70.21;
+    karnataka`,
+  "ruins-2": `
     chichen itza@20.68,-88.57; teotihuacan@19.69,-98.84; tikal@17.22,-89.62; palenque@17.48,-92.05; angkor|angkor wat|siem reap@13.36,103.86; ayutthaya@14.35,100.57; sukhothai@17.01,99.82; borobudur|prambanan|yogyakarta@-7.8,110.36; sigiriya|dambulla@7.96,80.76; anuradhapura@8.31,80.4; polonnaruwa@7.94,81; lalibela@12.03,39.05;
-    cambodia; mexico; guatemala; karnataka`,
+    cambodia; mexico; guatemala`,
   columns: `
     rome|roma@41.9,12.5;
     jerash@32.27,35.89; roman forum|forum romanum|colosseum@41.89,12.49; pompeii@40.75,14.49; athens|acropolis@37.98,23.73; delphi@38.48,22.5; olympia@37.64,21.62; mycenae@37.73,22.76; ephesus|selcuk@37.94,27.34; pamukkale@37.92,29.12; baalbek@34.01,36.2; persepolis@29.93,52.89;
@@ -233,6 +238,7 @@ const inAny = (c: LatLng, boxes: Box[]): boolean => boxes.some((b) => inBox(c, b
 
 /** India, Nepal, Bhutan, Bangladesh, Sri Lanka and Pakistan */
 const SOUTH_ASIA: Box[] = [[5.5, 37, 66, 92.7], [23.7, 29.5, 92.7, 97.4], [6.5, 14, 92, 94.2]];
+const SRI_LANKA: Box = [5.8, 9.9, 79.5, 82];
 /** Where temples have a gopuram */
 const SOUTH_INDIA: Box[] = [[7.9, 18.2, 74, 82.4]];
 /** Where the temples are pagodas and wats */
@@ -310,7 +316,7 @@ const LANDS: [Scene, Box][] = [
   ["snow", [59, 84, -170, -20]],
   ["coast", [18.5, 23, -161, -154]],
   ["snow", [48.5, 59, -140, -113]],
-  ["lake", [46, 59, -113, -52]],
+  ["lake-2", [46, 59, -113, -52]],
   ["coast", [24, 27.6, -83, -79.5]],
   ["road", [31, 49, -125, -66]],
   ["road", [27.6, 31, -106, -79]],
@@ -323,7 +329,7 @@ const LANDS: [Scene, Box][] = [
   ["coast", [-35, 0, -55, -34]],
   ["hills", [-56, 13, -82, -34]],
   // Australia and the Pacific
-  ["lake", [-47.5, -34, 166, 179]],
+  ["lake-2", [-47.5, -34, 166, 179]],
   ["forest", [-44, -39.5, 143.5, 148.7]],
   ["desert", [-31, -18, 119, 141]],
   ["coast", [-40, -10, 112, 154.5]],
@@ -331,6 +337,20 @@ const LANDS: [Scene, Box][] = [
   ["coast", [-30, 18, -180, -120]],
 ];
 const landOf = (at: LatLng): Scene | null => (Math.abs(at.lat) > 66 ? "snow" : (LANDS.find(([, box]) => inBox(at, box))?.[0] ?? null));
+
+/**
+ * A lake has a houseboat of Kerala on it, and ruins are the gate tower and boulders of Hampi, only in India: the rest of
+ * the world has a plain lake and stone steps in a forest. A well-known place close by knows best (Pokhara, Sigiriya).
+ */
+const lakeOr = (at: LatLng | null | undefined): "lake" | "lake-2" => twoOf("lake", at);
+const ruinsOr = (at: LatLng | null | undefined): "ruins" | "ruins-2" => twoOf("ruins", at);
+function twoOf<S extends "lake" | "ruins">(own: S, at: LatLng | null | undefined): S | `${S}-2` {
+  const other = `${own}-2` as const;
+  if (!at) return other;
+  const near = nearScene(at);
+  if (near === own || near === other) return near as S | `${S}-2`;
+  return inAny(at, SOUTH_ASIA) && !inBox(at, SRI_LANKA) ? own : other;
+}
 
 // ---------- the big scene of a place ----------
 
@@ -342,17 +362,18 @@ const LAND_WORDS: [RegExp, (at: LatLng | null) => Scene][] = [
   [/\b(?:ski|skiing|snow|snowy|glacier|glaciers|northern lights|aurora|frozen)\b/, () => "snow"],
   [/\b(?:deserts?|sand dunes|dunes|oasis|camel|camels)\b/, () => "desert"],
   [/\b(?:beach|beaches|coast|coastal|seaside|seashore|surf|surfing|snorkell?ing|scuba|diving|islands?|isle|isles|sea|bay|riviera|cruise)\b/, (at) => (at && inAny(at, INDONESIA) ? "island" : "coast")],
-  [/\b(?:lakes?|backwaters?|houseboats?|lagoon|fjords?|loch|lough|reservoir|dam|waterfalls?|falls)\b/, () => "lake"],
+  [/\b(?:backwaters?|houseboats?)\b/, (at) => (at ? lakeOr(at) : "lake")],
+  [/\b(?:lakes?|lagoon|fjords?|loch|lough|reservoir|dam|waterfalls?|falls)\b/, lakeOr],
   [/\b(?:pagodas?|torii|shinto|cherry blossoms?|sakura|zen|wat)\b/, () => "pagoda"],
   [/\b(?:mosques?|masjid|dargah|minarets?|kasbah|souks?)\b/, () => "mosque"],
   [/\b(?:hill station|hill stations|hills?|mountains?|treks?|trekking|hikes?|hiking|tea estates?|tea gardens?|coffee estates?|valley|western ghats)\b/, () => "hills"],
-  [/\b(?:ghats?|ganga|aarti|rivers?|riverside|rafting|riverfront)\b/, (at) => (!at || inAny(at, SOUTH_ASIA) ? "river" : "lake")],
+  [/\b(?:ghats?|ganga|aarti|rivers?|riverside|rafting|riverfront)\b/, (at) => (!at || inAny(at, SOUTH_ASIA) ? "river" : "lake-2")],
   [
     /\b(?:temples?|mandir|darshan|yatra|jyotirlingas?|pilgrimage|devasthanam|kovil|gopuram|balaji|shrines?)\b/,
     (at) => (at && !inAny(at, SOUTH_ASIA) ? (inAny(at, EAST_ASIA) || inAny(at, JAPAN) ? "pagoda" : inAny(at, ANCIENT) ? "columns" : "temple") : "temple"),
   ],
   [/\b(?:greek|roman|acropolis|forum|amphitheat(?:re|er))\b/, () => "columns"],
-  [/\b(?:ruins?|ruined|archaeological|archaeology|ancient|pyramids?|heritage site|rock cut)\b/, (at) => (at && inAny(at, ANCIENT) ? "columns" : "ruins")],
+  [/\b(?:ruins?|ruined|archaeological|archaeology|ancient|pyramids?|heritage site|rock cut)\b/, (at) => (at && inAny(at, ANCIENT) ? "columns" : ruinsOr(at))],
   [/\b(?:palaces?|forts?|fortress|maharaja|haveli|havelis|royal)\b/, (at) => (!at || inAny(at, SOUTH_ASIA) ? "palace" : "oldtown")],
   [/\b(?:road trip|roadtrip|bike trip|bike ride|motorbike|motorcycle|circuit|road|drive|ride)\b/, () => "road"],
   [/\b(?:church|churches|basilica|abbey|vineyards?)\b/, () => "oldtown"],
@@ -435,7 +456,7 @@ const SIGHTS: [Sort, string][] = [
   ["island", "tanah lot|uluwatu temple|ulun danu|besakih"],
   ["mosque", "taj mahal|hagia sophia|blue mosque|humayun s tomb|humayuns tomb|bibi ka maqbara|dome of the rock|haji ali"],
   ["columns", "colosseum|roman forum|forum romanum|acropolis|parthenon|pantheon|pompeii|ephesus|karnak|hierapolis|baalbek|temple of zeus|temple of poseidon"],
-  ["ruins", "angkor wat|angkor thom|bayon|chichen itza"],
+  ["ruins-2", "angkor wat|angkor thom|bayon|chichen itza"],
   ["desert", "petra|abu simbel|sphinx|great sphinx|giza"],
   ["mountain", "machu picchu"],
   ["monument", "stonehenge"],
@@ -624,7 +645,7 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
     case "holy": {
       if (/\b(?:sikh|gurdwara|gurudwara)\b/.test(text)) return "temple";
       if (/\bjain\b/.test(text)) return "temple-3";
-      if (/\b(?:mayan|maya|aztec|khmer)\b/.test(text)) return "ruins";
+      if (/\b(?:mayan|maya|aztec|khmer)\b/.test(text)) return "ruins-2";
       if (/\b(?:egyptian|greek|roman|ancient temple|zeus|apollo|athena|poseidon|artemis|hera|hathor|horus|isis)\b/.test(text) || (at && !southAsia && inAny(at, ANCIENT))) return "columns";
       if (at && inAny(at, BALI)) return "island";
       if (/\b(?:zen|shinto)\b/.test(text) || (at && !southAsia && (inAny(at, EAST_ASIA) || inAny(at, JAPAN)))) return "pagoda";
@@ -673,14 +694,17 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
     case "stupa":
       return at && inAny(at, JAPAN) ? "pagoda" : "stupa";
     case "ruins":
-      return at && inAny(at, ANCIENT) ? "columns" : "ruins";
+      if (at && inAny(at, ANCIENT)) return "columns";
+      return !at && /\b(?:stepwell|baoli)\b/.test(text) ? "ruins" : ruinsOr(at ?? named(name)?.at);
+    case "lake":
+      return !at && /\b(?:house ?boat|backwaters?|kund|sarovar|talab)\b/.test(text) ? "lake" : lakeOr(at ?? named(name)?.at);
     default:
       return sort;
   }
 }
 
 /** The small picture that goes with a scene, for a stop that is known only by where it is */
-const SMALL: Record<Scene, StopKind> = { river: "river", coast: "beach", island: "island", temple: "temple-4", ruins: "ruins", columns: "columns", hills: "mountain", palace: "palace", city: "city", oldtown: "street", pagoda: "pagoda", mosque: "mosque", desert: "desert", snow: "snow", lake: "lake", forest: "forest", road: "road", tower: "street", clock: "street", canal: "street", castle: "street" };
+const SMALL: Record<Scene, StopKind> = { river: "river", coast: "beach", island: "island", temple: "temple-4", ruins: "ruins", "ruins-2": "ruins-2", columns: "columns", hills: "mountain", palace: "palace", city: "city", oldtown: "street", pagoda: "pagoda", mosque: "mosque", desert: "desert", snow: "snow", lake: "lake", "lake-2": "lake-2", forest: "forest", road: "road", tower: "street", clock: "street", canal: "street", castle: "street" };
 
 /** The small picture of a town */
 const townKind = (scene: Scene, name: string, at: LatLng | null): StopKind => (scene === "temple" ? (at ? temple(name, at) : "temple-4") : SMALL[scene]);
@@ -782,7 +806,7 @@ function workOut({ name: given, about = "", coords = null, around = null, catego
 
 /** The scene that is true for a kind of stop anywhere its small picture is */
 const BIG: Partial<Record<StopKind, Scene>> = {
-  ...Object.fromEntries(KINDS.filter((k) => k.startsWith("temple")).map((k) => [k, "temple" as const])), church: "oldtown", mosque: "mosque", pagoda: "pagoda", shrine: "pagoda", palace: "palace", ruins: "ruins", columns: "columns", beach: "coast", sea: "coast", road: "road", island: "island", lake: "lake",
+  ...Object.fromEntries(KINDS.filter((k) => k.startsWith("temple")).map((k) => [k, "temple" as const])), church: "oldtown", mosque: "mosque", pagoda: "pagoda", shrine: "pagoda", palace: "palace", ruins: "ruins", "ruins-2": "ruins-2", columns: "columns", beach: "coast", sea: "coast", road: "road", island: "island", lake: "lake", "lake-2": "lake-2",
   mountain: "hills", trek: "hills", snow: "snow", desert: "desert", forest: "forest", bamboo: "forest", city: "city",
 };
 

@@ -39,7 +39,9 @@ describe("placeScene: the big scene of a place", () => {
       coast: ["Goa", "Maldives", "Phuket", "Santorini", "Côte d'Azur", "Fort Kochi"],
       island: ["Bali", "Ubud"],
       temple: ["Tirupati", "Madurai", "Rameswaram"],
-      ruins: ["Hampi", "Angkor Wat", "Chichen Itza"],
+      ruins: ["Hampi", "Badami", "Karnataka"],
+      // No gate tower of Hampi, and no houseboat of Kerala, outside India
+      "ruins-2": ["Angkor Wat", "Chichen Itza", "Mexico", "Cambodia trip", "Guatemala", "Sigiriya"],
       columns: ["Rome", "Roman Forum", "Athens", "Pompeii", "Ephesus"],
       hills: ["Munnar", "Coorg"],
       palace: ["Jaipur", "Jodhpur"],
@@ -54,7 +56,8 @@ describe("placeScene: the big scene of a place", () => {
       mosque: ["Istanbul", "Agra", "Marrakech"],
       desert: ["Jaisalmer", "Wadi Rum"],
       snow: ["Manali", "Leh", "Interlaken"],
-      lake: ["Alleppey", "Srinagar", "Udaipur"],
+      lake: ["Alleppey", "Srinagar", "Udaipur", "Kerala backwaters"],
+      "lake-2": ["Norway", "Lake Como", "Canada", "New Zealand", "Finland", "Lake Tahoe", "Pokhara"],
       forest: ["Kanha", "Jim Corbett National Park", "Masai Mara"],
       road: ["Road trip", "Tuscany"],
     });
@@ -72,7 +75,7 @@ describe("placeScene: the big scene of a place", () => {
   });
 
   it("then reads the name, the line about it, and the days, in that order", () => {
-    scenes({ coast: ["Beach week with the gang"], lake: ["Lake Placid"], forest: ["Nagzira National Park"], temple: ["Our temple town"] });
+    scenes({ coast: ["Beach week with the gang"], "lake-2": ["Lake Placid"], lake: ["Houseboat weekend"], forest: ["Nagzira National Park"], temple: ["Our temple town"] });
     expect(placeScene({ name: "Xanadu", about: "Hill station in Kerala" })).toBe("hills");
     // Every town's article says "city": that is no skyline
     expect(knownScene({ name: "Xanadu", about: "City in Somewhere" })).toBeNull();
@@ -94,7 +97,7 @@ describe("placeScene: the big scene of a place", () => {
     expect(at(25.75, 71.39)).toBe("desert"); // the Thar
     expect(at(35.47, 133.05)).toBe("pagoda"); // western Japan
     expect(at(67.86, 20.2)).toBe("snow"); // Lapland
-    expect(at(-39.49, 176.9)).toBe("lake"); // New Zealand
+    expect(at(-39.49, 176.9)).toBe("lake-2"); // New Zealand
     expect(at(-85, 0)).toBe("snow");
     expect(at(10, -40)).toBe("hills"); // the middle of an ocean
   });
@@ -148,7 +151,7 @@ describe("stopKind: the small picture of a stop", () => {
   it("knows sights whose names say nothing, or something else", () => {
     kinds(PARIS, { tower: ["Eiffel Tower"], church: ["Notre-Dame", "Sacré-Cœur"], museum: ["Louvre", "Palace of Versailles"], street: ["Champs-Élysées"], bridge: ["Pont Neuf"], monument: ["Arc de Triomphe"], park: ["Villa Borghese"] });
     kinds(KYOTO, { shrine: ["Fushimi Inari", "Yasaka Shrine"], bamboo: ["Arashiyama Bamboo Grove"], pagoda: ["Kinkaku-ji", "Nijo Castle"] });
-    kinds(null, { mosque: ["Taj Mahal"], temple: ["Golden Temple"], "temple-6": ["Meenakshi Amman Temple"], columns: ["Colosseum", "Temple of Zeus"], ruins: ["Angkor Wat"], beach: ["Marine Drive"] });
+    kinds(null, { mosque: ["Taj Mahal"], temple: ["Golden Temple"], "temple-6": ["Meenakshi Amman Temple"], columns: ["Colosseum", "Temple of Zeus"], "ruins-2": ["Angkor Wat"], beach: ["Marine Drive"] });
   });
 
   it("draws an Indian plate, palace or stage only where there is one", () => {
@@ -178,6 +181,22 @@ describe("stopKind: the small picture of a stop", () => {
     kinds({ lat: 51.505, lng: -0.09 }, { shop: ["Borough Market", "Souvenir shopping"] });
     kinds({ lat: 1.3, lng: 103.83 }, { shop: ["Shopping mall"] });
     kinds(null, { shop: ["Flea market"] });
+  });
+
+  it("draws a lake and old stones as they are there: Kerala's boat and Hampi's tower only in India", () => {
+    kinds({ lat: 60.86, lng: 7.11 }, { "lake-2": ["Flam", "The lake"] });
+    kinds({ lat: 20.68, lng: -88.57 }, { "ruins-2": ["Chichen Itza", "Mayan temple", "The ruins"] });
+    kinds({ lat: 13.41, lng: 103.87 }, { "ruins-2": ["Angkor Wat", "Ancient temple"] });
+    kinds({ lat: 9.5, lng: 76.34 }, { lake: ["Vembanad Lake", "Houseboat"] });
+    kinds({ lat: 15.33, lng: 76.46 }, { ruins: ["Hampi ruins"] });
+    kinds({ lat: 28.21, lng: 83.96 }, { "lake-2": ["Phewa Lake"] });
+    kinds({ lat: 7.95, lng: 80.75 }, { "ruins-2": ["Ancient city ruins"] });
+    kinds({ lat: 37.94, lng: 27.34 }, { columns: ["The ruins"] });
+    kinds(null, { "lake-2": ["Walk to the lake"], lake: ["Houseboat"], "ruins-2": ["Pyramid"], ruins: ["Stepwell"] });
+    expect(sightScene({ name: "Lake Tekapo", coords: { lat: -44, lng: 170.48 } })).toBe("lake-2");
+    expect(sightScene({ name: "Chichen Itza" })).toBe("ruins-2");
+    expect(placeScene({ name: "Xanadu", about: "Lake in Italy", coords: { lat: 45.99, lng: 9.6 } })).toBe("lake-2");
+    expect(placeScene({ name: "By the river", coords: { lat: 47, lng: 8 } })).toBe("lake-2");
   });
 
   it("reads the line Wikipedia has about a sight", () => {
