@@ -4,7 +4,8 @@ import type { TabKey } from "@/lib/types";
 
 /**
  * The sign of one tab at the foot of a trip. The open tab has a touch of gold. `draw` plays its movement once, for a tap:
- * each tab has its own (paper.css, .tb-*), all of them over in two thirds of a second. The Vault keeps still on purpose:
+ * each tab has its own (paper.css, .tb-*), all of them over in two thirds of a second. The sign itself never goes away
+ * for it: only what makes it the open one is drawn in. The Vault keeps still on purpose:
  * tickets and papers are where people look in a hurry. With Reduce Motion on, none of them moves.
  */
 export function TabSign({ tab, open, draw, className }: { tab: TabKey; open: boolean; draw: boolean; className?: string }) {
@@ -20,20 +21,20 @@ export function TabSign({ tab, open, draw, className }: { tab: TabKey; open: boo
 const line = (part: string, d: string) => <path className={part} pathLength={1} d={d} />;
 
 const SIGNS: Record<TabKey, (id: string) => React.ReactNode> = {
-  // The travellers gather: the first one is drawn, the others step in
+  // The travellers gather: the first one nods, the others move up
   manage: () => (
     <>
       <circle className="tb-head" cx="9" cy="7" r="4" />
-      {line("tb-body", "M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2")}
+      <path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2" />
       <path className="tb-join" d="M16 3.13a4 4 0 0 1 0 7.75M22 21v-2a4 4 0 0 0-3-3.87" />
     </>
   ),
-  // The page is drawn and gets its tick
+  // The page gets its tick
   itinerary: () => (
     <>
       <path className="tb-day" d="M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />
-      {line("tb-page", "M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z")}
-      {line("tb-rule", "M4 10h16")}
+      <path d="M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+      <path d="M4 10h16" />
       <path className="tb-rings" d="M8 3v4M16 3v4" />
       {line("tb-tick", "M8.8 15l2.3 2.2 4.2-4.4")}
     </>
@@ -56,8 +57,8 @@ const SIGNS: Record<TabKey, (id: string) => React.ReactNode> = {
     <>
       {[0, 1, 2].map((i) => (
         <g key={i} className={`tb-row-${i}`}>
-          {line("tb-check", `M4 ${6 + i * 6}l1.5 1.5L8 ${4.5 + i * 6}`)}
-          {line("tb-thing", `M12 ${6.2 + i * 6}h8`)}
+          <path className="tb-check" d={`M4 ${6 + i * 6}l1.5 1.5L8 ${4.5 + i * 6}`} />
+          <path d={`M12 ${6.2 + i * 6}h8`} />
         </g>
       ))}
     </>

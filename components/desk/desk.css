@@ -64,7 +64,7 @@
 
   /* The bill of a phone on its side has two halves (expenses/money.css): it takes the width too */
   @media (max-height: 480px) {
-    #orbit-overlay-root > .mn-bill[role="dialog"] {
+    :is(#orbit-overlay-root, .orbit-leaving) > .mn-bill:is([role="dialog"], [data-leaving="page"]) {
       width: 100%;
     }
   }

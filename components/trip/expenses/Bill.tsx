@@ -17,6 +17,7 @@ import { currencyName, currencyOf, formatMoney, type Transfer } from "@/lib/mone
 import { billText, dueWords, remindText, stampDate, tripBill, type BillDue } from "@/lib/moneyView";
 import { canShareText, shareLabel } from "@/lib/share";
 import type { CurrencyCode } from "@/lib/types";
+import { useLeaving } from "../../ui/leave";
 import { PaperButton, RoundButton } from "../../paper";
 import { Icon, OrbitMark } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
@@ -91,6 +92,8 @@ export function BillScreen({
   const pap = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  /** The whole screen: it goes down again as it came up, like Add expense */
+  const page = useRef<HTMLDivElement>(null);
   const acts = useRef<HTMLDivElement>(null);
   /** What a screen reader says as the bill changes */
   const [said, setSaid] = useState("");
@@ -102,6 +105,7 @@ export function BillScreen({
   useEscape(true, onClose);
   useOverlayStatusIcons("light");
   useBehindInert(title);
+  useLeaving(page, "down");
 
   // ---- Fitting the paper: close up the lines, then shrink a little; past that it scrolls, starting at the amount to pay
   const fit = useCallback(() => {
@@ -254,7 +258,7 @@ export function BillScreen({
   return (
     <Overlay>
       {/* A tap anywhere while it prints brings the finished bill; the machine's face is the same as a button, for a keyboard */}
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("mn-bill", printing && "mn-busy", tooLong && "mn-long")} onClick={printing ? () => done(true) : undefined}>
+      <div ref={page} role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("mn-bill animate-sheet motion-reduce:animate-none", printing && "mn-busy", tooLong && "mn-long")} onClick={printing ? () => done(true) : undefined}>
         <header>
           <h2 ref={title} id={titleId} tabIndex={-1}>
             {due ? "Settle up" : "Receipt"}

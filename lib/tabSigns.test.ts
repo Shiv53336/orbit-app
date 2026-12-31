@@ -30,11 +30,16 @@ describe("the tabs' signs", () => {
   });
 
   it("is over in 0.7 seconds, with every movement it names written down", () => {
-    expect(moves.length).toBeGreaterThan(12);
+    expect(moves.length).toBe(11);
     for (const m of moves) {
       expect(m.end).toBeLessThanOrEqual(700);
       expect(css).toContain(`@keyframes ${m.name} {`);
     }
+  });
+
+  it("keeps the sign that was tapped in place: only the gold, the calendar's tick and the hills in the frame are drawn in", () => {
+    const drawnIn = moves.filter((m) => /opacity: 0;|stroke-dashoffset: 1/.test(css.split(`@keyframes ${m.name} {`)[1].split("\n}")[0])).map((m) => m.part);
+    expect(drawnIn.sort()).toEqual(["coin", "day", "hills", "tick"]);
   });
 
   it("stands still with Reduce Motion on", () => {

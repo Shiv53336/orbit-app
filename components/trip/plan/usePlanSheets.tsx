@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { destinationRange } from "@/lib/destinations";
 import { nearestKnownCoords } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { liveStop } from "@/lib/liveStop";
 import { patchStopNow, undoAll } from "@/lib/ops";
+import { holdBy } from "@/lib/planHold";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { switchTab } from "@/lib/router";
 import { PUT_BACK, SKIP } from "@/lib/skipped";
@@ -88,6 +89,22 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
 
   /** While the ticket tears: the stop on it, and the stops ticked meanwhile. Their toast waits for the ticket's, so one Undo takes all of them back. */
   const tearing = useRef<{ tick: Tick; also: Tick[] } | null>(null);
+  /** The row of the stop being saved, and where it stood: what is above it (the ticket, its day's line) may change with it */
+  const held = useRef<{ row: HTMLElement; top: number; tick: Tick } | null>(null);
+  function hold(tick: Tick) {
+    const row = document.querySelector<HTMLElement>(`[data-stop="${CSS.escape(tick.stop.id)}"]`);
+    held.current = row && { row, top: row.getBoundingClientRect().top, tick };
+  }
+  useLayoutEffect(() => {
+    const h = held.current;
+    // The trip can change for something else first
+    if (!h || !trip.days.some((d) => d.stops.some((s) => s.id === h.tick.stop.id && !!s.done === h.tick.done))) return;
+    held.current = null;
+    const page = h.row.isConnected ? h.row.closest("main") : null;
+    if (!page) return;
+    const by = holdBy(h.top, h.row.getBoundingClientRect().top, page.getBoundingClientRect());
+    if (Math.abs(by) >= 1) page.scrollTop += by;
+  }, [trip]);
   // Always onto the trip as last saved: the ticket saves when it has torn, and others may have ticked in between
   const save = ({ stop, done }: Tick) => patchStopNow(trip.id, stop.id, { done }).catch((e: Error) => toastError(`Couldn't save it: ${e.message}`));
   function sayDone(list: Tick[]) {
@@ -106,6 +123,7 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
     if (now) {
       // A second tap on the stop that is being torn off means the same as the first
       if (now.tick.stop.id === stop.id) return;
+      hold(tick);
       void save(tick);
       // Ticked and unticked again: nothing to tell or to undo
       now.also = now.also.some((t) => t.stop.id === stop.id) ? now.also.filter((t) => t.stop.id !== stop.id) : [...now.also, tick];
@@ -115,6 +133,7 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
     const onTicket = tick.done && liveStop(trip, new Date(), canEdit)?.stop?.id === stop.id;
     const box = document.querySelector("[data-plan-ticket]")?.getBoundingClientRect();
     if (!onTicket || !ticket.current || !box || box.bottom <= 100) {
+      hold(tick);
       void save(tick);
       return sayDone([tick]);
     }
@@ -122,6 +141,7 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
     const land = () => {
       if (tearing.current !== mine) return;
       tearing.current = null;
+      hold(tick);
       void save(tick);
       sayDone([tick, ...mine.also]);
     };

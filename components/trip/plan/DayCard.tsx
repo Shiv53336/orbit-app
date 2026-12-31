@@ -144,7 +144,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
             {n ? (
               <>
                 {count}
-                {(ride || km) && (
+                {!isToday && (ride || km) && (
                   <>
                     , <span className="whitespace-nowrap">{ride ?? km}</span>
                   </>
@@ -159,6 +159,13 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
               <>
                 , <b>{pinsToCheck(route.suspect)}</b>
               </>
+            )}
+            {/* Today they have a line of their own: "1 of 5 done, 46 km left" broke in two on a narrow phone, and pushed the stops down at the first tick */}
+            {isToday && n > 0 && (ride || km) && (
+              <span className="block">
+                <span className="sr-only">, </span>
+                {ride ?? km}
+              </span>
             )}
           </small>
           {stay && (

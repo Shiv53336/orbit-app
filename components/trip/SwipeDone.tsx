@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { swipeEnds } from "@/lib/planHold";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { reducedMotion } from "../ui/motion";
@@ -112,7 +113,8 @@ export function SwipeDone({ enabled, onDone, hint = false, children }: { enabled
     s.dx = x;
     set(x);
   }
-  function up(e: React.PointerEvent) {
+  /** `letGo` is false when the phone broke the touch off: the stop slides back as it was */
+  function end(e: React.PointerEvent, letGo: boolean) {
     const s = g.current;
     if (e.pointerId !== s.id) return;
     const was = s.mode;
@@ -128,7 +130,7 @@ export function SwipeDone({ enabled, onDone, hint = false, children }: { enabled
     const w = row.current?.clientWidth || 300;
     const from = s.dx;
     s.dx = 0;
-    if (from > w * 0.33 || (from > w * 0.15 && s.vx > 900)) {
+    if (swipeEnds(from, w, s.vx, letGo) === "done") {
       s.stop = springTo(from, w, s.vx, 400, 38, set, () => {
         try {
           navigator.vibrate?.(12);
@@ -138,7 +140,7 @@ export function SwipeDone({ enabled, onDone, hint = false, children }: { enabled
         doneRef.current();
         s.stop = springTo(w, 0, 0, 300, 26, set);
       });
-    } else s.stop = springTo(from, 0, s.vx, 420, 22, set);
+    } else s.stop = springTo(from, 0, letGo ? s.vx : 0, 420, 22, set);
   }
 
   return (
@@ -149,8 +151,8 @@ export function SwipeDone({ enabled, onDone, hint = false, children }: { enabled
       style={enabled ? { touchAction: "pan-y" } : undefined}
       onPointerDown={down}
       onPointerMove={move}
-      onPointerUp={up}
-      onPointerCancel={up}
+      onPointerUp={(e) => end(e, true)}
+      onPointerCancel={(e) => end(e, false)}
     >
       {enabled && (
         <div ref={under} aria-hidden className="absolute inset-y-0.5 inset-x-0 rounded-xl bg-success-tint text-success flex items-center gap-1.5 pl-3 t-label font-bold opacity-0 pointer-events-none">
