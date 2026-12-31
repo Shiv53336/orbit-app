@@ -9,6 +9,12 @@
   height: auto;
   min-height: clamp(176px, 28dvh, 214px);
 }
+/* Dark under the whole bar, as on a traveller's New trip: its words are white, and so are snow and clouds */
+.ah-new .pp-hero::before {
+  background:
+    linear-gradient(rgba(var(--pp-shade), 0.8), rgba(var(--pp-shade), 0.6) calc(44px + var(--safe-t)), rgba(var(--pp-shade), 0) calc(92px + var(--safe-t))),
+    linear-gradient(rgba(var(--pp-shade), 0) 40%, rgba(var(--pp-shade), 0.85) 76%, rgb(var(--pp-shade)));
+}
 .ah-new .pp-hero-text {
   padding-top: 66px;
   padding-bottom: 56px;

@@ -18,7 +18,7 @@ const longDay = (now: Date) => `${now.toLocaleDateString(dateStyle().locale, { w
 export function Greeting({ user, now, unread, onBell, onProfile, bare }: { /** The buttons alone: the picture under them has its own words */ bare?: boolean; user: AppUser; now: Date; unread: number; /** Left out while there is no trip to hear about */ onBell?: () => void; onProfile: () => void }) {
   const first = greetName(user.name) || "there";
   return (
-    <header className="hm-me">
+    <header className="hm-me pp-greet">
       {bare ? (
         <div className="flex-1" />
       ) : (

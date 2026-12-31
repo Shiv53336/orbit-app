@@ -127,6 +127,10 @@
 .hm-deep.pp-hero::before {
   background: linear-gradient(rgba(var(--pp-shade), 0.77), rgba(var(--pp-shade), 0.3) 22%, rgba(var(--pp-shade), 0.5) 45%, rgba(var(--pp-shade), 0.88) 74%, rgb(var(--pp-shade)));
 }
+/* That one leaves less for the greeting's own to add */
+.hm-deep > .pp-greet::before {
+  opacity: 0.65;
+}
 .hm-hero .hm-long {
   font-size: clamp(1.25rem, 5.4vw, 1.4375rem);
   line-height: 1.18;

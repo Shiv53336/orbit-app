@@ -19,7 +19,7 @@ export function AgencyBar({ agency, now, news, onNews, onAgency }: { agency: Age
   }, []);
   const today = toISODate(now);
   return (
-    <header className="ah-me">
+    <header className="ah-me pp-greet">
       <div>
         <small>
           {now.toLocaleDateString(dateStyle().locale, { weekday: "long" })}, {fmtSpan(today, today)}

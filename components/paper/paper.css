@@ -82,6 +82,38 @@
   margin-top: auto;
   padding: 0 20px 58px;
 }
+/* Large text: the words climb out of the picture's own shade, so they bring one that grows with them. 0.5 is what
+   white words of this size need on a white sky (3 to 1), and it is there before the first of them. */
+[data-big] .pp-hero-text {
+  position: relative;
+  isolation: isolate;
+}
+[data-big] .pp-hero-text::before {
+  content: "";
+  position: absolute;
+  inset: -36px 0 0;
+  z-index: -1;
+  background: linear-gradient(rgba(var(--pp-shade), 0), rgba(var(--pp-shade), 0.5) 40px);
+  pointer-events: none;
+}
+/* Its words start below the bar */
+[data-big] .pp-hero-sm .pp-hero-text::before {
+  top: 24px;
+}
+/* What stands over the picture's upper edge on Home (.hm-me, .ah-me): the picture's shade runs out at a part of its
+   height, so with it the greeting has its own, to the end of its words: 4.5 to 1 on every picture. Measured on public/art. */
+.pp-greet {
+  position: relative;
+  z-index: 1;
+}
+.pp-hero:not(.hm-sky) > .pp-greet::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--safe-t)) 0 -40px;
+  z-index: -1;
+  background: linear-gradient(rgba(var(--pp-shade), 0) 24px, rgba(var(--pp-shade), 0.3) 45px, rgba(var(--pp-shade), 0.45) 62px, rgba(var(--pp-shade), 0.54) 80px, rgba(var(--pp-shade), 0.54) calc(100% - 40px), rgba(var(--pp-shade), 0));
+  pointer-events: none;
+}
 .pp-hero-title {
   font-size: clamp(1.5625rem, 7.2vw, 1.8125rem);
   line-height: 1.12;
