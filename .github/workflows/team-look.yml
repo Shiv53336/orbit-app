@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [shots1, shots2, films1, films2, motion, vqa, product, ux]
+        part: [money, moneyold, mourn, names, sights]
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -31,13 +31,18 @@ jobs:
       - run: npm ci --no-audit --no-fund && npm run preview:local
       - if: contains('motion perf speed', matrix.part)
         run: npm run build:static > /dev/null
+      - if: matrix.part == 'moneyold'
+        name: The first version, for the same books
+        run: |
+          git fetch --depth 1 origin ce0bc15ec852b7865464a6db45b5a9736831a6d5 && git worktree add --detach ../old ce0bc15ec852b7865464a6db45b5a9736831a6d5
+          cp -r node_modules ../old/ && (cd ../old && npm run preview:local) && cp ../old/.preview/local.html .preview/local.html && cp -r ../old/public/. public/
       - run: npm i --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps chromium > /dev/null
       - run: sudo timeout 150 apt-get install -y -q fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null || true
       - run: |
           case "$PART" in
             speed) node qa-team/speed2.mjs; node qa-team/speed1.mjs heavy ;;
             shots*|films*) node "qa-team/$PART.mjs" ;;
-            *) node qa-team/extra.mjs "$PART" ;;
+            *) node qa-team/extra.mjs "${PART%old}" ;;
           esac
         env:
           PART: ${{ matrix.part }}

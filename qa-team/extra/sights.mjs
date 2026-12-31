@@ -28,7 +28,8 @@ export const EXTRA = [
   city("varanasi", "Varanasi"), city("amritsar", "Amritsar"), city("pushkar", "Pushkar"), city("prayagraj", "Prayagraj"), city("kochi", "Kochi"),
   city("hiroshima", "Hiroshima"), city("munich", "Munich"), city("paris", "Paris"), city("rome", "Rome"), city("newyork", "New York"),
   // Mountains: many have "Mountain summit in …" as their line, and "summit" is one of the rule's words
-  city("banff", "Banff", lines),
+  city("banff", "Banff", lines), city("interlaken", "Interlaken"), city("lisbon", "Lisbon"), city("coney", "Coney Island"),
+  city("ajmer", "Ajmer"), city("madurai", "Madurai"), city("tirupati", "Tirupati"), city("ujjain", "Ujjain"), city("puri", "Puri"), city("dwarka", "Dwarka"), city("haridwar", "Haridwar"), city("rameswaram", "Rameswaram"), city("hampi", "Hampi"), city("agra", "Agra"), city("goa", "Goa"), city("cairo", "Cairo"), city("dachau", "Dachau"), city("london", "London"),
   // The same place in Add a stop, and in Pick your places from an empty plan of one's own
   { id: "sights-add", world: "fresh", hash: "#orbits", go: async (h) => { const raw = listen(h); await start(h, "Bali"); await toSights(h); await settle(h); await h.tap("Create trip"); await w(h, 1800); await h.tap("Open the plan"); await w(h, 1800); await h.shot("plan"); h.data("plan", await h.items());
     await h.tap("^Add a stop|^Add$|^Add stop", 0, true); await list(h, raw); } },
