@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { dayDate, sortStops } from "@/lib/dates";
-import { cachedPlaces, fmtKm, haversineKm, searchPlaces, type PlaceHit } from "@/lib/geo";
+import { cachedPlaces, fmtKm, haversineKm, NEAR_KM, nearFirst, searchPlaces, type PlaceHit } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { readMapLink } from "@/lib/mapLink";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -37,6 +37,13 @@ const seen = new Map<string, Sight[]>();
 const spotKey = (at: LatLng) => `${at.lat.toFixed(2)},${at.lng.toFixed(2)}`;
 /** Pictures shown before anything is typed */
 const SHOWN = 8;
+
+/** Rows of a search: near the day's stops, and farther away */
+const ROWS = 6;
+const FAR_ROWS = 3;
+/** With fewer results than this near the day, the search looks once more round it alone ("Hospital" is found all over the world) */
+const ENOUGH = 3;
+const AREA_KM = 150;
 
 /** The first step of Add a stop: places near the day's stops, a search, or any name at all. */
 export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { day: number; query: string; onQuery: (q: string) => void; near: { title: string; at: LatLng } | null; onPick: (p: FoundPlace) => void; onSeveral?: (day: number, near: { title: string; at: LatLng }) => void }) {
@@ -74,13 +81,19 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
   const [hits, setHits] = useState<{ q: string; list: PlaceHit[] | "failed" } | null>(null);
   useEffect(() => {
     if (words.length < 3) return setHits(null);
+    const area = near && { at: near.at, km: AREA_KM };
+    const few = (list: PlaceHit[]) => !!near && list.filter((h) => haversineKm(near.at, h.coords) < NEAR_KM).length < ENOUGH;
     const known = cachedPlaces(words, near?.at);
-    if (known) return setHits({ q: words, list: known });
+    const knownHere = area ? cachedPlaces(words, near.at, { within: area }) : undefined;
+    if (known && (knownHere || !online || !few(known))) return setHits({ q: words, list: [...known, ...(knownHere ?? [])] });
     if (!online) return setHits(null);
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       searchPlaces(words, near?.at, ctrl.signal)
-        .then((list) => !ctrl.signal.aborted && setHits({ q: words, list }))
+        .then(async (list) => {
+          const here = area && few(list) ? await searchPlaces(words, near.at, ctrl.signal, { within: area }).catch(() => []) : [];
+          if (!ctrl.signal.aborted) setHits({ q: words, list: [...list, ...here] });
+        })
         .catch(() => !ctrl.signal.aborted && setHits({ q: words, list: "failed" }));
     }, 250);
     return () => {
@@ -94,8 +107,11 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
   const closest = (at: LatLng): { stop: Stop; km: number } | null => stops.map((stop) => ({ stop, km: haversineKm(at, stop.coords!) })).sort((a, b) => a.km - b.km)[0] ?? null;
   const from = (at: LatLng): string => {
     const c = closest(at);
-    return c && c.km < 200 ? `${fmtKm(c.km < 1 ? 0 : Math.round(c.km), false, unit)} from ${sayStop(stopPlace(c.stop, en))}` : "";
+    return c && c.km < NEAR_KM ? `${fmtKm(c.km < 1 ? 0 : Math.round(c.km), false, unit)} from ${sayStop(stopPlace(c.stop, en))}` : "";
   };
+  /** How far a search result is, always said: the same name can be in another country */
+  const kmTo = (at: LatLng): number => closest(at)?.km ?? (near ? haversineKm(at, near.at) : 0);
+  const away = (at: LatLng, km: number): string => from(at) || (!stops.length && !near ? "" : km < NEAR_KM && near ? `${fmtKm(km < 1 ? 0 : Math.round(km), false, unit)} from ${near.title}` : `${fmtKm(Math.round(km), false, unit)} away`);
   const inPlan = useMemo(() => new Set(trip.days.flatMap((d) => d.stops.flatMap((s) => [s.place, s.placeEn ?? ""])).map((n) => n.toLowerCase())), [trip.days]);
   const cards = around
     .filter((s) => !inPlan.has(s.title.toLowerCase()) && (!words || `${s.title} ${s.about}`.toLowerCase().includes(words.toLowerCase())))
@@ -104,9 +120,14 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
     .sort((a, b) => a.km - b.km)
     .slice(0, SHOWN)
     .map((x) => x.s);
-  const rows = (hits && hits.q === words && hits.list !== "failed" ? hits.list : []).filter((h) => !cards.some((c) => c.title.toLowerCase() === h.label.toLowerCase())).slice(0, 5);
+  const sorted = nearFirst(
+    (hits && hits.q === words && hits.list !== "failed" ? hits.list : []).filter((h) => !cards.some((c) => c.title.toLowerCase() === h.label.toLowerCase())),
+    kmTo,
+  );
+  const rows = sorted.near.slice(0, ROWS);
+  const far = sorted.far.slice(0, FAR_ROWS);
   const searching = online && words.length >= 3 && hits?.q !== words;
-  const found = cards.length + rows.length;
+  const found = cards.length + rows.length + far.length;
   const weekday = weekdayOf(dayDate(trip, day), "long");
   const here = aroundOf(trip, day) ?? near?.at;
 
@@ -116,6 +137,16 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
       <span>
         <b>{name}</b>
         <small>{sub}</small>
+      </span>
+      <Icon name="plus" strokeWidth={1.9} />
+    </button>
+  );
+  const row = ({ hit: h, km }: (typeof rows)[number], i: number) => (
+    <button key={i} type="button" className="pl-own" onClick={() => onPick({ kind: "map", name: h.label, coords: h.coords, about: h.detail })}>
+      <Tile art={placeArt({ name: h.label, coords: h.coords, category: h.kind })} />
+      <span>
+        <b>{h.label}</b>
+        <small>{[h.detail, away(h.coords, km)].filter(Boolean).join(", ")}</small>
       </span>
       <Icon name="plus" strokeWidth={1.9} />
     </button>
@@ -179,16 +210,13 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
           ))}
         </div>
       )}
-      {rows.map((h, i) => (
-        <button key={i} type="button" className="pl-own" onClick={() => onPick({ kind: "map", name: h.label, coords: h.coords, about: h.detail })}>
-          <Tile art={placeArt({ name: h.label, coords: h.coords, category: h.kind })} />
-          <span>
-            <b>{h.label}</b>
-            <small>{[h.detail, from(h.coords)].filter(Boolean).join(", ")}</small>
-          </span>
-          <Icon name="plus" strokeWidth={1.9} />
-        </button>
-      ))}
+      {rows.map(row)}
+      {far.length > 0 && (
+        <>
+          {cards.length + rows.length > 0 && <h3 className="pl-h">Farther away</h3>}
+          {far.map(row)}
+        </>
+      )}
       {words && own(words, link ? "Add this place" : "Add as your own stop")}
       {words && (hits?.list === "failed" || !online) && <p className="pl-hint">{online ? "The place search can't be reached right now." : "You're offline, so places can't be looked up."} You can add the stop by its name and put it on the map later.</p>}
 

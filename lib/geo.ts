@@ -558,6 +558,21 @@ export async function searchPlaces(query: string, near?: LatLng | null, signal?:
   return hits;
 }
 
+/** Farther than this from the day's stops a place found by its name is most likely another one */
+export const NEAR_KM = 200;
+
+/** Search results in the order that helps on a day of a trip: what is near, the nearest first, and apart from it what is far, as the search ranked it. */
+export function nearFirst<H extends Pick<PlaceHit, "label" | "coords">>(hits: H[], kmTo: (at: LatLng) => number): { near: { hit: H; km: number }[]; far: { hit: H; km: number }[] } {
+  const seen = new Set<string>();
+  const all = hits.flatMap((hit) => {
+    const key = `${hit.label.toLowerCase()}|${hit.coords.lat.toFixed(3)},${hit.coords.lng.toFixed(3)}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ hit, km: kmTo(hit.coords) }];
+  });
+  return { near: all.filter((x) => x.km < NEAR_KM).sort((a, b) => a.km - b.km), far: all.filter((x) => x.km >= NEAR_KM) };
+}
+
 /** The most recent stop (with coords) before day `dayIdx` — to bias place search near the route. */
 export function nearestKnownCoords(days: Day[], dayIdx: number): LatLng | null {
   for (let i = Math.min(dayIdx, days.length - 1); i >= 0; i--) {

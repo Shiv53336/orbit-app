@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cachedPlaces, placeHits, searchPlaces } from "./geo";
+import { cachedPlaces, placeHits, searchPlaces, haversineKm, nearFirst } from "./geo";
 
 const feature = (name: string, osm_key: string, osm_value: string, extra: Record<string, string> = {}, at: [number, number] = [69, 22]) => ({
   geometry: { coordinates: at },
@@ -41,5 +41,17 @@ describe("place search", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(again).toBe(first);
     expect(cachedPlaces("DWARKA", null, { towns: true })).toBe(first);
+  });
+});
+
+describe("results on a day of a trip", () => {
+  const ajmer = { lat: 26.45, lng: 74.64 };
+  const hit = (label: string, lat: number, lng: number) => ({ label, coords: { lat, lng } });
+  it("puts what is near first, the nearest on top, and keeps far places apart", () => {
+    const hits = [hit("Hospital", -0.8, 11.6), hit("City Hospital", 26.9, 75.8), hit("Hospital", 48.4, 35), hit("Hospital", 26.46, 74.63)];
+    const { near, far } = nearFirst([...hits, hit("City Hospital", 26.9, 75.8)], (at) => haversineKm(at, ajmer));
+    expect(near.map((x) => [x.hit.label, Math.round(x.km)])).toEqual([["Hospital", 1], ["City Hospital", expect.any(Number)]]);
+    // Another city stays findable, in the order of the search
+    expect(far.map((x) => x.hit.coords.lat)).toEqual([-0.8, 48.4]);
   });
 });
