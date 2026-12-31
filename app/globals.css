@@ -798,7 +798,7 @@
 .lg-act {
   width: calc(100% + 48px);
   max-width: 420px;
-  margin-inline: auto;
+  /* Wider than its column: auto margins would count as 0 and push it all out to the right */
   align-self: center;
   flex: none;
   padding: 28px 24px max(16px, calc(var(--safe-b) + 6px));
