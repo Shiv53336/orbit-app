@@ -182,19 +182,20 @@ it("names a round trip after the places on it, each once", () => {
 });
 
 describe("a place that is typed when somebody presses Next", () => {
-  const hits = [{ label: "Sintra Mountains" }, { label: "Sintra" }];
+  const place = (label: string) => ({ label, detail: "", coords: { lat: 1, lng: 1 }, kind: "place:town" });
+  const hits = [{ ...place("Sintra Mountains"), kind: "natural:mountain_range" }, { ...place("Sintra"), coords: { lat: 38.8, lng: -9.38 } }];
   it("is the result of that very name, else the words themselves", () => {
     expect(typedPlace(" sintra ", hits, { name: "Porto" })).toEqual({ name: "Sintra", hit: hits[1], meant: null });
     // An accent is not another place
-    expect(typedPlace("malaga", [{ label: "Málaga" }], undefined)).toMatchObject({ name: "Málaga", meant: null });
+    expect(typedPlace("malaga", [{ ...place("Málaga"), coords: { lat: 36.72, lng: -4.42 } }], undefined)).toMatchObject({ name: "Málaga", meant: null });
     // Offline, or the first place of all
     expect(typedPlace("Sintra", [], undefined)).toEqual({ name: "Sintra", hit: null, meant: null });
   });
   it("is asked about when it is only the start of one in the list, and never changed without asking", () => {
-    expect(typedPlace("Sint", [{ label: "Lisbon" }, { label: "Sintra" }, { label: "Sint Maarten" }], { name: "Porto" })).toEqual({ name: "Sint", hit: null, meant: { label: "Sintra" } });
-    expect(typedPlace("zur", [{ label: "Zürich" }], undefined)?.meant).toEqual({ label: "Zürich" });
+    expect(typedPlace("Sint", [place("Lisbon"), hits[1], place("Sint Maarten")], { name: "Porto" })).toEqual({ name: "Sint", hit: null, meant: hits[1] });
+    expect(typedPlace("zur", [place("Zürich")], undefined)?.meant?.label).toBe("Zürich");
     // Not the start of anything there: as it was typed
-    expect(typedPlace("Tara's farm", [{ label: "Tarascon" }], undefined)).toEqual({ name: "Tara's farm", hit: null, meant: null });
+    expect(typedPlace("Tara's farm", [place("Tarascon")], undefined)).toEqual({ name: "Tara's farm", hit: null, meant: null });
   });
   it("is not added twice, and a letter is no place", () => {
     expect(typedPlace("porto", [], { name: "Porto" })).toBeNull();

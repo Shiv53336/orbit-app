@@ -1,9 +1,10 @@
 import { addPlaces, type ArrangeMode, type PickedPlace } from "./arrange";
 import { addDays, parseISODate, toISODate } from "./dates";
 import { evenDays, fitDays, spanLabel, toDestinations, type PlaceStay } from "./destinations";
-import { haversineKm } from "./geo";
+import { haversineKm, type PlaceHit } from "./geo";
 import { plain } from "./photoSearch";
 import type { Day, LatLng } from "./types";
+import { whichPlace } from "./whichPlace";
 
 /** What the New trip steps work out from the places, the dates and the sights. No screens and no network here. */
 
@@ -35,18 +36,43 @@ export function placeCase(name: string): string {
   return name.replace(/(^|[\s-])([\p{L}\p{M}'’]+)/gu, (all, gap: string, word: string) => (gap && SMALL.has(word) ? all : gap + word[0].toUpperCase() + word.slice(1)));
 }
 
+export interface Typed {
+  name: string;
+  hit: PlaceHit | null;
+  /** The one to ask about: "Did you mean Sintra?" */
+  meant: PlaceHit | null;
+  /** The whole name was typed, and more than one place has it (lib/whichPlace.ts) */
+  several?: true;
+}
+
 /**
  * The place still standing in the search box when somebody goes on: the result of exactly that name, else the words
- * as they are ("Sint" never becomes a town nobody chose). When they are only the start of a result, that one is `meant`,
- * to ask about. Null when there is nothing to add: too short to be a place, or the one that was added last.
+ * as they are ("Sint" never becomes a town nobody chose). When they are only the start of a result, or the name of
+ * several places, the likeliest is `meant`, to ask about. Null when there is nothing to add: too short to be a place, or
+ * the one that was added last. `near`: the trip's last place on the map.
  */
-export function typedPlace<H extends { label: string }>(q: string, hits: H[], last: { name: string } | undefined): { name: string; hit: H | null; meant: H | null } | null {
+export function typedPlace(q: string, hits: PlaceHit[], last: { name: string } | undefined, near: LatLng | null = null): Typed | null {
   const typed = q.trim();
   const same = (name: string) => name.toLowerCase() === typed.toLowerCase();
   if (typed.length < 2 || (last && same(last.name))) return null;
   // "Malaga" is Málaga
-  const hit = hits.find((h) => same(h.label)) ?? hits.find((h) => plain(h.label) === plain(typed)) ?? null;
-  return { name: hit?.label ?? typed, hit, meant: hit ? null : (hits.find((h) => plain(h.label).startsWith(plain(typed))) ?? null) };
+  const which = whichPlace(typed, hits, near);
+  if (which?.ask) return { name: typed, hit: null, meant: which.hit, several: true };
+  if (which) return { name: which.hit?.label ?? typed, hit: which.hit, meant: null };
+  const start = hits.find((h) => plain(h.label).startsWith(plain(typed)));
+  return { name: typed, hit: null, meant: start ? (whichPlace(start.label, hits, near)?.hit ?? start) : null };
+}
+
+/**
+ * What Enter in the search box adds: a result, `words` for what was typed as it is, or null when there is nothing. `ask`:
+ * several places have this name, so one has to be tapped in the list.
+ */
+export function enteredPlace(q: string, hits: PlaceHit[], near: LatLng | null): PlaceHit | "words" | "ask" | null {
+  const p = typedPlace(q, hits, undefined, near);
+  if (p?.several) return "ask";
+  // Orbit knows the place, and the list has only others of its name
+  if (p && !p.hit && whichPlace(p.name, hits, near)) return "words";
+  return p?.hit ?? hits[0] ?? null;
 }
 
 /** The country at the end of a search result's second line ("Kyoto Prefecture, Japan" → "Japan"). */

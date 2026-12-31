@@ -186,6 +186,8 @@ function places(): Map<string, Known> {
   return book;
 }
 
+/** Whether a name is a well-known place's, and where that is (`at` null: a whole country or state) */
+export const knownPlace = (name: string): { at: LatLng | null } | null => places().get(plain(name)) ?? null;
 /** Where a well-known place is, or null for one that isn't in the list (or is a whole country) */
 export const knownPin = (name: string): LatLng | null => places().get(plain(name))?.at ?? null;
 

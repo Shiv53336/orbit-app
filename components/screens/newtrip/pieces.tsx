@@ -6,6 +6,9 @@ import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 import "./newtrip.css";
 
+/** The first place in the list under a search */
+export const firstHit = (list = "nt-hits") => document.getElementById(list)?.querySelector<HTMLElement>("button.nt-hit");
+
 /** The picture behind the question. A new place's picture fades in over the old one. */
 export function StepPicture({ sources }: { sources: string[] }) {
   const key = sources.join("|");

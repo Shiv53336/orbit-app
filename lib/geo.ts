@@ -472,6 +472,8 @@ export interface PlaceHit {
   kind?: string;
   /** Every part of its address: quarter, town, district, state, country */
   area?: string;
+  /** Where the search itself put it: the best known first, as far as it can tell. For a trip's places, which are put in another order. */
+  order?: number;
 }
 
 /** How town-like a result is, for a trip's places: towns and cities first, then villages, regions, the rest. */
@@ -531,6 +533,7 @@ export function placeHits(json: { features?: { geometry?: { coordinates?: [numbe
     seen.set(key, hits.length);
     hits.push(hit);
   }
+  if (towns) hits.forEach((h, i) => (h.order = i));
   if (towns) hits.sort((a, b) => townRank(a) - townRank(b));
   return hits;
 }

@@ -35,7 +35,7 @@ import { StepWhere, fromHit, type NewPlace, type WaitingPlace } from "./StepWher
 import { TripReady } from "./TripReady";
 import { themeOf, useBadgeDraft } from "./badge";
 import { blankTrip, forgetTrip, hasWork, keepTrip, keptKey, keptTrip, sameStart, type TripInMaking } from "./kept";
-import { MoreRow, Stamps, StepPicture } from "./pieces";
+import { MoreRow, Stamps, StepPicture, firstHit } from "./pieces";
 import { useQuiet } from "./useQuiet";
 import "./newtrip.css";
 
@@ -47,6 +47,15 @@ export interface TripPlace extends PlaceStay {
   wide?: boolean;
   /** Typed on Home, where there is no list: it may be half a name, until that was asked */
   fromHome?: boolean;
+}
+
+/** "Did you mean …?" */
+interface Asked {
+  typed: NewPlace;
+  meant: NewPlace;
+  /** The place on the route it is about */
+  id?: string;
+  several?: boolean;
 }
 
 export type Step = "where" | "when" | "see";
@@ -239,9 +248,9 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   /** The place that came along from Home, looked up in the list it had none of there */
   const brought = step === "where" ? stays.find((s) => s.fromHome && !s.coords) : undefined;
   const { hits: like } = usePlaceSearch(brought?.name ?? "", null, online);
-  /** Half a name: "Did you mean Sintra?" stands over the buttons until it is answered, or something else is typed. `id`: it is on the route already */
-  const [half, setHalf] = useState<{ typed: NewPlace; meant: NewPlace; id?: string } | null>(null);
-  function ask(q: { typed: NewPlace; meant: NewPlace; id?: string }) {
+  /** Half a name, or one that `several` places have: "Did you mean Sintra?" stands over the buttons until it is answered, or something else is typed. `id`: it is on the route already */
+  const [half, setHalf] = useState<Asked | null>(null);
+  function ask(q: Asked) {
     setError(null);
     setHalf(q);
     // "Next" is "Yes" now: the second tap of a double tap is not an answer
@@ -254,6 +263,20 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
     // Half the name of the place that was added last: it is there
     else if (stays[stays.length - 1]?.name !== p.name) addPlace(p);
     go("when");
+  }
+  /** What stands in the search box when step 1 shows: a name that was typed on Home and is another place's too */
+  const [words, setWords] = useState("");
+  /** Not that one of the places with this name: the others are in the list */
+  function another() {
+    if (half?.id) {
+      removePlace(half.id);
+      setWords(half.typed.name);
+    } else {
+      setHalf(null);
+      firstHit()?.focus();
+    }
+    // "Next" is where that button was
+    settle();
   }
   function addPlace(p: NewPlace) {
     setError(null);
@@ -289,6 +312,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
 
   function go(to: Step) {
     setError(null);
+    setWords("");
     if (to === "when") setDated(true);
     setStep(to);
     // The same button is another one now: the second tap of a double tap is not for it
@@ -317,13 +341,15 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   function next() {
     if (step === "where") {
       if (waiting.current) {
-        const { place, meant } = waiting.current;
-        if (meant) return ask({ typed: place, meant });
+        const { place, meant, several } = waiting.current;
+        if (meant) return ask({ typed: place, meant, several });
         addPlace(place);
         return go("when");
       }
-      const meant = brought && typedPlace(brought.name, like, undefined)?.meant;
-      if (meant) return ask({ typed: { name: brought.name, coords: null }, meant: fromHit(meant), id: brought.id });
+      const found = brought && typedPlace(brought.name, like, undefined);
+      if (brought && found?.meant) return ask({ typed: { name: brought.name, coords: null }, meant: fromHit(found.meant), id: brought.id, several: found.several });
+      // The well-known one of that name, with its pin
+      if (brought && found?.hit) setStays((list) => list.map((s) => (s.id === brought.id ? { ...s, ...fromHit(found.hit!), fromHome: undefined } : s)));
       if (!stays.length && !name.trim()) return setError("Pick a place first, or give your trip a name.");
       return go("when");
     }
@@ -476,7 +502,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
               You&apos;re offline. You can fill this in now, but the trip can only be made once you&apos;re connected.
             </p>
           )}
-          {step === "where" && <StepWhere stays={stays} placed={stays.map((s, i) => !!(s.coords || spots[i]))} nearby={nearby} arts={scenes.map(sceneFile)} online={online} hint={draft?.hint} waiting={waiting} onTyping={() => setHalf(null)} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onStartOver={work ? startOver : undefined} />}
+          {step === "where" && <StepWhere key={words} start={words} stays={stays} placed={stays.map((s, i) => !!(s.coords || spots[i]))} nearby={nearby} arts={scenes.map(sceneFile)} online={online} hint={draft?.hint} waiting={waiting} onTyping={() => setHalf(null)} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onStartOver={work ? startOver : undefined} />}
           {step === "when" && (
             <StepWhen
               range={range}
@@ -516,9 +542,9 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
           <>
             <p className="nt-mean" role="alert">
               <b>Did you mean {half.meant.name}?</b>
-              {half.meant.detail && <span>{half.meant.detail}</span>}
+              {(half.meant.detail || (half.several && half.meant.wide)) && <span>{half.meant.detail ?? "The country"}</span>}
             </p>
-            <PaperButton onClick={() => answer(half.typed)}>Keep “{half.typed.name}”</PaperButton>
+            {half.several ? <PaperButton onClick={another}>No, another one</PaperButton> : <PaperButton onClick={() => answer(half.typed)}>Keep “{half.typed.name}”</PaperButton>}
           </>
         )}
         {at > 0 && <PaperButton className="nt-back" icon="chevronLeft" aria-label="Back" disabled={busy} onClick={back} />}

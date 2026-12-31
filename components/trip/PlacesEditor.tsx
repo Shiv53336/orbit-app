@@ -3,10 +3,10 @@
 import { useRef, useState } from "react";
 import { toDestinations, type PlaceStay } from "@/lib/destinations";
 import { newId } from "@/lib/ids";
-import { daysWords, moveDay, placeCase, shareDays, sharedEvenly } from "@/lib/newTrip";
+import { daysWords, enteredPlace, moveDay, placeCase, shareDays, sharedEvenly } from "@/lib/newTrip";
 import { softBreaks } from "@/lib/planText";
 import { placeScene, sceneFile } from "@/lib/silhouette";
-import { DaysStepper, PlaceThumb, SearchFailed } from "../screens/newtrip/pieces";
+import { DaysStepper, PlaceThumb, SearchFailed, firstHit } from "../screens/newtrip/pieces";
 import { Icon } from "../ui/Icon";
 import { byNameHint, usePlaceSearch } from "./usePlaceSearch";
 import { useStaySpots } from "./useStaySpots";
@@ -93,8 +93,11 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();
-            if (hits[0]) add(hits[0].label, hits[0].coords);
-            else if (offerByName) add(typed, null);
+            const p = enteredPlace(q, hits, near);
+            // Several places have this name: one of them has to be picked in the list
+            if (p === "ask") firstHit(`${idPrefix}-hits`)?.focus();
+            else if (p && p !== "words") add(p.label, p.coords);
+            else if (p || offerByName) add(typed, null);
           }}
           enterKeyHint="done"
           autoComplete="off"

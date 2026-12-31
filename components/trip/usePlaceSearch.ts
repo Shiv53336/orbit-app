@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { cachedPlaces, searchPlaces, type PlaceHit } from "@/lib/geo";
 import type { LatLng } from "@/lib/types";
+import { wellKnownFirst } from "@/lib/whichPlace";
 
 /** More rows than this are no help on a phone */
 const MAX_HITS = 6;
+const shown = (text: string, found: PlaceHit[]) => wellKnownFirst(text, found).slice(0, MAX_HITS);
 
 export interface PlaceSearch {
   hits: PlaceHit[];
@@ -44,7 +46,7 @@ export function usePlaceSearch(q: string, near: LatLng | null, online: boolean):
     // Already looked up this session: show it at once
     const known = cachedPlaces(text, near, { towns: true });
     if (known) {
-      setHits(known.slice(0, MAX_HITS));
+      setHits(shown(text, known));
       setSearched(text);
       setSearching(false);
       return;
@@ -58,7 +60,7 @@ export function usePlaceSearch(q: string, near: LatLng | null, online: boolean):
     const t = setTimeout(() => {
       searchPlaces(text, near, ctrl.signal, { towns: true })
         .then((res) => {
-          if (!ctrl.signal.aborted) setHits(res.slice(0, MAX_HITS));
+          if (!ctrl.signal.aborted) setHits(shown(text, res));
         })
         .catch(() => {
           if (ctrl.signal.aborted) return;

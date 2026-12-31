@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PlaceHit } from "@/lib/geo";
 import type { NearPlace } from "@/lib/nearPlaces";
-import { TRIP_IDEAS, countryOf, typedPlace } from "@/lib/newTrip";
+import { TRIP_IDEAS, countryOf, enteredPlace, typedPlace } from "@/lib/newTrip";
 import { placeScene, sceneFile } from "@/lib/silhouette";
 import type { LatLng } from "@/lib/types";
 import { byNameHint, usePlaceSearch } from "../../trip/usePlaceSearch";
@@ -11,7 +11,7 @@ import { Icon } from "../../ui/Icon";
 import { reducedMotion } from "../../ui/motion";
 import { cn } from "../../ui/cn";
 import type { TripPlace } from "./NewTripFlow";
-import { PicCard, PlaceThumb, SearchFailed } from "./pieces";
+import { PicCard, PlaceThumb, SearchFailed, firstHit } from "./pieces";
 
 /** Countries, states and islands: their middle is a wide area, so the place people go to may stand far from the pin */
 const WIDE = /^(?:boundary:|place:(?:country|state|region|province|county|district|island|archipelago)$)/;
@@ -23,6 +23,8 @@ export type NewPlace = Omit<TripPlace, "id" | "days" | "coords"> & { coords: Lat
 export interface WaitingPlace {
   place: NewPlace;
   meant: NewPlace | null;
+  /** The whole name is typed, and several places have it */
+  several?: boolean;
 }
 
 export const fromHit = (h: PlaceHit): NewPlace => ({ name: h.label, coords: h.coords, detail: h.detail || undefined, wide: WIDE.test(h.kind ?? "") });
@@ -34,6 +36,7 @@ const artOf = (p: { name: string; coords: LatLng | null }) => sceneFile(placeSce
  * for somebody who has none yet.
  */
 export function StepWhere({
+  start,
   stays,
   placed,
   nearby,
@@ -48,6 +51,8 @@ export function StepWhere({
   onImport,
   onStartOver,
 }: {
+  /** What stands in the search box at first */
+  start: string;
   stays: TripPlace[];
   /** Which of them are on the map */
   placed: boolean[];
@@ -68,7 +73,7 @@ export function StepWhere({
   /** Empties the form; missing while there is nothing to empty */
   onStartOver?: () => void;
 }) {
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(start);
   const field = useRef<HTMLInputElement>(null);
   const route = useRef<HTMLHeadingElement>(null);
   const near = [...stays].reverse().find((s) => s.coords)?.coords ?? null;
@@ -80,8 +85,8 @@ export function StepWhere({
   /** Tapping the place that was added last takes it out again. An earlier one is added once more: a round trip ends where it began. */
   const added = (name: string, coords: LatLng | null) => !!last && isStay(last, name, coords);
   useEffect(() => {
-    const p = typedPlace(q, hits, last);
-    waiting.current = p && { place: p.hit ? fromHit(p.hit) : { name: p.name, coords: null }, meant: p.meant && fromHit(p.meant) };
+    const p = typedPlace(q, hits, last, near);
+    waiting.current = p && { place: p.hit ? fromHit(p.hit) : { name: p.name, coords: null }, meant: p.meant && fromHit(p.meant), several: p.several };
     return () => void (waiting.current = null);
   });
   const addWord = (name: string, coords: LatLng | null) => (added(name, coords) ? "Added" : stays.some((s) => isStay(s, name, coords)) ? "Add again" : "Add");
@@ -119,8 +124,11 @@ export function StepWhere({
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();
-            if (hits[0]) pickHit(hits[0], true);
-            else if (byName) choose({ name: typed, coords: null }, true);
+            const p = enteredPlace(q, hits, near);
+            // Several places have this name: the keyboard goes, and the list is there to tap or to step through
+            if (p === "ask") firstHit()?.focus();
+            else if (p && p !== "words") pickHit(p, true);
+            else if (p || byName) choose({ name: typed, coords: null }, true);
           }}
           enterKeyHint="done"
           autoComplete="off"
