@@ -4,10 +4,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import type { Map as MLMap } from "maplibre-gl";
 import { useOnline } from "@/lib/hooks";
-import { besideTools, fit, isClear, kmPerPx, toolsInPairs, zoomAt, type Insets } from "@/lib/mapCamera";
+import { besideTools, fit, isClear, kmPerPx, numberRoom, toolsInPairs, zoomAt, type Insets } from "@/lib/mapCamera";
 import type { MapExtras } from "@/lib/mapExtras";
 import { buildMarkers, scaleBar, unwrapDays, type Box, type MapDay } from "@/lib/mapMarkers";
 import { MAP_SOURCE } from "@/lib/mapStyle";
+import { textScale } from "@/lib/textSize";
 import { nearLng } from "@/lib/travel";
 import { useSavedMap } from "@/lib/tripPack/useSavedMap";
 import type { LatLng } from "@/lib/types";
@@ -122,9 +123,11 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
   const about = useMemo(() => (spots.length ? spots : (markSpots ?? []).map((m) => m.coords)), [spots, markSpots]);
   const has = about.length > 0 || !!extras?.me || !!aim;
 
+  /** The phone's text size, which the stops' numbers grow with */
+  const [tz] = useState(textScale);
   const [stage] = useState(() => {
     if (aim) return new Stage({ center: aim.start, zoom: aim.zoom });
-    const start = fit(about.length ? about : [{ lat: 20, lng: 15 }], { w: 360, h: 430 }, { top: ROOM.top, right: besideTools(false), bottom: 150, left: ROOM.side }, about.length ? NEAR_ZOOM : 1);
+    const start = fit(about.length ? about : [{ lat: 20, lng: 15 }], { w: 360, h: 430 }, { top: ROOM.top + numberRoom(tz).up, right: besideTools(false, tz), bottom: 150, left: ROOM.side }, about.length ? NEAR_ZOOM : 1);
     return new Stage(start ?? { center: { lat: 20, lng: 15 }, zoom: 1 });
   });
   stage.side = aim ? aim.start.lng : about.length ? (Math.min(...about.map((c) => c.lng)) + Math.max(...about.map((c) => c.lng))) / 2 : stage.side;
@@ -142,9 +145,9 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
   /** The map did not come: a line at the top of it says so and stays there */
   const trouble = !pack && !aim && (live === "gone" || gaps || (!online && live !== "on"));
   const pairs = toolsInPairs(above.length + 2 + below.length, size.h - bottom);
-  const over = useRef({ foot: bottom, head: 0, side: besideTools(false) });
-  over.current = { foot: bottom, head: trouble ? 38 : 0, side: besideTools(pairs) };
-  const insets = useCallback((foot = over.current.foot): Insets => ({ top: ROOM.top + over.current.head, right: over.current.side, bottom: foot + ROOM.bottom, left: ROOM.side }), []);
+  const over = useRef({ foot: bottom, head: 0, side: besideTools(false, tz) });
+  over.current = { foot: bottom, head: trouble ? 38 : 0, side: besideTools(pairs, tz) };
+  const insets = useCallback((foot = over.current.foot): Insets => ({ top: ROOM.top + numberRoom(tz).up + over.current.head, right: over.current.side, bottom: foot + ROOM.bottom, left: ROOM.side }), [tz]);
 
   // The size of the box, kept up to date (full screen, a card that comes and goes, the phone turned)
   useLayoutEffect(() => {
@@ -327,7 +330,7 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
     if (!tapped || !selected || !stage.size.w) return;
     const at = [...stops.map((s) => ({ ids: s.ids, c: s.coords })), ...pins.map((p) => ({ ids: [p.id], c: p.coords })), ...dots.map((d) => ({ ids: [d.id], c: d.coords }))].find((m) => m.ids.includes(selected))?.c;
     if (!at) return;
-    const room = { top: 34, right: 34, bottom: bottom + 40, left: 34 };
+    const room = { top: 34 + numberRoom(tz).up, right: 34, bottom: bottom + 40, left: 34 };
     if (isClear(stage.at(at), stage.size, room, blocked())) return;
     // To the middle of the part that is free
     const c = fit([at], stage.size, insets(), stage.cam.zoom);

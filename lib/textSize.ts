@@ -14,6 +14,9 @@ export function textSize(px: number, rem: number): { tz: number; big: boolean } 
   return { tz: times(px / 100), big: times(rem / 16) >= BIG_TEXT };
 }
 
+/** The same number where something is worked out in px beside words that grow */
+export const textScale = (): number => (typeof document === "undefined" ? 1 : parseFloat(document.documentElement.style.getPropertyValue("--tz")) || 1);
+
 /** Measures it once. Android starts the app again when the setting changes, so it can't change under an open page. */
 export function installTextSize(): void {
   const probe = document.createElement("div");

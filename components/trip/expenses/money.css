@@ -694,9 +694,13 @@
   gap: 12px;
   margin: 10px 16px 0;
 }
+/* The two figures stand on one line, also when one label takes two */
 .mn-big > div {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   padding: 15px 16px;
   border-radius: 20px;
   background: var(--color-card);

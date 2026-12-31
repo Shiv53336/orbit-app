@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { besideTools, between, fit, fitInsets, isClear, kmPerPx, pan, project, toolsInPairs, unproject, zoomAt } from "./mapCamera";
+import { besideTools, between, fit, fitInsets, isClear, kmPerPx, numberRoom, pan, project, toolsInPairs, unproject, zoomAt } from "./mapCamera";
 
 const size = { w: 360, h: 430 };
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -55,10 +55,14 @@ describe("the map's camera", () => {
   });
 
   it("opens with every stop clear of the map's buttons, its number too", () => {
-    // map.css: a picture 52 wide whose number stands out by 7, all of it larger while the stop is chosen (.om-on)
-    const half = (26 + 7) * 1.14;
-    expect(besideTools(false) - half).toBeGreaterThan(58);
-    expect(besideTools(true) - half).toBeGreaterThan(106);
+    // map.css: a picture 52 wide whose number stands out by 7 at the right and, 20 high and its edge, 7 at the top; all of
+    // it larger while the stop is chosen. The number grows with the phone's text, the picture doesn't.
+    for (const tz of [1, 1.3, 2, 3]) {
+      const half = (26 + 7 * tz) * 1.14;
+      expect(besideTools(false, tz) - half).toBeGreaterThan(58);
+      expect(besideTools(true, tz) - half).toBeGreaterThan(106);
+      expect(40 + numberRoom(tz).up).toBeGreaterThan((26 + 20 * tz + 4 - 17) * 1.14);
+    }
     // A small phone's map still has room for the route beside them
     expect(fitInsets({ top: 40, right: besideTools(true), bottom: 100, left: 34 }, { w: 288, h: 300 }).right).toBe(besideTools(true));
   });

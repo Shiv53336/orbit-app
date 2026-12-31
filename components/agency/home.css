@@ -51,6 +51,9 @@
 /* A picture as tall as its words still keeps the greeting apart from them */
 .ah-me ~ .pp-hero-text {
   padding-top: 14px;
+  /* Over the greeting's own shade (paper.css .pp-greet), which runs out 40px below it */
+  position: relative;
+  z-index: 1;
 }
 /* The trip's name and its menu on one line */
 .ah-name {
