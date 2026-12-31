@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { placeHits } from "./geo";
 import { haversineKm } from "./haversine";
 import { enteredPlace, typedPlace } from "./newTrip";
+import { knownNames, knownPin } from "./silhouette";
 import type { LatLng } from "./types";
 import { wellKnownFirst, whichPlace } from "./whichPlace";
 
@@ -58,7 +59,8 @@ const PLACES: [string, string[], string][] = [
   ["Athens", ["city|Attica, Greece|37.98,23.73", "city|Georgia, United States|33.96,-83.38", "city|Ohio, United States|39.33,-82.1"], "Greece"],
   ["Cambridge", ["city|England, United Kingdom|52.21,0.12", "city|Massachusetts, United States|42.37,-71.11", "city|Ontario, Canada|43.36,-80.31"], "United Kingdom"],
   ["York", ["city|England, United Kingdom|53.96,-1.08", "city|Pennsylvania, United States|39.96,-76.73", "town|Western Australia, Australia|-31.89,116.77"], "United Kingdom"],
-  ["Birmingham", ["city|England, United Kingdom|52.48,-1.9", "city|Alabama, United States|33.52,-86.81"], "?United Kingdom"],
+  ["Birmingham", ["city|England, United Kingdom|52.48,-1.9", "city|Alabama, United States|33.52,-86.81"], "United Kingdom"],
+  ["Braga", ["city|Braga, Portugal|41.55,-8.42", "town|Rio Grande do Sul, Brazil|-27.6,-53.7", "boundary:administrative|Portugal|41.6,-8.3"], "Portugal"],
   ["Georgia", ["country|Georgia|41.68,44.03", "boundary:administrative|United States|32.33,-83.11", "town|Vermont, United States|44.73,-73.12", "town|New Jersey, United States|40.19,-74.28"], "?Georgia"],
   ["Victoria", ["state|Australia|-36.6,144.68", "city|British Columbia, Canada|48.43,-123.37", "city|Texas, United States|28.81,-97", "town|Gozo, Malta|36.04,14.24", "city|Seychelles|-4.62,55.45"], "?Australia"],
   ["San Jose", ["San José=city|Costa Rica|9.93,-84.08", "city|California, United States|37.34,-121.89", "city|Nueva Ecija, Philippines|15.79,120.99", "town|Antique, Philippines|10.74,121.94"], "?Costa Rica"],
@@ -121,10 +123,67 @@ describe("when the search leaves the well-known place out", () => {
       expect(haversineKm(p.meant!.coords, lisbon)).toBeLessThan(30);
     }
   });
-  it("takes none of the others when Orbit has only its pin", () => {
-    const perth = shown("Perth", ["city|Scotland, United Kingdom|56.4,-3.43", "town|Ontario, Canada|44.9,-76.25"]);
-    expect(typedPlace("Perth", perth, undefined)).toEqual({ name: "Perth", hit: null, meant: null });
-    expect(enteredPlace("Perth", perth, null)).toBe("words");
+  it("shows it first for every place Orbit has a pin for, whatever the search sends", () => {
+    expect(knownNames().length).toBeGreaterThan(600);
+    for (const name of knownNames()) {
+      const pin = knownPin(name)!;
+      // Nothing, or two others of its name on the other side of the world
+      for (const lines of [[], [`town|Somewhere, Elsewhere|${-pin.lat},${pin.lng > 0 ? pin.lng - 180 : pin.lng + 180}`, `village|Nowhere, Elsewhere|${-pin.lat - 3},${pin.lng > 0 ? pin.lng - 170 : pin.lng + 170}`]]) {
+        const hits = shown(name, lines);
+        expect([name, hits.length, haversineKm(hits[0].coords, pin)]).toEqual([name, lines.length + 1, 0]);
+        expect([name, hits[0].detail]).toEqual([name, expect.stringMatching(/^[A-Z]/)]);
+        expect(typedPlace(name, hits, undefined)).toMatchObject({ hit: hits[0], meant: null });
+        expect(enteredPlace(name, hits, null)).toBe(hits[0]);
+      }
+    }
+  });
+  it("has the names and the countries right", () => {
+    const row = (name: string) => {
+      const [h] = shown(name, []);
+      return `${h.label}, ${h.detail}`;
+    };
+    expect(["aurangabad", "Kashmir", "perth", "monaco", "nice", "sao paulo", "xi an", "HAWAII", "playa del carmen", "Quebec City"].map(row)).toEqual(["Aurangabad, India", "Kashmir, India", "Perth, Australia", "Monaco, Monaco", "Nice, France", "São Paulo, Brazil", "Xi'an, China", "Hawaii, United States", "Playa del Carmen, Mexico", "Quebec City, Canada"]);
+  });
+});
+
+describe("a city with a new name", () => {
+  const CITIES: [string, string, string][] = [
+    ["Chhatrapati Sambhajinagar", "Aurangabad", "Maharashtra, India"],
+    ["Chhatrapati Sambhaji Nagar", "Aurangabad", "Maharashtra, India"],
+    ["Prayagraj", "Allahabad", "Uttar Pradesh, India"],
+    ["Bengaluru", "Bangalore", "Karnataka, India"],
+    ["Mumbai", "Bombay", "Maharashtra, India"],
+    ["Chennai", "Madras", "Tamil Nadu, India"],
+    ["Kolkata", "Calcutta", "West Bengal, India"],
+    ["Varanasi", "Banaras", "Uttar Pradesh, India"],
+    ["Puducherry", "Pondicherry", "Puducherry, India"],
+    ["Mysuru", "Mysore", "Karnataka, India"],
+    ["Kochi", "Cochin", "Kerala, India"],
+    ["Thiruvananthapuram", "Trivandrum", "Kerala, India"],
+    ["Gurugram", "Gurgaon", "Haryana, India"],
+    ["Ho Chi Minh City", "Saigon", "Vietnam"],
+  ];
+  for (const [now, before, where] of CITIES)
+    it(`${before} is ${now}, by either name and once`, () => {
+      const pin = knownPin(before)!;
+      expect(knownPin(now)).toEqual(pin);
+      const here = `${where}|${pin.lat + 0.03},${pin.lng - 0.02}`;
+      const other = "town|Somewhere, Elsewhere|-40,-60";
+      // The search has it under one of the names, or under both; and others of the name that was typed
+      for (const has of [[now], [before], [before, now], [now, before]])
+        for (const typed of [now, before]) {
+          const hits = shown(typed, [`${typed}=${other}`, ...has.map((n) => `${n}=city|${here}`)]);
+          expect([typed, has, hits.length]).toEqual([typed, has, 2]);
+          expect(haversineKm(hits[0].coords, pin)).toBeLessThan(10);
+          expect(typedPlace(typed, hits, undefined)).toMatchObject({ hit: hits[0], meant: null });
+        }
+      // Half the old name, where the search has another town of it
+      const half = shown(before.slice(0, 5), [other, `${now}=city|${here}`], before);
+      expect(half.map((h) => h.label)).toEqual([now, before]);
+    });
+  it("is no other place that only shares its pin", () => {
+    expect(shown("Capri", ["Sorrento=town|Campania, Italy|40.63,14.37"]).map((h) => h.label)).toEqual(["Capri", "Sorrento"]);
+    expect(shown("Hawaii", ["Honolulu=city|Hawaii, United States|21.3,-157.86"]).map((h) => h.label)).toEqual(["Hawaii", "Honolulu"]);
   });
 });
 

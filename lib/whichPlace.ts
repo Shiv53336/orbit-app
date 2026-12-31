@@ -1,9 +1,8 @@
 import type { PlaceHit } from "./geo";
 import { haversineKm } from "./haversine";
-import { nearList } from "./nearPlaces";
-import { plain } from "./photoSearch";
-import { knownPlace } from "./silhouette";
+import { knownPlace, plain } from "./silhouette";
 import type { LatLng } from "./types";
+import { otherNames, wellKnown } from "./wellKnown";
 
 /**
  * Which of several places with one name is meant, where a trip's places are searched (New trip, Trip info). The map
@@ -75,16 +74,25 @@ function knownAt(hits: PlaceHit[], pin: LatLng): PlaceHit | null {
   return fits.sort((a, b) => b.size - a.size || a.km - b.km)[0]?.hit ?? null;
 }
 
+/** Places everybody means by their name that have no drawing of their own (lib/silhouette.ts) */
+const MEANT: Record<string, LatLng> = { birmingham: { lat: 52.48, lng: -1.9 }, braga: { lat: 41.55, lng: -8.43 } };
+
+/** The same place's name, or the one it had before: "Bombay" and Mumbai */
+export const sameName = (a: string, b: string): boolean => plain(a) === plain(b) || otherNames(b).includes(plain(a));
+
 /** Null when none of the results has this name. `near`: the trip's last place on the map. */
 export function whichPlace(name: string, hits: PlaceHit[], near: LatLng | null = null): Which | null {
-  const same = hits.filter((h) => plain(h.label) === plain(name));
+  const known = knownPlace(name);
+  const pin = known ? known.at : (MEANT[plain(name)] ?? null);
+  // Under its other name only where Orbit knows it is: the map search may have Aurangabad as Chhatrapati Sambhajinagar only
+  const renamed = pin ? knownAt(hits.filter((h) => otherNames(name).includes(plain(h.label))), pin) : null;
+  const same = hits.filter((h) => h === renamed || plain(h.label) === plain(name));
   if (!same.length) return null;
   const one = (hit: PlaceHit | null): Which => ({ hit, ask: false, among: hit ? [hit] : [] });
   const nearTrip = (h: PlaceHit) => !!near && haversineKm(h.coords, near) <= TRIP_KM;
 
-  const known = knownPlace(name);
-  if (known?.at) {
-    const famous = knownAt(same, known.at);
+  if (pin) {
+    const famous = knownAt(same, pin);
     if (!famous) return one(null);
     const rival = nearTrip(famous) ? undefined : same.find((h) => sizeOf(h) >= TOWN && nearTrip(h) && !samePlace(h, famous));
     if (!rival) return one(famous);
@@ -109,12 +117,6 @@ export function whichPlace(name: string, hits: PlaceHit[], near: LatLng | null =
   return { hit: among[0], ask: among.length > 1, among };
 }
 
-/** The place Orbit knows by this name, for a list that has only others of that name */
-function fromOrbit(name: string): PlaceHit | null {
-  const p = nearList().find((x) => plain(x.name) === plain(name));
-  return p ? { label: p.name, detail: p.country, coords: p.coords, kind: "place:town" } : null;
-}
-
 /**
  * The search's results with the well-known place before the others of its name, and in the list even when the search
  * left it out. What is typed may be the start of a name still. Everything else keeps its place.
@@ -125,11 +127,13 @@ export function wellKnownFirst(typed: string, hits: PlaceHit[]): PlaceHit[] {
   let out = hits;
   for (const name of new Set([q, ...hits.map((h) => plain(h.label)).filter((n) => n.startsWith(q))])) {
     const which = whichPlace(name, out);
-    const own = which?.hit ? null : fromOrbit(name);
+    const own = which?.hit ? null : wellKnown(name);
     const top = own ? [own] : (which?.among ?? []);
     if (!top.length) continue;
+    // One place under its old name and its new one is one row
+    const twice = (h: PlaceHit) => plain(h.label) !== plain(top[0].label) && sameName(h.label, top[0].label) && samePlace(h, top[0]);
     const at = name === q ? 0 : out.findIndex((h) => plain(h.label) === name);
-    const rest = (list: PlaceHit[]) => list.filter((h) => !top.includes(h));
+    const rest = (list: PlaceHit[]) => list.filter((h) => !top.includes(h) && !twice(h));
     out = [...rest(out.slice(0, at)), ...top, ...rest(out.slice(at))];
   }
   return out;

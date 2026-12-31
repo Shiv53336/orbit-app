@@ -52,7 +52,7 @@ export interface StopInput {
 /** Letters that stay whole when the accents go */
 const LETTERS: Record<string, string> = { œ: "oe", æ: "ae", ø: "o", ł: "l", đ: "d", ß: "ss", ı: "i" };
 /** Small letters, no accents, single spaces: "São Paulo!" and "sao paulo" are the same place */
-const plain = (s: string): string =>
+export const plain = (s: string): string =>
   s
     .toLowerCase()
     .replace(/[œæøłđßı]/g, (c) => LETTERS[c])
@@ -122,7 +122,7 @@ const PLACES: Record<Scene, string> = {
     udupi@13.34,74.74; dharmasthala@12.95,75.38; sringeri@13.42,75.25; kukke|kukke subramanya@12.66,75.62; belur|halebidu@13.16,75.87; guruvayur@10.59,76.04; sabarimala@9.43,77.08; =puri@19.81,85.83; bhubaneswar@20.3,85.82; somnath@20.89,70.4; dwarka@22.24,68.97; shirdi@19.77,74.48; shani shingnapur@19.38,74.86; kolhapur@16.71,74.24; tuljapur@18.01,76.07; bhimashankar@19.07,73.54; vaishno devi|katra@32.99,74.95; amritsar@31.63,74.87; jaffna@9.66,80.02;
     ashtavinayak; jyotirlinga|jyotirlingas; tamil nadu; andhra pradesh; telangana; odisha|orissa; south india`,
   ruins: `
-    hampi@15.34,76.46; badami|pattadakal|aihole@15.92,75.68; ajanta@20.55,75.7; ellora@20.03,75.18; =aurangabad|chhatrapati sambhajinagar@19.88,75.34; khajuraho@24.83,79.92; mandu@22.33,75.4; sanchi@23.48,77.74; nalanda|rajgir@25.14,85.44; konark@19.89,86.09; mahabalipuram|mamallapuram@12.62,80.19; bidar@17.91,77.52; bijapur|vijayapura@16.83,75.71; gandikota@14.81,78.28; warangal@17.97,79.59; orchha@25.35,78.64; dholavira@23.89,70.21;
+    hampi@15.34,76.46; badami|pattadakal|aihole@15.92,75.68; ajanta@20.55,75.7; ellora@20.03,75.18; =aurangabad|chhatrapati sambhajinagar|chhatrapati sambhaji nagar@19.88,75.34; khajuraho@24.83,79.92; mandu@22.33,75.4; sanchi@23.48,77.74; nalanda|rajgir@25.14,85.44; konark@19.89,86.09; mahabalipuram|mamallapuram@12.62,80.19; bidar@17.91,77.52; bijapur|vijayapura@16.83,75.71; gandikota@14.81,78.28; warangal@17.97,79.59; orchha@25.35,78.64; dholavira@23.89,70.21;
     karnataka`,
   "ruins-2": `
     chichen itza@20.68,-88.57; teotihuacan@19.69,-98.84; tikal@17.22,-89.62; palenque@17.48,-92.05; angkor|angkor wat|siem reap@13.36,103.86; ayutthaya@14.35,100.57; sukhothai@17.01,99.82; borobudur|prambanan|yogyakarta@-7.8,110.36; sigiriya|dambulla@7.96,80.76; anuradhapura@8.31,80.4; polonnaruwa@7.94,81; lalibela@12.03,39.05;
@@ -188,6 +188,8 @@ function places(): Map<string, Known> {
 
 /** Whether a name is a well-known place's, and where that is (`at` null: a whole country or state) */
 export const knownPlace = (name: string): { at: LatLng | null } | null => places().get(plain(name)) ?? null;
+/** Every name of a place above that has a pin, as it is written there */
+export const knownNames = (): string[] => [...places()].flatMap(([name, k]) => (k.at ? [name] : []));
 /** Where a well-known place is, or null for one that isn't in the list (or is a whole country) */
 export const knownPin = (name: string): LatLng | null => places().get(plain(name))?.at ?? null;
 

@@ -6,6 +6,8 @@ import { plain } from "./photoSearch";
 import type { Day, LatLng } from "./types";
 import { whichPlace } from "./whichPlace";
 
+export { placeCase } from "./placeCase";
+
 /** What the New trip steps work out from the places, the dates and the sights. No screens and no network here. */
 
 /** A trip's name is at most this long everywhere (the form, Trip info, an import) */
@@ -27,14 +29,6 @@ export const TRIP_IDEAS: TripIdea[] = [
   { name: "Luxor", country: "Egypt", coords: { lat: 25.6872, lng: 32.6396 } },
   { name: "Siem Reap", country: "Cambodia", coords: { lat: 13.3633, lng: 103.8564 } },
 ];
-
-/** Words inside a place's name that stay small: "Rio de Janeiro", "Isle of Man", "Stratford-upon-Avon" */
-const SMALL = new Set("a am an and au aux da das de del della delle den der des di do dos du e en et i in la las le les of on sur the und upon van von y".split(" "));
-/** A place typed in small letters gets its capitals: "new delhi" → "New Delhi". Anything with a capital of its own is left alone. */
-export function placeCase(name: string): string {
-  if (name !== name.toLowerCase()) return name;
-  return name.replace(/(^|[\s-])([\p{L}\p{M}'’]+)/gu, (all, gap: string, word: string) => (gap && SMALL.has(word) ? all : gap + word[0].toUpperCase() + word.slice(1)));
-}
 
 export interface Typed {
   name: string;

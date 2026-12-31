@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { cachedPlaces, searchPlaces, type PlaceHit } from "@/lib/geo";
 import type { LatLng } from "@/lib/types";
-import { wellKnownFirst } from "@/lib/whichPlace";
+import { sameName, wellKnownFirst } from "@/lib/whichPlace";
 
 /** More rows than this are no help on a phone */
 const MAX_HITS = 6;
@@ -83,7 +83,7 @@ export function usePlaceSearch(q: string, near: LatLng | null, online: boolean):
   }, [q, online, attempt]);
 
   const typed = q.trim();
-  const exact = hits.some((h) => h.label.toLowerCase() === typed.toLowerCase());
+  const exact = hits.some((h) => sameName(h.label, typed));
   return { hits, searching: searching && typed.length >= 2, slow, failed, retry: () => setAttempt((n) => n + 1), byName: typed.length >= 2 && !exact && (!online || slow || searched === typed) };
 }
 
