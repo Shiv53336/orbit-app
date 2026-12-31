@@ -1131,16 +1131,14 @@
 .hm-sky + form .pp-tk::before {
   box-shadow: 0 20px 30px -14px rgba(20, 33, 61, 0.2);
 }
-/* A short phone: the line moves up, so the wheels stay in sight above the ticket */
+/* A short phone: the picture starts higher, under the line, so the wheels stay in sight above the ticket. The line itself
+   stays where it is: any higher and the profile button covers its end. */
 @media (max-height: 700px) and (max-width: 639px) {
   .hm-sky.pp-hero {
     --line: 94px;
   }
   .hm-sky.pp-hero::after {
     height: 57px;
-  }
-  .hm-me + .hm-where {
-    margin-top: -12px;
   }
 }
 /* A tablet or a laptop: the line stands beside the profile button */

@@ -853,14 +853,14 @@
 .vt-acts .td-sw[aria-checked="true"] > i {
   background: #3f9a6f;
 }
-/* Side by side while the words fit, with a gap between them always: Edit and Delete must not run into one */
+/* All in one row, of one width, while the longest words fit, with a gap between them always: Edit and Delete must not run into one */
 .vt-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 4px 6px;
 }
 .vt-tools > * {
-  flex: 1 1 4.2em;
+  flex: 1 1 0;
   min-width: min-content;
   text-align: center;
   min-height: 56px;
