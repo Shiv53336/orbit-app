@@ -112,9 +112,16 @@
 .mn-two {
   display: flex;
 }
+/* The side with the longer amount gets more of the width (--room, lib/fit.ts), and keeps clear of the line between them */
 .mn-two > div {
-  flex: 1;
+  flex: var(--room, 1);
   min-width: 0;
+}
+.mn-two > div:first-child {
+  padding-right: 12px;
+}
+.mn-two > div:first-child small {
+  padding-right: 0;
 }
 .mn-two > div + div {
   border-left: 2px dotted var(--pp-dash);
@@ -126,6 +133,7 @@
 }
 [data-big] .mn-two > div {
   flex: none;
+  padding-right: 0;
 }
 [data-big] .mn-two > div + div {
   margin-top: 14px;
@@ -1602,22 +1610,29 @@
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
-.mn-ln::before {
-  content: "";
-  order: 1;
-  flex: 1;
-  min-width: 12px;
-  border-bottom: 2px dotted #cfc8b8;
-  transform: translateY(-3px);
-}
-/* A name breaks between its words; the amount goes under it where there is no room beside */
+/* The amount stays at the right of the name's first line: the dots give way first, then the name breaks between its words.
+   Only an amount that takes well over half the paper (very large text) goes under the name. */
 .mn-ln > span {
-  flex: 0 1 auto;
-  max-width: 100%;
+  flex: 1 1 40%;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+}
+.mn-ln > span > span {
+  min-width: 0;
   overflow-wrap: break-word;
 }
+/* The first 8px stay clear, and take no room from the name */
+.mn-ln > span::after {
+  content: "";
+  flex: 1 1 0;
+  min-width: 0;
+  border-bottom: 2px dotted #cfc8b8;
+  transform: translateY(-3px);
+  -webkit-mask: linear-gradient(90deg, #0000 8px, #000 0);
+  mask: linear-gradient(90deg, #0000 8px, #000 0);
+}
 .mn-ln b {
-  order: 2;
   flex: none;
   margin-left: auto;
   font-weight: 600;
@@ -1904,7 +1919,7 @@
   .mn-bill {
     display: grid;
     grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1.1fr) minmax(0, 1fr);
-    padding-left: var(--safe-l);
+    border-left: var(--safe-l) solid transparent;
     --mn-m: max(6px, (100% - 26rem) / 2);
   }
   .mn-bill > header {

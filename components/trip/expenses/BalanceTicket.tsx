@@ -1,5 +1,7 @@
 "use client";
 
+import type { CSSProperties } from "react";
+import { roomFor } from "@/lib/fit";
 import { formatMoney, stillOwed, type Ledger } from "@/lib/money";
 import { listNames } from "@/lib/moneyView";
 import { settlePlan } from "@/lib/groups/bigSplit";
@@ -147,7 +149,7 @@ export function BalanceTicket({
   const side = (label: string, list: typeof owe, tone: string, who: string) => {
     const total = sum(list);
     return (
-      <div>
+      <div style={{ "--room": roomFor(formatMoney(total, cur)) } as CSSProperties}>
         <span className="mn-k">{label}</span>
         <span className="mn-fit">
           <b data-fit className={total ? tone : "mn-nil"}>

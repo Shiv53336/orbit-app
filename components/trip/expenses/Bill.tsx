@@ -299,8 +299,10 @@ export function BillScreen({
               const line = (key: string, label: string, amount: string, strong = false, fresh = false) => (
                 <div key={`${s.currency}-line-${key}`} className={cn("mn-ln", strong && "mn-ln-t", fresh && "mn-ln-new")}>
                   <span>
-                    {fresh && <Icon name="check" className="inline w-4 h-4 mr-1 -mt-0.5" strokeWidth={2.8} />}
-                    {label}
+                    <span>
+                      {fresh && <Icon name="check" className="inline w-4 h-4 mr-1 -mt-0.5" strokeWidth={2.8} />}
+                      {label}
+                    </span>
                   </span>
                   <b>{amount}</b>
                 </div>

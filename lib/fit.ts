@@ -20,3 +20,9 @@ export function measured(el: Measured, fit: () => void): void {
     el.removeAttribute("data-measure");
   }
 }
+
+/**
+ * What an amount asks of a width it shares with another one: more for a longer amount, but always enough for the words
+ * over a short one ("You're owed" on a small phone), and no more once it is long enough to be set smaller anyway.
+ */
+export const roomFor = (amount: string): number => Math.min(13, Math.max(9, amount.length));
