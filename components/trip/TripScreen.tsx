@@ -28,6 +28,7 @@ import { TodoTab } from "./TodoTab";
 import { PaywallHost } from "./PaywallHost";
 import { hintLanguage } from "../ui/languages";
 import { resetTripStatusIcons } from "./parts";
+import { TabSign } from "./TabSign";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
 import { usePinSearch } from "./usePinSearch";
@@ -41,14 +42,14 @@ import { VaultTab } from "./VaultTab";
 const WIDE_COLUMN = "md:w-full md:max-w-[40rem] md:mx-auto";
 
 /** The agency's own first tab on a trip it runs for clients */
-const MANAGE: { key: TabKey; label: string; icon: IconName } = { key: "manage", label: "Manage", icon: "users" };
+const MANAGE: { key: TabKey; label: string } = { key: "manage", label: "Manage" };
 
-const TABS: { key: TabKey; label: string; icon: IconName }[] = [
-  { key: "itinerary", label: "Plan", icon: "tabPlan" },
-  { key: "todo", label: "To-do", icon: "tabTodo" },
-  { key: "photos", label: "Photos", icon: "tabPhotos" },
-  { key: "expenses", label: "Expenses", icon: "tabMoney" },
-  { key: "vault", label: "Vault", icon: "tabVault" },
+const TABS: { key: TabKey; label: string }[] = [
+  { key: "itinerary", label: "Plan" },
+  { key: "todo", label: "To-do" },
+  { key: "photos", label: "Photos" },
+  { key: "expenses", label: "Expenses" },
+  { key: "vault", label: "Vault" },
 ];
 
 function Unavailable() {
@@ -136,6 +137,8 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   }, [trip, allPhotos.length]);
   const me = trip?.members.find((m) => m.userId === user.id);
   // The names in the bar at the foot: all five of one size, clear of each other at any text size
+  /** The tab tapped last, and which tap it was: its sign draws itself once for each */
+  const [tapped, setTapped] = useState<{ key: TabKey | null; n: number }>({ key: null, n: 0 });
   const tabRow = useFit<HTMLDivElement>(!!trip && !!me, me && trip ? canManage(trip, user.id) : 0);
   // Photos that were still being added when Orbit was closed: go on with them
   const resumed = useRef("");
@@ -256,20 +259,23 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                 <button
                   key={t.key}
                   type="button"
-                  onClick={() => switchTab(trip.id, t.key)}
+                  onClick={() => {
+                    setTapped((was) => ({ key: t.key, n: was.n + 1 }));
+                    switchTab(trip.id, t.key);
+                  }}
                   aria-current={active ? "page" : undefined}
                   // Room for a row of labelled tabs on a wide window: icon beside the word, the open tab filled, a hover for the rest
                   className={cn("pp-tb @2xl/trip:min-h-12 @2xl/trip:my-1.5 @2xl/trip:flex-row @2xl/trip:gap-2 @2xl/trip:rounded-xl", active ? "@2xl/trip:bg-orbit-50" : "hover:text-ink @2xl/trip:hover:bg-well")}
                 >
-                  {/* The open tab is told by its colour and weight alone: no pill behind it */}
-                  <span className="relative w-full h-[22px] flex items-center justify-center @2xl/trip:w-auto @2xl/trip:h-auto">
-                    <Icon name={t.icon} className="w-5 h-5" strokeWidth={active ? 2.2 : 1.9} />
+                  {/* The open tab is told by its colour, its weight and a touch of gold: no pill behind it */}
+                  <span className="relative w-full h-6 flex items-center justify-center @2xl/trip:w-auto @2xl/trip:h-auto">
+                    <TabSign key={tapped.key === t.key ? tapped.n : 0} tab={t.key} open={active} draw={tapped.key === t.key} className="w-6 h-6 @2xl/trip:w-5 @2xl/trip:h-5" />
                     {badge?.count ? (
                       <span className="pp-tb-n" aria-hidden>
                         {badge.count}
                       </span>
                     ) : badge?.dot ? (
-                      <span className="absolute -top-0.5 left-[calc(50%+8px)] w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
+                      <span className="absolute -top-0.5 left-[calc(50%+10px)] w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
                     ) : null}
                   </span>
                   <span className="pp-tb-l">

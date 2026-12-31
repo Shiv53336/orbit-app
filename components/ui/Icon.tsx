@@ -156,7 +156,7 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   image: PICTURE,
-  /** The wallet of the Expenses tab (tabMoney), not a bank card: that is `card` */
+  /** The wallet of the Expenses tab (trip/TabSign), not a bank card: that is `card` */
   wallet: <path d="M5 6h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h10M16 12.5h.01" />,
   file: (
     <>
@@ -449,12 +449,6 @@ const PATHS: Record<string, ReactNode> = {
       <rect x="2" y="6" width="14" height="12" rx="2" />
     </>
   ),
-  // The trip's tabs at the foot of the screen
-  tabPlan: CALENDAR,
-  tabTodo: <path d="M4 6.5 5.5 8 8 5M4 13l1.5 1.5L8 11.5M12 7h8M12 13.5h8M4 19.5h16" />,
-  tabPhotos: PICTURE,
-  tabMoney: <path d="M5 6h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h10M16 12.5h.01" />,
-  tabVault: LOCK,
 };
 
 export type IconName = keyof typeof PATHS;
