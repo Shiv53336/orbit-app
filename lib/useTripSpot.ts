@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { LatLng, Trip } from "./types";
+import { spotByName } from "./whichPlace";
 import { cachedPlace, findPlace, placeKey, type WikiPlace } from "./wikiPlaces";
 
 /**
@@ -39,5 +40,7 @@ export function useTripSpot(trip: Pick<Trip, "name" | "destinations">, online: b
   const first = trip.destinations?.[0];
   const found = useNamedPlace(first?.name ?? trip.name, online && !first?.coords);
   if (first?.coords) return { title: first.name, at: first.coords };
-  return found ? { title: first?.name ?? found.title, at: found.at } : null;
+  if (!first) return found && { title: found.title, at: found.at };
+  const spot = spotByName(first.name, found);
+  return spot && { title: first.name, at: spot.at };
 }

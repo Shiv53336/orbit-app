@@ -6,7 +6,7 @@ import type { NearPlace } from "@/lib/nearPlaces";
 import { TRIP_IDEAS, countryOf, enteredPlace, typedPlace } from "@/lib/newTrip";
 import { placeScene, sceneFile } from "@/lib/silhouette";
 import type { LatLng } from "@/lib/types";
-import { byNameHint, usePlaceSearch } from "../../trip/usePlaceSearch";
+import { byNameHint, useEnter, usePlaceSearch } from "../../trip/usePlaceSearch";
 import { Icon } from "../../ui/Icon";
 import { reducedMotion } from "../../ui/motion";
 import { cn } from "../../ui/cn";
@@ -77,16 +77,18 @@ export function StepWhere({
   const field = useRef<HTMLInputElement>(null);
   const route = useRef<HTMLHeadingElement>(null);
   const near = [...stays].reverse().find((s) => s.coords)?.coords ?? null;
-  const { hits, searching, slow, failed, retry, byName } = usePlaceSearch(q, near, online);
+  const { hits, answered, searching, slow, failed, retry, byName } = usePlaceSearch(q, near, online);
   const ideas = !stays.length;
   const typed = q.trim();
   const isStay = (s: TripPlace, name: string, coords: LatLng | null) => s.name.toLowerCase() === name.toLowerCase() && (!coords || !s.coords || (Math.abs(s.coords.lat - coords.lat) < 0.5 && Math.abs(s.coords.lng - coords.lng) < 0.5));
   const last = stays[stays.length - 1];
   /** Tapping the place that was added last takes it out again. An earlier one is added once more: a round trip ends where it began. */
   const added = (name: string, coords: LatLng | null) => !!last && isStay(last, name, coords);
+  /** The list for exactly these words. One for the words before could have only one of several places */
+  const list = answered ? hits : [];
   useEffect(() => {
-    const p = typedPlace(q, hits, last, near);
-    waiting.current = p && { place: p.hit ? fromHit(p.hit) : { name: p.name, coords: null }, meant: p.meant && fromHit(p.meant), several: p.several };
+    const p = typedPlace(q, list, last, near);
+    waiting.current = p && { place: p.hit ? fromHit(p.hit) : { name: p.name, coords: null, asTyped: !answered }, meant: p.meant && fromHit(p.meant), several: p.several };
     return () => void (waiting.current = null);
   });
   const addWord = (name: string, coords: LatLng | null) => (added(name, coords) ? "Added" : stays.some((s) => isStay(s, name, coords)) ? "Add again" : "Add");
@@ -102,6 +104,13 @@ export function StepWhere({
     requestAnimationFrame(() => route.current?.focus({ preventScroll: true }));
   }
   const pickHit = (h: PlaceHit, byKey = false) => choose(fromHit(h), byKey);
+  const enter = useEnter(q, answered || !online || slow || failed, () => {
+    const p = enteredPlace(q, list, near);
+    // Several places have this name: the keyboard goes, and the list is there to tap or to step through
+    if (p === "ask") firstHit()?.focus();
+    else if (p && p !== "words") pickHit(p, true);
+    else if (p || byName) choose({ name: typed, coords: null, asTyped: !answered }, true);
+  });
 
   return (
     <>
@@ -124,11 +133,7 @@ export function StepWhere({
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();
-            const p = enteredPlace(q, hits, near);
-            // Several places have this name: the keyboard goes, and the list is there to tap or to step through
-            if (p === "ask") firstHit()?.focus();
-            else if (p && p !== "words") pickHit(p, true);
-            else if (p || byName) choose({ name: typed, coords: null }, true);
+            enter();
           }}
           enterKeyHint="done"
           autoComplete="off"
@@ -168,7 +173,7 @@ export function StepWhere({
                 );
               })}
               {byName && (
-                <button type="button" className="nt-hit" onClick={() => choose({ name: typed, coords: null })}>
+                <button type="button" className="nt-hit" onClick={() => choose({ name: typed, coords: null, asTyped: !answered })}>
                   <span className="nt-grow pl-1.5">
                     <b>Use “{typed}”</b>
                     <small>{byNameHint(online, searching, failed)}</small>

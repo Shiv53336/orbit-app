@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cachedPlaces, searchPlaces, type PlaceHit } from "@/lib/geo";
 import type { LatLng } from "@/lib/types";
 import { sameName, wellKnownFirst } from "@/lib/whichPlace";
@@ -11,6 +11,8 @@ const shown = (text: string, found: PlaceHit[]) => wellKnownFirst(text, found).s
 
 export interface PlaceSearch {
   hits: PlaceHit[];
+  /** They are the answer for what is typed now. Until then there may be some of the text before, which say nothing about it */
+  answered: boolean;
   searching: boolean;
   /** Taking long (slow network): offer adding the place by name meanwhile */
   slow: boolean;
@@ -84,7 +86,19 @@ export function usePlaceSearch(q: string, near: LatLng | null, online: boolean):
 
   const typed = q.trim();
   const exact = hits.some((h) => sameName(h.label, typed));
-  return { hits, searching: searching && typed.length >= 2, slow, failed, retry: () => setAttempt((n) => n + 1), byName: typed.length >= 2 && !exact && (!online || slow || searched === typed) };
+  return { hits, answered: online && typed.length >= 2 && !searching && !failed && searched === typed, searching: searching && typed.length >= 2, slow, failed, retry: () => setAttempt((n) => n + 1), byName: typed.length >= 2 && !exact && (!online || slow || searched === typed) };
+}
+
+/** Enter in the search box: at once, or as soon as the list for these words is there (`ready`) if nothing else is typed until then. */
+export function useEnter(q: string, ready: boolean, enter: () => void): () => void {
+  const pressed = useRef<string | null>(null);
+  useEffect(() => {
+    if (pressed.current === null || !ready) return;
+    const same = pressed.current === q;
+    pressed.current = null;
+    if (same) enter();
+  });
+  return () => (ready ? enter() : void (pressed.current = q));
 }
 
 /** What the "add it by name" row says under the name, so nobody wonders where the pin is. */

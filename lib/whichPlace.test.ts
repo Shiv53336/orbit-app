@@ -4,7 +4,7 @@ import { haversineKm } from "./haversine";
 import { enteredPlace, typedPlace } from "./newTrip";
 import { knownNames, knownPin } from "./silhouette";
 import type { LatLng } from "./types";
-import { wellKnownFirst, whichPlace } from "./whichPlace";
+import { spotByName, wellKnownFirst, whichPlace } from "./whichPlace";
 
 /** One result of the map search: "kind|state or more, country|lat,lng", with a name of its own before a ":" when it has one */
 const feature = (asked: string, line: string) => {
@@ -202,6 +202,37 @@ describe("a trip that is near another place of that name", () => {
     expect(typedPlace("Sintra", of("Sintra"), { name: "Porto" }, { lat: 41.15, lng: -8.61 })?.several).toBeUndefined();
     expect(typedPlace("Manali", of("Manali"), { name: "Chennai" }, { lat: 13.08, lng: 80.27 })?.several).toBeUndefined();
     expect(typedPlace("Goa", of("Goa"), { name: "Hampi" }, { lat: 15.34, lng: 76.46 })?.several).toBeUndefined();
+  });
+});
+
+describe("a place that has only its name yet", () => {
+  const wiki = (title: string, lat: number, lng: number) => ({ title, at: { lat, lng } });
+  it("has no pin while several could be meant", () => {
+    expect(spotByName("Salem", wiki("Salem, Massachusetts", 42.52, -70.9))).toBeNull();
+    expect(spotByName("salem", wiki("Salem, Tamil Nadu", 11.65, 78.16))).toBeNull();
+    expect(spotByName("Georgia", wiki("Georgia (country)", 42, 43.5))).toBeNull();
+    expect(spotByName("San Jose", wiki("San José, Costa Rica", 9.93, -84.08))).toBeNull();
+    expect(spotByName("Salem", undefined)).toBeNull();
+    expect(spotByName("Salem", null)).toBeNull();
+  });
+  it("is the one everybody means, before any answer and whatever it says", () => {
+    const pune = { lat: 18.52, lng: 73.86 };
+    for (const found of [undefined, null, wiki("Aurangabad, Bihar", 24.75, 84.37)]) expect(spotByName("Aurangabad", found, pune)).toEqual({ title: "Aurangabad", at: knownPin("Aurangabad") });
+    expect(spotByName("Perth", wiki("Perth, Scotland", 56.4, -3.43))!.at.lat).toBeCloseTo(-31.95);
+    // The article itself where it is that place
+    expect(spotByName("Bombay", wiki("Mumbai", 19.08, 72.88))).toEqual(wiki("Mumbai", 19.08, 72.88));
+    expect(spotByName("Cork", wiki("Cork (city)", 51.9, -8.47))!.title).toBe("Cork (city)");
+  });
+  it("is what its name alone finds, when that has nothing to be told from", () => {
+    expect(spotByName("Satara", wiki("Satara", 17.69, 74))!.title).toBe("Satara");
+    expect(spotByName("Himachal", wiki("Himachal Pradesh", 31.1, 77.17))!.title).toBe("Himachal Pradesh");
+    expect(spotByName("Zermatt Chalet, Zermatt", wiki("Zermatt", 46.02, 7.75))!.title).toBe("Zermatt");
+  });
+  it("waits for the list when the trip is far from it: another of that name may be close", () => {
+    const osaka = { lat: 34.69, lng: 135.5 };
+    expect(spotByName("Kochi", wiki("Kochi", 9.97, 76.28), osaka)).toBeNull();
+    expect(spotByName("Cambridge", undefined, { lat: 42.36, lng: -71.06 })).toBeNull();
+    expect(spotByName("Goa", undefined, { lat: 19.08, lng: 72.88 })!.at).toEqual(knownPin("Goa"));
   });
 });
 

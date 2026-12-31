@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { haversineKm } from "@/lib/geo";
 import type { LatLng } from "@/lib/types";
+import { spotByName } from "@/lib/whichPlace";
 import { cachedPlace, findPlace, placeKey, rememberPlace, type WikiPlace } from "@/lib/wikiPlaces";
 
 /** A town's article may stand some way from the map's pin; a country's or an island's much further */
@@ -14,6 +15,10 @@ export interface Stay {
   coords?: LatLng | null;
   /** A country, a state or an island: its middle is a matter of opinion */
   wide?: boolean;
+  /** A trip's name, which only may be a place's */
+  tripName?: boolean;
+  /** The place before it, while the map search may still say which one of the name is meant */
+  near?: LatLng | null;
 }
 
 const within = (s: Stay) => (s.wide ? WIDE_KM : TOWN_KM);
@@ -28,6 +33,9 @@ function known(s: Stay): WikiPlace | null | undefined {
   const named = cachedPlace(placeKey(s.name));
   return named && haversineKm(named.at, s.coords) <= within(s) ? named : hit;
 }
+
+/** What is known of where it is. A name alone can be that of several places: then nothing (lib/whichPlace.ts) */
+const spotOf = (s: Stay): WikiPlace | null => (!needed(s) ? null : s.coords || s.tripName ? (known(s) ?? null) : spotByName(s.name, known(s), s.near));
 
 export interface StaySpots {
   /** Where each place is; null while that isn't known */
@@ -69,8 +77,8 @@ export function useStaySpots(stays: Stay[], online: boolean): StaySpots {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, online, attempt]);
   return {
-    spots: stays.map((s) => (needed(s) ? (known(s) ?? null) : null)),
-    looks: stays.map((s) => (!needed(s) || known(s) !== undefined || !online ? null : failed.includes(keyOf(s)) ? "failed" : "looking")),
+    spots: stays.map(spotOf),
+    looks: stays.map((s) => (!needed(s) || known(s) !== undefined || spotOf(s) || !online ? null : failed.includes(keyOf(s)) ? "failed" : "looking")),
     retry: () => setAttempt((n) => n + 1),
   };
 }

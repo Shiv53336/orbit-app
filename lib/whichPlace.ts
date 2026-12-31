@@ -1,6 +1,6 @@
 import type { PlaceHit } from "./geo";
 import { haversineKm } from "./haversine";
-import { knownPlace, plain } from "./silhouette";
+import { knownPin, knownPlace, plain } from "./silhouette";
 import type { LatLng } from "./types";
 import { otherNames, wellKnown } from "./wellKnown";
 
@@ -79,6 +79,22 @@ const MEANT: Record<string, LatLng> = { birmingham: { lat: 52.48, lng: -1.9 }, b
 
 /** The same place's name, or the one it had before: "Bombay" and Mumbai */
 export const sameName = (a: string, b: string): boolean => plain(a) === plain(b) || otherNames(b).includes(plain(a));
+
+/** Farther than this from the place before it, another one of that name may be meant: Kochi after Osaka */
+const NEXT_KM = 1000;
+
+/**
+ * Where a place is that has no more than a name, when no list of the map search was there to choose from. `found` is
+ * Wikipedia's first answer for it, and that is one of several where the title has to say which ("Salem,
+ * Massachusetts", "Georgia (country)"). Then there is none: no pin is better than a wrong one. `near`: the place before
+ * it, while the list may still come and say more.
+ */
+export function spotByName<P extends { title: string; at: LatLng }>(name: string, found: P | null | undefined, near?: LatLng | null): P | { title: string; at: LatLng } | null {
+  const pin = knownPin(name) ?? MEANT[plain(name)];
+  const oneOfMany = !!found && plain(found.title) !== plain(name) && plain(found.title.replace(/\s*[,(].*$/, "")) === plain(name);
+  const spot = pin ? (found && haversineKm(found.at, pin) <= STATE_KM ? found : { title: name, at: pin }) : found && !oneOfMany ? found : null;
+  return spot && near && haversineKm(spot.at, near) > NEXT_KM ? null : spot;
+}
 
 /** Null when none of the results has this name. `near`: the trip's last place on the map. */
 export function whichPlace(name: string, hits: PlaceHit[], near: LatLng | null = null): Which | null {

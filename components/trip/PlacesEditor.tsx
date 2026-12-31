@@ -8,7 +8,7 @@ import { softBreaks } from "@/lib/planText";
 import { placeScene, sceneFile } from "@/lib/silhouette";
 import { DaysStepper, PlaceThumb, SearchFailed, firstHit } from "../screens/newtrip/pieces";
 import { Icon } from "../ui/Icon";
-import { byNameHint, usePlaceSearch } from "./usePlaceSearch";
+import { byNameHint, useEnter, usePlaceSearch } from "./usePlaceSearch";
 import { useStaySpots } from "./useStaySpots";
 
 /** Stays that add up to the trip's length (or more places than days, which the form flags). */
@@ -28,7 +28,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
   const { spots } = useStaySpots(stays, online);
   const artOf = (name: string, coords: PlaceStay["coords"]) => sceneFile(placeScene({ name, coords }));
   const near = [...stays].reverse().find((x) => x.coords)?.coords ?? null;
-  const { hits: found, searching, slow, failed, retry, byName } = usePlaceSearch(q, near, online);
+  const { hits: found, answered, searching, slow, failed, retry, byName } = usePlaceSearch(q, near, online);
   const hits = found.filter((h) => !stays.some((x) => x.name === h.label)).slice(0, 5);
   const typed = q.trim();
   const offerByName = byName && !stays.some((x) => x.name.toLowerCase() === typed.toLowerCase());
@@ -38,6 +38,13 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
     setQ("");
     field.current?.focus();
   }
+  const enter = useEnter(q, answered || !online || slow || failed, () => {
+    const p = enteredPlace(q, answered ? hits : [], near);
+    // Several places have this name: one of them has to be picked in the list
+    if (p === "ask") firstHit(`${idPrefix}-hits`)?.focus();
+    else if (p && p !== "words") add(p.label, p.coords);
+    else if (p || offerByName) add(typed, null);
+  });
   const earlier = (i: number) => {
     const next = [...stays];
     next.splice(i - 1, 0, ...next.splice(i, 1));
@@ -93,11 +100,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();
-            const p = enteredPlace(q, hits, near);
-            // Several places have this name: one of them has to be picked in the list
-            if (p === "ask") firstHit(`${idPrefix}-hits`)?.focus();
-            else if (p && p !== "words") add(p.label, p.coords);
-            else if (p || offerByName) add(typed, null);
+            enter();
           }}
           enterKeyHint="done"
           autoComplete="off"

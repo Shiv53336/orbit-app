@@ -6,6 +6,7 @@ import type { ArrangeMode } from "@/lib/arrange";
 import { PaymentRequired, paidPlansEnabled, reserveTrip, tripMade, useEntitlement } from "@/lib/billing";
 import { MAX_TRIP_DAYS, NO_DATES, fmtSpan, spanDays } from "@/lib/dates";
 import { toDestinations, type PlaceStay } from "@/lib/destinations";
+import { haversineKm } from "@/lib/haversine";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { MAX_TRIP_NAME, autoTripName, countryOf, daysWithSights, daysWords, moveDay, placeCase, shareDays, typedPlace } from "@/lib/newTrip";
@@ -16,6 +17,7 @@ import { navigate } from "@/lib/router";
 import { placeScene, sceneFile } from "@/lib/silhouette";
 import type { AppUser, Trip, TripAgency } from "@/lib/types";
 import { patchTripUI } from "@/lib/ui-state";
+import { sameName } from "@/lib/whichPlace";
 import { cachedPlace, placeKey, type Sight } from "@/lib/wikiPlaces";
 import { artFor, PaperButton, RoundButton, Ticket } from "../../paper";
 import { usePlaceSearch } from "../../trip/usePlaceSearch";
@@ -45,8 +47,8 @@ export interface TripPlace extends PlaceStay {
   detail?: string;
   /** A country, a state or an island */
   wide?: boolean;
-  /** Typed on Home, where there is no list: it may be half a name, until that was asked */
-  fromHome?: boolean;
+  /** Added before there was a list for it (typed on Home, with no signal, or faster than the search): it may be half a name or several places', until that is known */
+  asTyped?: boolean;
 }
 
 /** "Did you mean …?" */
@@ -108,7 +110,14 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
     const t = setTimeout(() => setNamed(q.length >= 3 ? q : ""), q ? 700 : 0);
     return () => clearTimeout(t);
   }, [typed, stays.length]);
-  const looked = useMemo(() => (stays.length ? stays : named ? [{ name: named }] : []), [stays, named]);
+  /** The nearest place before it on the route that is on the map */
+  const before = (i: number) => stays.slice(0, i).findLast((s) => s.coords)?.coords ?? null;
+  const looked = useMemo(() => (stays.length ? stays.map((s, i) => (s.asTyped ? { ...s, near: before(i) } : s)) : named ? [{ name: named, tripName: true }] : []), [stays, named]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The first place that was added before there was a list, looked up in the one it missed */
+  const late = stays.findIndex((s) => s.asTyped && !s.coords);
+  const brought = stays[late] as TripPlace | undefined;
+  const { hits: like, answered, failed: lost, retry: searchAgain } = usePlaceSearch(brought?.name ?? "", brought ? before(late) : null, online);
+  const found = brought && answered ? typedPlace(brought.name, like, undefined, before(late)) : null;
   /** Where the places are that came without a pin, and the place a name alone may stand for */
   const { spots, looks, retry: lookAgain } = useStaySpots(looked, online);
   const main = stays.length ? null : (spots[0] ?? null);
@@ -148,7 +157,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
     return [words[0], ...words.slice(1).map((w) => w.toLowerCase())].join(" and ");
   };
   const places: SeePlace[] = stays.length
-    ? toDestinations(stays).map((d, i) => ({ id: d.id, name: d.name, look: stays[i].coords ? null : looks[i], at: (stays[i].wide ? spots[i]?.at : null) ?? stays[i].coords ?? spots[i]?.at ?? null, scene: scenes[i], again: stays.findIndex((s) => s.name === d.name) < i, days: stays.length > 1 ? daysIn(i) : undefined }))
+    ? toDestinations(stays).map((d, i) => ({ id: d.id, name: d.name, look: stays[i].coords ? null : stays[i].asTyped && online && !spots[i] ? (lost ? "failed" : "looking") : looks[i], at: (stays[i].wide ? spots[i]?.at : null) ?? stays[i].coords ?? spots[i]?.at ?? null, scene: scenes[i], again: stays.findIndex((s) => s.name === d.name) < i, days: stays.length > 1 ? daysIn(i) : undefined }))
     : main
       ? [{ id: "name", name: main.title, at: main.at, scene: placeScene({ name: name || main.title, coords: main.at }) }]
       : [];
@@ -193,6 +202,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
     setComing(t.coming);
     badge.restore(t.badge);
     seenSights.current = false;
+    gap.current = null;
     setError(null);
     setHalf(null);
     setStep(steps.includes(t.step) ? t.step : steps[steps.length - 1]);
@@ -245,9 +255,6 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
 
   /** Typed in step 1 and not tapped: "Next" takes it along */
   const waiting = useRef<WaitingPlace | null>(null);
-  /** The place that came along from Home, looked up in the list it had none of there */
-  const brought = step === "where" ? stays.find((s) => s.fromHome && !s.coords) : undefined;
-  const { hits: like } = usePlaceSearch(brought?.name ?? "", null, online);
   /** Half a name, or one that `several` places have: "Did you mean Sintra?" stands over the buttons until it is answered, or something else is typed. `id`: it is on the route already */
   const [half, setHalf] = useState<Asked | null>(null);
   function ask(q: Asked) {
@@ -259,17 +266,36 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   function answer(p: NewPlace) {
     const id = half?.id;
     setHalf(null);
-    if (id) setStays((list) => list.map((s) => (s.id === id ? { ...s, ...p, fromHome: undefined } : s)));
+    if (id) nowKnown(id, p);
     // Half the name of the place that was added last: it is there
     else if (stays[stays.length - 1]?.name !== p.name) addPlace(p);
-    go("when");
+    if (step === "where") go("when");
+    else settle();
   }
+  /** Which place it is: what a list would have said when it was added */
+  function nowKnown(id: string, p: NewPlace) {
+    const was = spots[stays.findIndex((s) => s.id === id)]?.at;
+    // Sights that were ticked for another place of that name
+    if (was && p.coords && haversineKm(was, p.coords) > 150) setPicked(({ [id]: _gone, ...rest }) => rest);
+    setStays((list) => list.map((s) => (s.id === id ? { ...s, ...p, asTyped: undefined } : s)));
+  }
+  // The list came after "Next": the same rule as if it had been there. Step 1 itself asks when somebody goes on
+  useEffect(() => {
+    if (!brought || !answered || half || busy || made) return;
+    if (found?.hit ? step === "where" && !work : step === "where") return;
+    if (found?.meant) ask({ typed: { name: brought.name, coords: null }, meant: fromHit(found.meant), id: brought.id, several: found.several });
+    else nowKnown(brought.id, found?.hit ? fromHit(found.hit) : { name: brought.name, coords: null });
+  });
   /** What stands in the search box when step 1 shows: a name that was typed on Home and is another place's too */
   const [words, setWords] = useState("");
+  /** Where on the route that place was: the one that is picked instead goes there */
+  const gap = useRef<{ name: string; at: number } | null>(null);
   /** Not that one of the places with this name: the others are in the list */
   function another() {
     if (half?.id) {
+      gap.current = { name: half.typed.name, at: stays.findIndex((s) => s.id === half.id) };
       removePlace(half.id);
+      if (step !== "where") go("where");
       setWords(half.typed.name);
     } else {
       setHalf(null);
@@ -283,7 +309,9 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
     setHalf(null);
     // What was under the finger is somewhere else now
     hush();
-    setStays((list) => shareDays([...list, { id: newId(), days: 1, ...p, name: p.coords ? p.name : placeCase(p.name) }], total, daysByHand));
+    const to = gap.current && sameName(p.name, gap.current.name) ? gap.current.at : stays.length;
+    gap.current = null;
+    setStays((list) => shareDays([...list.slice(0, to), { id: newId(), days: 1, ...p, name: p.coords ? p.name : placeCase(p.name) }, ...list.slice(to)], total, daysByHand));
     scroller.current?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
   }
   function removePlace(id: string) {
@@ -312,6 +340,8 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
 
   function go(to: Step) {
     setError(null);
+    // Not answered: it is asked again there, or on the way on
+    setHalf(null);
     setWords("");
     if (to === "when") setDated(true);
     setStep(to);
@@ -346,10 +376,9 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
         addPlace(place);
         return go("when");
       }
-      const found = brought && typedPlace(brought.name, like, undefined);
       if (brought && found?.meant) return ask({ typed: { name: brought.name, coords: null }, meant: fromHit(found.meant), id: brought.id, several: found.several });
       // The well-known one of that name, with its pin
-      if (brought && found?.hit) setStays((list) => list.map((s) => (s.id === brought.id ? { ...s, ...fromHit(found.hit!), fromHome: undefined } : s)));
+      if (brought && found?.hit) nowKnown(brought.id, fromHit(found.hit));
       if (!stays.length && !name.trim()) return setError("Pick a place first, or give your trip a name.");
       return go("when");
     }
@@ -528,7 +557,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
             />
           )}
           {step === "see" && (
-            <StepSee places={places} online={online} picked={picked} onToggle={toggleSight} mode={mode} onMode={setMode} days={days} onLookAgain={lookAgain} onSeen={onSeen} more={moreRow} />
+            <StepSee places={places} online={online} picked={picked} onToggle={toggleSight} mode={mode} onMode={setMode} days={days} onLookAgain={() => (lookAgain(), searchAgain())} onSeen={onSeen} more={moreRow} />
           )}
         </div>
       </div>
@@ -547,7 +576,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
             {half.several ? <PaperButton onClick={another}>No, another one</PaperButton> : <PaperButton onClick={() => answer(half.typed)}>Keep “{half.typed.name}”</PaperButton>}
           </>
         )}
-        {at > 0 && <PaperButton className="nt-back" icon="chevronLeft" aria-label="Back" disabled={busy} onClick={back} />}
+        {at > 0 && !half && <PaperButton className="nt-back" icon="chevronLeft" aria-label="Back" disabled={busy} onClick={back} />}
         <PaperButton tone="navy" loading={busy} onClick={half ? () => answer(half.meant) : next}>
           {half ? `Yes, ${half.meant.name}` : busy ? "Creating your trip" : at === steps.length - 1 ? (thenImport ? "Create and import" : "Create trip") : step === "where" ? "Next: dates" : "Next: sights"}
         </PaperButton>
