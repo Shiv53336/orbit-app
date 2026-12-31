@@ -20,6 +20,12 @@ export type PlanView = "plan" | "map" | "notes";
 export interface TripUI {
   /** Plan: the day pill. null or "all" = every day card, number = only that day */
   day: number | "all" | null;
+  /** Plan: the day cards opened by hand, kept while the map or another tab is on show; null = as they start (today's) */
+  openDays: number[] | null;
+  /** Plan: the row of finished days is unfolded */
+  pastOpen: boolean;
+  /** Plan: how far into Days and Notes the page was when each was left (lib/planScroll.ts) */
+  planPlace: Partial<Record<PlanView, number | null>>;
   /** Agency home's "Do today": the Manage tab opens this tool once, then clears it */
   manageOpen: "roll" | "pay" | "people" | "ids" | "feedback" | null;
   /** The trip menu's "Import a plan": the Plan tab opens the import, then clears this */
@@ -77,6 +83,9 @@ export interface TripUI {
 
 const DEFAULT_UI: TripUI = {
   day: null,
+  openDays: null,
+  pastOpen: false,
+  planPlace: {},
   manageOpen: null,
   importOpen: false,
   readWaiting: false,

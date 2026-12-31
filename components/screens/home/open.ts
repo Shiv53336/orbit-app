@@ -4,7 +4,7 @@ import { patchTripUI, saveScroll, type TripUI } from "@/lib/ui-state";
 
 /** What a tab shows when it is opened from outside the trip: all of it, with no filter left from an earlier visit */
 const FRESH: Partial<Record<TabKey, Partial<TripUI>>> = {
-  itinerary: { planView: "plan", day: null, mapDay: null },
+  itinerary: { planView: "plan", day: null, mapDay: null, openDays: null, pastOpen: false, planPlace: {} },
   photos: { photoView: "day-stop", photoDay: "all", photoBy: null, photoStop: null },
   expenses: { expView: "expenses", expCategory: "All" },
 };

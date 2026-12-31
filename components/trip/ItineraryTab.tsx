@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import { isLeftover } from "@/lib/leftoverImport";
 import { getTripUI, interruptedImports, useTripUI, type PlanView, type TripUI } from "@/lib/ui-state";
+import { landing, placeIn } from "@/lib/planScroll";
 import { languageLabel, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
 import { takeHeldShared, type SharedIn } from "@/lib/shareIn";
@@ -80,9 +81,22 @@ export function ItineraryTab() {
       .catch(() => undefined);
   }
 
+  /** Where to scroll to once the next view is on the page: set later, the shorter page has already thrown it to the top */
+  const landAt = useRef<number | null>(null);
+  /** Leaves the view on show, remembering the place in it, and holds the tabs where they are for the next one. `back`: to where that one was left */
+  function leaveFor(next: PlanView, back: boolean): TripUI["planPlace"] {
+    const at = tabsRef.current;
+    const page = at?.closest("main");
+    const { planView: now, planPlace } = getTripUI(trip.id);
+    if (!at || !page || next === now) return planPlace;
+    const pinned = page.scrollTop + at.getBoundingClientRect().top - page.getBoundingClientRect().top - (parseFloat(getComputedStyle(at).scrollMarginTop) || 0);
+    // The map is always whole, right under the tabs
+    landAt.current = landing(page.scrollTop, pinned, back && next !== "map" ? (planPlace[next] ?? null) : null);
+    return { ...planPlace, [now]: placeIn(page.scrollTop, pinned) };
+  }
   /** Switch the sliding tabs and bring them into view, so the switch visibly lands */
   function show(view: PlanView, patch: Partial<TripUI> = {}) {
-    setUI({ ...patch, planView: view });
+    setUI({ ...patch, planPlace: leaveFor(view, false), planView: view });
     requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ block: "start", behavior: smooth() }));
   }
   // During the trip the Map tab opens on today, once; "All" and any other day are a tap away
@@ -90,11 +104,9 @@ export function ItineraryTab() {
   function pickView(v: PlanView) {
     const first = v === "map" && !mapSeen.current && today !== null && getTripUI(trip.id).mapDay === null;
     if (v === "map") mapSeen.current = true;
-    setUI({ planView: v, ...(first ? { mapDay: today } : {}) });
-    // From far down one view, the next one starts at its top. The map needs the room the header and the ticket take.
-    const at = tabsRef.current;
-    if (v === "map") return void requestAnimationFrame(() => at?.scrollIntoView({ block: "start", behavior: smooth() }));
-    if (at && at.getBoundingClientRect().top < (at.closest("main")?.getBoundingClientRect().top ?? 0) + 60) requestAnimationFrame(() => at.scrollIntoView({ block: "start" }));
+    setUI({ planPlace: leaveFor(v, true), planView: v, ...(first ? { mapDay: today } : {}) });
+    // The map needs the room the header and the ticket take
+    if (v === "map") requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ block: "start", behavior: smooth() }));
   }
   /** A day card's Map button, or the whole trip */
   function openMap(day: number | null) {
@@ -151,6 +163,11 @@ export function ItineraryTab() {
   const ask = useRateAsk();
   const rate = phase.phase === "done" ? ask : null;
   const view: PlanView = !bare && (ui.planView === "map" || ui.planView === "notes") ? ui.planView : "plan";
+  useLayoutEffect(() => {
+    const page = tabsRef.current?.closest("main");
+    if (page && landAt.current !== null) page.scrollTop = landAt.current;
+    landAt.current = null;
+  }, [view]);
   // A finished trip is something to look back on: no "Add" there
   const add = canEdit && phase.phase !== "done" ? <AddButton onClick={addStop} label="Add a stop" /> : undefined;
   const { acts, sheets, addNote } = usePlanSheets({ ticket, reveal, saved, onMap: openMap, onImport: () => setImporting({}) });

@@ -16,7 +16,7 @@ import { takeTripOpening } from "@/lib/router";
 import { aroundOf } from "@/lib/stopArt";
 import { tripMinutes, zonesReady } from "@/lib/tripClock";
 import type { Destination, Stop, TripDoc } from "@/lib/types";
-import { useTripUI } from "@/lib/ui-state";
+import { getTripUI, useTripUI } from "@/lib/ui-state";
 import { artFor } from "../paper";
 import { Icon } from "../ui/Icon";
 import { reducedMotion } from "../ui/motion";
@@ -75,12 +75,14 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
   /** A tap on a date shows just that day; "Show all days" brings the list back */
   const only: number | null = typeof ui.day === "number" ? Math.min(total, Math.max(1, ui.day)) : null;
   // One or two days gone by stay in the list as closed cards; more than that fold into one row, so today stays near the top
-  const [pastOpen, setPastOpen] = useState(false);
+  const pastOpen = ui.pastOpen;
+  const setPastOpen = (open: boolean) => setUI({ pastOpen: open });
   const past = today && only === null ? today - 1 : 0;
   const foldPast = past > 2;
   const shown = only !== null ? [only] : trip.days.map((_, i) => i + 1).filter((n) => !foldPast || pastOpen || n > past);
   /** Which day cards are open: today's to start with, then whatever the person opens or folds ("Open all" opens every day) */
-  const [openList, setOpenList] = useState<number[] | null>(null);
+  const openList = ui.openDays;
+  const setOpenList = (days: number[]) => setUI({ openDays: days });
   const opened = useMemo(() => openList ?? (today ? [today] : []), [openList, today]);
   const allOpen = total > 0 && trip.days.every((d, i) => !d.stops.length || opened.includes(i + 1));
   /** The day opened last by hand: "+ Add" adds to it */
@@ -94,13 +96,13 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
 
   useImperativeHandle(ref, () => ({
     open: (day) => {
-      if (today && day < today) setPastOpen(true);
+      // Asked again until the row is there: as they are now, not as they were drawn
+      const is = getTripUI(trip.id);
+      if (today && day < today && !is.pastOpen) setPastOpen(true);
       lastOpened.current = day;
       setOnlyFolded(null);
-      setOpenList((l) => {
-        const at = l ?? (today ? [today] : []);
-        return at.includes(day) ? at : [...at, day];
-      });
+      const at = is.openDays ?? (today ? [today] : []);
+      if (!at.includes(day)) setOpenList([...at, day]);
     },
     openDay: () => only ?? lastOpened.current,
   }));
@@ -255,7 +257,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
       {/* The days, a card each: the date on the left, a coloured edge for where the day stands */}
       <div ref={list} className={cn("relative", rise && "trip-rise")}>
         {foldPast && (
-          <button type="button" onClick={() => setPastOpen((o) => !o)} aria-expanded={pastOpen} className="pl-day w-full min-h-[52px] pl-5 pr-4 flex items-center gap-2.5 text-left" data-state="done">
+          <button type="button" onClick={() => setPastOpen(!pastOpen)} aria-expanded={pastOpen} className="pl-day w-full min-h-[52px] pl-5 pr-4 flex items-center gap-2.5 text-left" data-state="done">
             <span className="flex-1 t-body font-bold">
               {past} {past === 1 ? "day" : "days"} done
             </span>
