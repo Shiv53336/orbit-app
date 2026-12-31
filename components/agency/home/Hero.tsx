@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { agencyInitials, type Agency } from "@/lib/agency";
-import { dateStyle, dayProgress, fmtSpan, toISODate, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
+import { dayLabel, dayProgress, fmtSpan, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
 import type { Trip } from "@/lib/types";
 import { DayBars, HeroText, People, PlaceHero, RoundButton, StatusPill, useTripPicture, type TripPicture } from "../../paper";
 import { resetTripStatusIcons, setPageIcons } from "../../ui/statusIcons";
@@ -17,13 +17,10 @@ export function AgencyBar({ agency, now, news, onNews, onAgency }: { agency: Age
     setPageIcons("photo");
     return resetTripStatusIcons;
   }, []);
-  const today = toISODate(now);
   return (
     <header className="ah-me pp-greet">
       <div>
-        <small>
-          {now.toLocaleDateString(dateStyle().locale, { weekday: "long" })}, {fmtSpan(today, today)}
-        </small>
+        <small>{dayLabel(now)}</small>
         <h1>{agency.name}</h1>
       </div>
       {news !== null && <RoundButton label={news ? `Notifications, ${news} new` : "Notifications"} icon="bell" dot={news > 0} onClick={onNews} />}

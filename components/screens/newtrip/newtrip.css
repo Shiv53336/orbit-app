@@ -83,6 +83,14 @@
   letter-spacing: -0.025em;
   outline: none;
 }
+/* The first page follows the empty Home: its question is in the same letters */
+.nt-ask-first {
+  font-family: Gloock, Georgia, serif;
+  font-size: clamp(1.625rem, 7.4vw, 1.9375rem);
+  line-height: 1.15;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+}
 .nt-pics {
   position: absolute;
   inset: 0;

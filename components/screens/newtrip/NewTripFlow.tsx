@@ -411,7 +411,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
         <div className="pp-hero nt-hero">
           <StepPicture sources={pictures[0] ?? ["/art/hills.jpg"]} />
           <div className="pp-hero-text">
-            <h2 id="nt-title" data-page-head tabIndex={-1} className="nt-ask">
+            <h2 id="nt-title" data-page-head tabIndex={-1} className={cn("nt-ask", step === "where" && "nt-ask-first")}>
               {ASK[step]}
             </h2>
             <div className="pp-days" aria-hidden>

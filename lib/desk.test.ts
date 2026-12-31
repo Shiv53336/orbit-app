@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { departureRows, deskShortcut, filterRows, joinedText, nextRowIndex, paidText, sectionOf, shellLayout, shortRange, type DeparturePay, type ShellFacts } from "./desk";
+import { departureRows, deskShortcut, filterRows, joinedText, nextRowIndex, paidText, rowDates, sectionOf, shellLayout, type DeparturePay, type ShellFacts } from "./desk";
+import { fmtSpan } from "./dates";
 import { formatMoney } from "./money";
 import { doToday } from "./people";
 import type { Member, Trip } from "./types";
@@ -154,14 +155,10 @@ describe("searching the table", () => {
   });
 });
 
-it("writes a short date range in the reader's language, and one date for a day trip", () => {
-  // The spaces round the dash differ between versions of the language data; the parts and their order don't
-  const tight = (s: string) => s.replace(/\s/g, "");
-  expect(tight(shortRange("2027-02-03", "2027-02-09", "en-GB"))).toBe("3–9Feb");
-  expect(tight(shortRange("2027-02-27", "2027-03-02", "en-US"))).toBe("Feb27–Mar2");
-  expect(shortRange("2027-02-03", "2027-02-03", "en-GB")).toBe("3 Feb");
+it("writes a trip's dates as every other page does", () => {
+  for (const [from, to] of [["2027-02-03", "2027-02-09"], ["2027-02-27", "2027-03-02"], ["2027-02-03", "2027-02-03"]]) expect(rowDates(from, to)).toBe(fmtSpan(from, to));
   // The stand-in date of a trip without dates is never shown
-  expect(shortRange("2999-01-01", "2999-01-03", "en-US")).toBe("Not picked yet");
+  expect(rowDates("2999-01-01", "2999-01-03")).toBe("Not picked yet");
 });
 
 describe("keys on the desk", () => {

@@ -95,7 +95,7 @@ export function sampleTrip(opts: SampleOptions): Trip {
 
   const stays: Stay[] = ["Hotel contoh Makkah", "Hotel contoh Madinah", "Hotel contoh Jeddah"].map((hotel, h) => {
     const rooms: Room[] = families.map((f, i) => ({ id: rid(h, i), no: String(400 + i), kind: f.members.length === 4 ? "Quad" : "Twin", members: f.members }));
-    return { id: `st${h}sample0000000`, hotel, when: "4 nights, Dec 18 – 22", rooms };
+    return { id: `st${h}sample0000000`, hotel, when: "18 to 22 December, 4 nights", rooms };
   });
 
   const here = guests.slice(0, opts.here ?? Math.max(0, n - 1)).map((m) => m.id);

@@ -305,7 +305,15 @@ export function fmtSpan(startISO: string, endISO: string): string {
   return locale === "en-GB" ? `${a.getDate()} to ${word(b, "long")}` : `${word(a, "long")} to ${b.getDate()}`;
 }
 
-/** The same with its year: "5 to 6 January 2024" */
+/** A day in full, in the phone's order: "Monday 28 December", "Monday, December 28". */
+export function dayLabel(d: Date, loc: string = fmtStyle().locale): string {
+  if (dayWithoutDate(d)) return `Day ${dayWithoutDate(d)}`;
+  const weekday = d.toLocaleDateString(loc, { weekday: "long" });
+  const date = d.toLocaleDateString(loc, { day: "numeric", month: "long" });
+  return loc === "en-US" ? `${weekday}, ${date}` : `${weekday} ${date}`;
+}
+
+/** A stretch of days with its year: "5 to 6 January 2024" */
 export function fmtSpanYear(startISO: string, endISO: string): string {
   return dayWithoutDate(parseISODate(startISO)) ? fmtSpan(startISO, endISO) : `${fmtSpan(startISO, endISO)}${fmtStyle().locale === "en-GB" ? "" : ","} ${endISO.slice(0, 4)}`;
 }

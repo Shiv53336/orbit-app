@@ -46,13 +46,7 @@ export function listNames(names: string[], most = 3): string {
 let locale: string | null = null;
 const here = () => (locale ??= dateStyle().locale);
 
-/** A day in full, in the phone's order: "Monday 28 December", "Monday, December 28". */
-export function dayLabel(d: Date, loc: string = here()): string {
-  if (dayWithoutDate(d)) return `Day ${dayWithoutDate(d)}`;
-  const weekday = d.toLocaleDateString(loc, { weekday: "long" });
-  const date = d.toLocaleDateString(loc, { day: "numeric", month: "long" });
-  return loc === "en-US" ? `${weekday}, ${date}` : `${weekday} ${date}`;
-}
+export { dayLabel } from "./dates";
 
 /** The short form, where the month is clear from the screen: "Monday 28". On a trip of four weeks and more it isn't: "Monday 1 Feb". */
 export function dayShort(d: Date, days = 0, loc: string = here()): string {

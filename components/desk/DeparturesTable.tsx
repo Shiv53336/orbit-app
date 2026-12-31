@@ -3,7 +3,7 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { andList } from "@/lib/crew";
 import { NO_DATES } from "@/lib/dates";
-import { joinedText, nextRowIndex, paidText, shortRange, type DepartureRow } from "@/lib/desk";
+import { joinedText, nextRowIndex, paidText, rowDates, type DepartureRow } from "@/lib/desk";
 import { formatMoney } from "@/lib/money";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
@@ -13,7 +13,7 @@ import { cn } from "../ui/cn";
  * beside it). Narrow: trip, people and money, attention. Medium: every column the brief names. Wide: the leader too.
  */
 const COLS =
-  "grid items-center gap-x-4 px-4 grid-cols-[minmax(0,1fr)_minmax(0,9.5rem)_minmax(0,9rem)] @3xl/dep:grid-cols-[minmax(0,1.5fr)_6.5rem_minmax(0,7.5rem)_minmax(0,1fr)_minmax(0,1fr)] @5xl/dep:grid-cols-[minmax(0,1.6fr)_7.5rem_8.5rem_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,8rem)]";
+  "grid items-center gap-x-4 px-4 grid-cols-[minmax(0,1fr)_minmax(0,9.5rem)_minmax(0,9rem)] @3xl/dep:grid-cols-[minmax(0,1.5fr)_8.5rem_minmax(0,7.5rem)_minmax(0,1fr)_minmax(0,1fr)] @5xl/dep:grid-cols-[minmax(0,1.6fr)_9rem_8.5rem_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,8rem)]";
 /** Shown only once the table is medium (its own column), or only while it is narrow (a second line in another cell) */
 const MEDIUM_UP = "hidden @3xl/dep:block";
 const NARROW_ONLY = "@3xl/dep:hidden";
@@ -87,7 +87,7 @@ export function DeparturesTable({ rows, openId, onOpen, onCopy, label }: { rows:
       <div role="rowgroup" ref={body} onKeyDown={onKeyDown} className="divide-y divide-line">
         {rows.map((row) => {
           const open = row.id === openId;
-          const dates = shortRange(row.startISO, row.endISO);
+          const dates = rowDates(row.startISO, row.endISO);
           // Without dates the line above the name says so already
           const dated = row.startISO < NO_DATES;
           const paid = paidText(row.pay, formatMoney);

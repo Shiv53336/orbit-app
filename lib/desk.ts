@@ -10,7 +10,7 @@
  */
 import { joinedCount, payState, travellers, type PayState } from "./agency";
 import { andList } from "./crew";
-import { NO_DATES, hasDates, parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
+import { NO_DATES, fmtSpan, hasDates, toISODate, tripEndISO, tripPhase } from "./dates";
 import { payTotals } from "./pay/view";
 import type { DoToday } from "./people";
 import type { CurrencyCode, Trip } from "./types";
@@ -167,15 +167,8 @@ export function joinedText(row: Pick<DepartureRow, "joined" | "total">): string 
   return row.total === 0 ? "None yet" : `${row.joined} of ${row.total} joined`;
 }
 
-/** "3–9 Feb" or "Feb 3 – 9", as the reader's language writes a short range; one day for a day trip. In words for a trip without dates. */
-export function shortRange(startISO: string, endISO: string, locale?: string): string {
-  if (startISO >= NO_DATES) return "Not picked yet";
-  const f = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
-  const start = parseISODate(startISO);
-  if (startISO === endISO) return f.format(start);
-  const end = parseISODate(endISO);
-  return typeof f.formatRange === "function" ? f.formatRange(start, end) : `${f.format(start)} – ${f.format(end)}`;
-}
+/** The dates of a trip in the table, written as on every other page; in words for a trip without dates. */
+export const rowDates = (startISO: string, endISO: string): string => (startISO >= NO_DATES ? "Not picked yet" : fmtSpan(startISO, endISO));
 
 /** Rows whose trip, place or traveller matches every word typed. An empty box shows them all. */
 export function filterRows<T extends Pick<DepartureRow, "haystack">>(rows: T[], query: string): T[] {

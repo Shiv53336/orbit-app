@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { fmtSpan, dateStyle, toISODate } from "@/lib/dates";
+import { dayLabel } from "@/lib/dates";
 import { greetName } from "@/lib/names";
 import type { AppUser, Trip } from "@/lib/types";
 import { HeroText, People, PlaceHero, RoundButton, StatusPill, type TripPicture } from "../../paper";
@@ -10,9 +10,6 @@ import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 import { HomeIcon } from "./icons";
 import { openTrip } from "./open";
-
-/** "Monday, 28 December" */
-const longDay = (now: Date) => `${now.toLocaleDateString(dateStyle().locale, { weekday: "long" })}, ${fmtSpan(toISODate(now), toISODate(now))}`;
 
 /** The date, a hello, the bell and the person's own button, always at the top of the picture. */
 export function Greeting({ user, now, unread, onBell, onProfile, bare }: { /** The buttons alone: the picture under them has its own words */ bare?: boolean; user: AppUser; now: Date; unread: number; /** Left out while there is no trip to hear about */ onBell?: () => void; onProfile: () => void }) {
@@ -23,7 +20,7 @@ export function Greeting({ user, now, unread, onBell, onProfile, bare }: { /** T
         <div className="flex-1" />
       ) : (
         <div className="hm-hi">
-          <small>{longDay(now)}</small>
+          <small>{dayLabel(now)}</small>
           {/* Someone called Hi is not greeted "Hi Hi" */}
           <h1>
             {/^hi$/i.test(first) ? "Hello" : "Hi"} <bdi>{first}</bdi>
