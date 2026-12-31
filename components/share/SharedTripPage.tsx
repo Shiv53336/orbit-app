@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { addDays, fmtDateTime, fmtMonthDay, fmtTime, hasDates, parseISODate, tripPhase, tripWhen } from "@/lib/dates";
 import { fmtKm, mapsName } from "@/lib/geo";
 import { APP_ID, PLAY_STORE_URL } from "@/lib/legal";
+import { followLostPictures } from "@/lib/lostPictures";
 import { AUTO_TITLE, languageLabel } from "@/lib/planText";
 import { readShareLink, type SharedDay, type SharedStop, type SharedTrip } from "@/lib/shareLink";
 import { readsLanguage, sharedDay, sharedPlace } from "@/lib/sharedWords";
@@ -75,6 +76,8 @@ export function SharedTripPage() {
       window.removeEventListener("hashchange", read);
     };
   }, [load]);
+
+  useEffect(() => followLostPictures(), []);
 
   useEffect(() => {
     if (trip) document.title = `${trip.name} · Orbit`;

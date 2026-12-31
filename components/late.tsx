@@ -5,7 +5,7 @@ import { reportError } from "@/lib/analytics";
 import { latePart, mayReload, type LatePart } from "@/lib/latePart";
 import { isNative } from "@/lib/native";
 import { savesData } from "@/lib/net";
-import { keepProgram } from "@/lib/offlineHelper";
+import { keepSeen } from "@/lib/offlineHelper";
 import { tripScreen } from "@/lib/router";
 
 /**
@@ -54,7 +54,7 @@ export function fetchAhead(agency: boolean): () => void {
     void tripPart
       .load()
       .then(() => (agency ? agencyPart.load() : null))
-      .then(keepProgram)
+      .then(keepSeen)
       .catch(() => undefined); // asked for again when it is opened
   if (typeof window.requestIdleCallback === "function") {
     const id = window.requestIdleCallback(run, { timeout: 1500 });

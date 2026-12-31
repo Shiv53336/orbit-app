@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { programFiles } from "./offlineHelper";
+import { seenFiles } from "./offlineHelper";
 
 const SITE = "https://orbit.example";
 
 describe("what the page hands to the offline helper", () => {
-  it("is its own program and style files, each once", () => {
-    const loaded = [`${SITE}/_next/static/chunks/a.js`, "/_next/static/chunks/a.js", `${SITE}/_next/static/css/b.css?v=1`, `${SITE}/art/p-temple.jpg`, "https://elsewhere.example/_next/static/x.js", "http://[", ""];
-    expect(programFiles(loaded, SITE)).toEqual(["/_next/static/chunks/a.js", "/_next/static/css/b.css?v=1"]);
+  it("is its own program files and the pictures seen so far, each once, but no film and nobody's own files", () => {
+    const loaded = [`${SITE}/_next/static/chunks/a.js`, "/_next/static/chunks/a.js", `${SITE}/_next/static/css/b.css?v=1`, `${SITE}/art/p-temple.jpg`, `${SITE}/welcome/gloock.woff2`, `${SITE}/art/home-train.mp4`, `${SITE}/api/secret.jpg`, `blob:${SITE}/art/1`, "https://elsewhere.example/_next/static/x.js", "http://[", ""];
+    expect(seenFiles(loaded, SITE)).toEqual(["/_next/static/chunks/a.js", "/_next/static/css/b.css?v=1", "/art/p-temple.jpg", "/welcome/gloock.woff2"]);
   });
 });
 
@@ -94,6 +94,17 @@ describe("the offline helper", () => {
     expect((await h.open(CHUNKS[25]))?.ok).toBe(true);
   });
 
+  it("shows the pictures seen before it was there with no signal, and fetches no others", async () => {
+    const seen = ["/art/lake.jpg", "/art/p-temple.jpg", "/art/own-stop.jpg"];
+    const h = helper(new Set([...site(), ...seen]));
+    await h.visit();
+    await h.say({ keep: [...CHUNKS, ...seen] });
+    expect(h.asked.filter((p) => p.startsWith("/art/")).sort()).toEqual([...seen].sort());
+    h.net.up = false;
+    for (const p of seen) expect((await h.open(p))?.ok, p).toBe(true);
+    expect((await h.open("/art/desert.jpg"))?.ok).toBe(false);
+  });
+
   it("fetches no drawing on the first visit, only once the page asks for them", async () => {
     const h = helper(site());
     await h.visit();
@@ -107,7 +118,7 @@ describe("the offline helper", () => {
     const h = helper(site());
     await h.visit();
     const before = h.asked.length;
-    await h.say({ keep: ["https://elsewhere.example/x.js", "/api/secret", 4] });
+    await h.say({ keep: ["https://elsewhere.example/x.js", "/api/secret", "/api/art/x.jpg", "/art/home-train.mp4", "/art/../api/x.jpg", 4] });
     await h.say(null);
     expect(h.asked.length).toBe(before);
   });

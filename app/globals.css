@@ -186,6 +186,11 @@
   content: url("/art/own-stop-dark.jpg");
 }
 
+/* A picture that can't be had: the colour behind it, never the browser's torn picture mark (lib/lostPictures.ts) */
+img[data-lost] {
+  opacity: 0 !important;
+}
+
 /* Dark mode: the mid blue is a button colour. As text on a card it is only 3.7:1, so links take the light blue (8:1) */
 .dark :is(.text-orbit-600, .text-orbit-500, .hover\:text-orbit-600:hover) {
   color: var(--color-orbit-300);

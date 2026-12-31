@@ -10,6 +10,7 @@ import { resumePurges } from "@/lib/ops";
 import { resumeAll } from "@/lib/photos";
 import { initPurchases } from "@/lib/purchases";
 import { keepDrawings, startOfflineHelper } from "@/lib/offlineHelper";
+import { followLostPictures } from "@/lib/lostPictures";
 import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/router";
 import { followPhoneTheme } from "@/lib/storage";
@@ -267,6 +268,7 @@ export function OrbitApp() {
   const mounted = useMounted();
   const intro = useIntro();
   useEffect(() => startOfflineHelper(), []);
+  useEffect(() => followLostPictures(), []);
   useAndroidBackButton();
   useSheetHistory();
   useInviteLinks();
