@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Ticket } from "../components/paper/Ticket";
 import { leaveCard } from "../components/screens/home/leave";
-import { dayLateLine, hasStub, leaveSentence, nextUp, ticketWay } from "../components/trip/plan/late";
+import { dayLateLine, hasStub, leaveSentence, nextUp, nextWords, ticketWay } from "../components/trip/plan/late";
 import { sortStops } from "./dates";
 import { dayRoute } from "./geo";
 import { roadKey } from "./roads";
@@ -97,6 +97,13 @@ describe("what comes next, on the ticket of Home and of the Plan", () => {
     const drive = { ...tea, road: { key: roadKey(tea, lake), km: 14, minutes: 20, line: "" } };
     const known = trip([boat, drive, lake]);
     expect([nextUp(known, now(10, 30), false)!.leg?.km, leaveCard(known, now(10, 30), false)!.leg?.km]).toEqual([14, 14]);
+  });
+  it("never breaks inside the time, and in large text may break between the words before it", () => {
+    const next = nextUp(t, now(10, 30), false)!;
+    const by = plain(next.text)!.split("leave by ")[1];
+    const time = by.replace(" ", "\u00a0");
+    expect(nextWords(next, false)).toBe(`Next: Lake, leave\u00a0by\u00a0${time}`);
+    expect(nextWords(next, true)).toBe(`Next: Lake, leave by ${time}`);
   });
   it("goes where the group meets, when that comes first", () => {
     const next = nextUp(trip([boat, tea, lake], { leavesAt: "10:45" }), now(10, 30), false)!;

@@ -119,6 +119,13 @@
   background: linear-gradient(rgba(var(--pp-shade), 0) 24px, rgba(var(--pp-shade), 0.3) 45px, rgba(var(--pp-shade), 0.45) 62px, rgba(var(--pp-shade), 0.54) 80px, rgba(var(--pp-shade), 0.54) calc(100% - 40px), rgba(var(--pp-shade), 0));
   pointer-events: none;
 }
+/* Large text: the shade the trip's words bring reaches up to the greeting. Both shades lie on the picture, under all the
+   words: neither the greeting nor the words below it stand in a layer of their own there. */
+[data-big] .pp-hero:not(.hm-sky) > .pp-greet,
+[data-big] .pp-hero:not(.hm-sky) > .pp-greet ~ .pp-hero-text {
+  z-index: auto;
+  isolation: auto;
+}
 .pp-hero-title {
   font-size: clamp(1.5625rem, 7.2vw, 1.8125rem);
   line-height: 1.12;

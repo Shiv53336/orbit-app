@@ -9,12 +9,13 @@ import { fmtKm } from "@/lib/geo";
 import { dayView, inWords, oneLine, shortClock, todayOver, todayView, type TodayView } from "@/lib/homeTrip";
 import { patchStop, patchStopNow } from "@/lib/ops";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
+import { isBigText } from "@/lib/textSize";
 import type { AppUser, Stop, Trip } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { DayBars, Facts, Img, Kick, PaperButton, PaperHead, PaperRow, People, RoundButton, StatusPill, Ticket, paperBtn, useTripPicture, type TicketHandle } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { toast, toastError } from "../../ui/Toast";
-import { hasStub, nextUp, ticketWay, type NextUp } from "../../trip/plan/late";
+import { hasStub, nextUp, nextWords, ticketWay, type NextUp } from "../../trip/plan/late";
 import { placesOf, PlacesLine, TripHero } from "./TripHero";
 import { openTrip } from "./open";
 
@@ -173,7 +174,7 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
                 </p>
               )}
             {says?.closes && <Closes stop={stop} />}
-            {next && <p className="pp-note hm-next">{next.text}</p>}
+            {next && <p className="pp-note hm-next">{nextWords(next, isBigText())}</p>}
             <Facts
               items={[
                 { label: "Time", value: oneLine(fmtTime(stop.time)) },
@@ -329,7 +330,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
                 </p>
               )}
               {says?.closes && <Closes stop={stop} />}
-              {next && <p className="pp-note hm-next">{next.text}</p>}
+              {next && <p className="pp-note hm-next">{nextWords(next, isBigText())}</p>}
             </>
           ) : (
             <>

@@ -168,6 +168,12 @@ export function nextUp(trip: Trip, now: Date, en: boolean): NextUp | null {
 }
 
 /**
+ * Its line on a ticket. "leave by 11:15 AM" stays in one piece, but in large text (`big`) that piece can be wider than the
+ * ticket and broke inside the time: there it may break between its words, and only the time holds together.
+ */
+export const nextWords = (next: Pick<NextUp, "text">, big: boolean): string => (big ? next.text.replace(/(\D)\u00a0/g, "$1 ") : next.text);
+
+/**
  * Navigate on a live ticket. Before a stop's time it leads there. Once its time has come it leads to what comes next,
  * and is left out when that has no place on the map; after the last stop it still leads there, but is no longer the
  * main thing to do. `main`: it is the gold button.

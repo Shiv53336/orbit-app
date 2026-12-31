@@ -12,6 +12,7 @@ import { sayDay } from "@/lib/planWords";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { switchTab } from "@/lib/router";
 import { chipParts, chipToneFor, VAULT_STYLE } from "@/lib/theme";
+import { isBigText } from "@/lib/textSize";
 import { fmtClimbTime } from "@/lib/track";
 import type { Stop, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
@@ -21,7 +22,7 @@ import { Kick, PaperButton, paperBtn, Ticket, type TicketHandle } from "../../pa
 import { Icon } from "../../ui/Icon";
 import { useTripData } from "../TripContext";
 import type { PlanActs } from "./acts";
-import { hasStub, nextUp, ticketWay, type NextUp } from "./late";
+import { hasStub, nextUp, nextWords, ticketWay, type NextUp } from "./late";
 import { StopPic } from "./StopPic";
 import { going } from "@/lib/skipped";
 
@@ -253,6 +254,7 @@ function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, next, far
       ref={ticket}
       row
       live
+      className="pl-tk-live"
       label={here ? "Planned for now" : "Next stop"}
       stub={
         hasStub(way, canEdit, !!pass) && (
@@ -282,7 +284,7 @@ function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, next, far
             {(closes || (rule && !pass)) && (
               <span className="pl-tk-warn block font-bold">{[closes ? `Closes ${fmtTime(stop.closesAt!)}` : "", rule && !pass ? chipParts(rule.text).label.trim() : ""].filter(Boolean).join(", ")}</span>
             )}
-            {next && <span className="block font-bold text-ink">{next.text}</span>}
+            {next && <span className="block font-bold text-ink">{nextWords(next, isBigText())}</span>}
           </span>
         </span>
       </button>
