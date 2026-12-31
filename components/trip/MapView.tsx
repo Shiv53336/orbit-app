@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { dayDate, fmtMonthDay, fmtTime, sortStops, tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
-import { dayHeights, dayLines, dayTotals, morningLeg, totalsWith, tripTotals } from "@/lib/dayNumbers";
+import { dayHeights, dayLines, dayTotals, morningLeg, settledLeg, totalsWith, tripTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm, legBetween, mapsDayLink, mapsName, navigateUrl, nearestKnownCoords } from "@/lib/geo";
 import { seesPositions, viewers } from "@/lib/location/consent";
 import { beaconMark } from "@/lib/location/marks";
@@ -82,7 +82,7 @@ function Slot({ host, className, more = 0 }: { host: HTMLElement | null; classNa
  * stop that was tapped, the day chips, and the days as a list. `onPlan` opens a day, or one stop of it, in the Days view.
  */
 export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => void }) {
-  const { trip, user, photos, roadsBusy, canEdit, pinSearch } = useTripData();
+  const { trip, user, photos, roadsBusy, roadsComing, canEdit, pinSearch } = useTripData();
   const [en] = usePlanEnglish(trip);
   const [ui, setUI] = useTripUI(trip.id);
   const unit = useDistanceUnit();
@@ -120,6 +120,8 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   /** Each day's totals, with the way from last night's place counted in */
   const mornings = useMemo(() => sortedDays.map((_, i) => morningLeg(sortedDays, i)), [sortedDays]);
   const totals = useMemo(() => sortedDays.map((d, i) => totalsWith(dayTotals(d), mornings[i])), [sortedDays, mornings]);
+  /** The roads of a day are on their way: its distance waits for them, as on its card in the plan */
+  const waits = (day: number) => roadsComing.has(day) && totals[day - 1].estimated;
   const nameOf = useCallback((s: Stop) => shortPlace(stopPlace(s, en)) || stopPlace(s, en), [en]);
   const mapDays: MapDay[] = useMemo(
     () =>
@@ -139,17 +141,18 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
           ...(night ? { night } : {}),
           // The organiser's own track stands in for the router's line where it goes (lib/dayNumbers.ts)
           legs: [
-            ...(morning ? [{ line: morning.line.line, dashed: morning.line.dashed, guess: morning.line.guess, done: live && !!morning.to.done, far: fmtKm(morning.leg.km, morning.leg.estimated, unit) }] : []),
+            ...(morning ? [{ line: morning.line.line, dashed: morning.line.dashed, guess: morning.line.guess, done: live && !!morning.to.done, far: roadsComing.has(i + 1) && !settledLeg(morning.leg, morning.from, morning.to) ? undefined : fmtKm(morning.leg.km, morning.leg.estimated, unit) }] : []),
             ...dayLines(d).map((l) => {
               const [a, b] = [l.from && byId.get(l.from), l.to && byId.get(l.to)];
               if (!a || !b) return { ...l, far: d.track ? fmtKm(d.track.km, false, unit) : undefined };
-              const leg = wrong.has(a.id) || wrong.has(b.id) ? null : legBetween(a, b);
+              const way = wrong.has(a.id) || wrong.has(b.id) ? null : legBetween(a, b);
+              const leg = roadsComing.has(i + 1) ? settledLeg(way, a, b) : way;
               return { ...l, done: live && !!a.done && !!b.done, far: leg && leg.km >= 1 ? fmtKm(leg.km, leg.estimated, unit) : undefined };
             }),
           ],
         };
       }),
-    [sortedDays, mornings, totals, nameOf, trip, live, dark, unit, en],
+    [sortedDays, mornings, totals, roadsComing, nameOf, trip, live, dark, unit, en],
   );
   const total = tripTotals(trip);
   const dayNow = focus !== null ? totals[focus - 1] : null;
@@ -167,7 +170,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const [far, farUnit] = splitDistance(fmtKm(total.km, total.estimated, unit), unit);
   const stats = [
     { val: String(trip.days.length), lbl: trip.days.length === 1 ? "day" : "days" },
-    ...(total.known ? [{ val: far, lbl: farUnit }] : []),
+    ...(total.known ? [{ val: total.estimated && roadsComing.size ? "…" : far, lbl: farUnit }] : []),
     { val: String(total.stops), lbl: total.stops === 1 ? "stop" : "stops" },
     ...(total.known ? [] : [{ val: String(trip.members.length), lbl: trip.members.length === 1 ? "member" : "members" }]),
     { val: String(photos.length), lbl: photos.length === 1 ? "photo" : "photos", photos: photos.length > 0 },
@@ -188,11 +191,12 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
       const at = stops.findIndex((s) => s.id === id);
       if (at < 0) continue;
       const morning = mornings[i];
-      if (morning?.to.id === id) return { stop: stops[at], day: i + 1, prev: morning.from, leg: morning.leg };
-      return { stop: stops[at], day: i + 1, prev: at > 0 ? stops[at - 1] : null, leg: at > 0 ? dayRoute(stops).legs[at - 1] : null };
+      const prev = morning?.to.id === id ? morning.from : at > 0 ? stops[at - 1] : null;
+      const leg = morning?.to.id === id ? morning.leg : at > 0 ? dayRoute(stops).legs[at - 1] : null;
+      return { stop: stops[at], day: i + 1, prev, leg: prev && roadsComing.has(i + 1) ? settledLeg(leg, prev, stops[at]) : leg };
     }
     return null;
-  }, [picked, standing, sortedDays, mornings]);
+  }, [picked, standing, sortedDays, mornings, roadsComing]);
   // A stop that was deleted, or lost its pin, takes its card with it
   useEffect(() => {
     if (picked && !card?.stop.coords) setPicked(null);
@@ -320,7 +324,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   // On a small phone the height graph would leave little of the full-screen map: there it opens on a tap
   const hasHeights = useMemo(() => focus !== null && !!dayHeights(sortedDays[focus - 1], () => ""), [focus, sortedDays]);
   const [graph, setGraph] = useState(() => typeof window !== "undefined" && window.innerHeight >= 780);
-  const numbers = (small: boolean) => focus !== null && <DayNumbers key={focus} small={small} day={sortedDays[focus - 1]} total={totals[focus - 1]} n={focus} en={en} unit={unit} me={me && me.current && !me.rough ? me.coords : null} color={dayColor(focus, dark)} onScrub={setScrub} onTrack={canEdit && !small ? () => setTrackDay(focus) : undefined} />;
+  const numbers = (small: boolean) => focus !== null && <DayNumbers key={focus} small={small} day={sortedDays[focus - 1]} total={totals[focus - 1]} waits={waits(focus)} n={focus} en={en} unit={unit} me={me && me.current && !me.rough ? me.coords : null} color={dayColor(focus, dark)} onScrub={setScrub} onTrack={canEdit && !small ? () => setTrackDay(focus) : undefined} />;
 
   /* ---------- the map with its card: one piece that moves between the page and full screen ---------- */
   const finding = searchWords(pinSearch);
@@ -431,7 +435,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <p className="flex-[1_1_9em] min-w-0 pl-p">
             {!small && <span className="block t-title text-ink">{heading}</span>}
-            {[plural(shownStops, "stop"), dayNow.known ? fmtKm(dayNow.km, dayNow.estimated, unit) : ""].filter(Boolean).join(", ")}
+            {[plural(shownStops, "stop"), dayNow.known && !waits(focus) ? fmtKm(dayNow.km, dayNow.estimated, unit) : ""].filter(Boolean).join(", ")}
           </p>
           {small && hasHeights && (
             <button type="button" aria-expanded={graph} onClick={() => setGraph(!graph)} className="pl-soft">
@@ -673,7 +677,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
             const r = totals[i];
             const title = dayTitle(d, en);
             const off = d.stops.filter((s) => !s.coords).length;
-            const bits = [r.known ? fmtKm(r.km, r.estimated, unit) : plural(d.stops.length, "stop"), d.stay ? dayStay(d, en) : ""].filter(Boolean).join(", ");
+            const bits = [r.known && !waits(n) ? fmtKm(r.km, r.estimated, unit) : plural(d.stops.length, "stop"), d.stay ? dayStay(d, en) : ""].filter(Boolean).join(", ");
             return (
               <li key={n} className={cn("flex items-stretch", focus === n && "bg-orbit-50")}>
                 <button type="button" onClick={() => focusDay(n)} aria-label={`Show Day ${n} on the map`} className="flex-1 min-w-0 min-h-16 text-left pl-4 pr-2 py-2.5 flex items-center gap-3">

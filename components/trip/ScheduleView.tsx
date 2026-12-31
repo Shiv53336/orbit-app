@@ -40,7 +40,7 @@ export interface PlanListHandle {
  * ticket over it (plan/PlanTicket.tsx) and every sheet (plan/usePlanSheets.tsx) are the Plan tab's.
  */
 export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(function ScheduleView({ acts }, ref) {
-  const { trip, user, docs, photos, expenses, canEdit, isOwner } = useTripData();
+  const { trip, user, docs, photos, expenses, canEdit, isOwner, roadsComing } = useTripData();
   const [en] = usePlanEnglish(trip);
   const now = useNow();
   const online = useOnline();
@@ -277,6 +277,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
               sig={daySigs[n - 1]}
               morningKm={mornings[n - 1]?.leg.km ?? 0}
               morningGuess={!!mornings[n - 1]?.leg.estimated}
+              roadsComing={roadsComing.has(n)}
               wd={weekdayOf(date)}
               dn={String(dateOf(date))}
               date={fmtWeekdayMonthDay(date)}

@@ -62,6 +62,8 @@ export interface DayCardProps {
   /** The way from last night's place, in km, and whether that is a guess: 0 when the day starts where the last one ended */
   morningKm: number;
   morningGuess: boolean;
+  /** Its roads are being fetched: a guessed distance waits for them */
+  roadsComing: boolean;
   /** The drawing on the right: what the day is planned around */
   art: string | null;
   hasPhotos: boolean;
@@ -103,7 +105,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   const total = p.morningKm ? { km: plain.km + p.morningKm, estimated: plain.estimated || p.morningGuess } : plain;
   const under = isToday && done < n && route.known && left < route.km - 0.5;
   // A day gone by is told by its stops; its km are in the Map view
-  const km = (!route.known && !p.morningKm) || state === "done" ? null : under ? (
+  const km = (!route.known && !p.morningKm) || state === "done" || (p.roadsComing && total.estimated) ? null : under ? (
     <>
       <RollingNumber value={Math.round(left)} format={(v) => fmtKm(Math.round(v), route.estimated, unit)} /> left
     </>
@@ -234,6 +236,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
                       dayNum={dayNum}
                       stops={all}
                       route={route}
+                      roadsComing={p.roadsComing}
                       nextId={p.nextId}
                       isToday={isToday}
                       nowMin={nowMin}

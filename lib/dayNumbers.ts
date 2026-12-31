@@ -1,6 +1,6 @@
 import { sortStops } from "./dates";
 import { dayRoute, legBetween, tripRoute, type DayRoute, type LegInfo } from "./geo";
-import { dayLegs, decodePolyline, legLine, morningFrom, roadFor, type DayLeg } from "./roads";
+import { dayLegs, decodePolyline, legLine, morningFrom, roadFor, roadToCome, type DayLeg } from "./roads";
 import { hikeSeconds, unpackProfile } from "./routing/estimate";
 import { legKind } from "./routing/kinds";
 import { distances, heightAt, metresBetween, placesAlong, pointAlong, pointsOf, profileOfTrack, type DayTrack, type HeightProfile } from "./track";
@@ -105,6 +105,18 @@ export function totalsWith(r: DayRoute, morning: MorningLeg | null): DayRoute {
 
 /** What a day of the trip adds up to, the way from last night's place included */
 export const dayTotalsIn = (days: Pick<Day, "stops" | "track">[], dayIdx: number): DayRoute => totalsWith(dayTotals(days[dayIdx]), morningLeg(days, dayIdx));
+
+/** A leg whose distance is the one every page has: null while it is a guess and its road is still to come. */
+export const settledLeg = (leg: LegInfo | null | undefined, from: Stop, to: Stop): LegInfo | null => (leg && !(leg.estimated && !leg.suspect && roadToCome(from, to)) ? leg : null);
+
+/** The same for a whole day: whether part of what dayTotalsIn counts is a guess whose road is still to come. */
+export function roadsToCome(days: Pick<Day, "stops" | "track">[], dayIdx: number): boolean {
+  const total = dayTotalsIn(days, dayIdx);
+  if (!total.estimated) return false;
+  const stops = sortStops(going(days[dayIdx].stops));
+  const morning = morningLeg(days, dayIdx);
+  return total.legs.some((leg, i) => !!leg && !settledLeg(leg, stops[i], stops[i + 1])) || (!!morning && !settledLeg(morning.leg, morning.from, morning.to));
+}
 
 /** Hours for the stretch the track covers: the organiser's own first, then the recording's, then the walking rule. */
 function trackTime(track: DayTrack, legs: (LegInfo | null)[], onFoot: boolean): { minutes: number; about: boolean } | null {

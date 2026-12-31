@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { closingSaid, saysClosingTime } from "@/lib/closingWords";
 import { closingAlert } from "@/lib/cutoff";
 import { fmtTime } from "@/lib/dates";
+import { settledLeg } from "@/lib/dayNumbers";
 import { fmtKm, mapsDirectionsUrl, type dayRoute, type LegInfo } from "@/lib/geo";
 import { clock as clockOf, toMin } from "@/lib/dayTimes";
 import { fmtClimbTime } from "@/lib/track";
@@ -27,6 +28,8 @@ export interface DayStopsProps {
   dayNum: number;
   stops: Stop[];
   route: ReturnType<typeof dayRoute>;
+  /** Its roads are being fetched: a guessed distance waits for them */
+  roadsComing: boolean;
   /** The stop on the ticket: it wears the gold ring */
   nextId: string | null;
   isToday: boolean;
@@ -95,7 +98,7 @@ export function DayStops(p: DayStopsProps) {
     if (!to) return null;
     const n = at.get(to.id);
     if (!n) return <div className="pl-km" aria-hidden />;
-    return <Way from={on[n - 1]} to={to} leg={p.route.legs[n - 1]} drive={p.route.drives.find((d) => d.from === n - 1)} pin={pinAfter(n - 1)} {...p} />;
+    return <Way from={on[n - 1]} to={to} leg={p.roadsComing ? settledLeg(p.route.legs[n - 1], on[n - 1], to) : p.route.legs[n - 1]} drive={p.route.drives.find((d) => d.from === n - 1)} pin={pinAfter(n - 1)} {...p} />;
   };
   /** The pin to check on the line under the stop at `n`: each wrong one once, on the way to it, or on the way from it when the day starts there */
   const pinAfter = (n: number): Stop | null => {

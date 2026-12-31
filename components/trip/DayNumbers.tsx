@@ -21,7 +21,7 @@ import { shortPlace } from "./placeName";
  * with the organiser's own track or a walk a server routed on foot. Sliding a finger along the graph moves
  * a marker on the map (`onScrub`). Hours that come from the walking rule or a recording say so.
  */
-export function DayNumbers({ day, total, n, en, unit, me, color, small = false, onScrub, onTrack }: { day: Day; /** What it adds up to, with the way from last night's place */ total: DayRoute; n: number; en: boolean; unit: DistanceUnit; /** My own position, when I turned it on: marks where I am along the way */ me?: LatLng | null; color: string; /** Over the full-screen map: only the graph */ small?: boolean; onScrub: (at: LatLng | null) => void; onTrack?: () => void }) {
+export function DayNumbers({ day, total, waits, n, en, unit, me, color, small = false, onScrub, onTrack }: { day: Day; /** What it adds up to, with the way from last night's place */ total: DayRoute; /** Its roads are being fetched */ waits: boolean; n: number; en: boolean; unit: DistanceUnit; /** My own position, when I turned it on: marks where I am along the way */ me?: LatLng | null; color: string; /** Over the full-screen map: only the graph */ small?: boolean; onScrub: (at: LatLng | null) => void; onTrack?: () => void }) {
   const climb = useMemo(() => dayClimb(day), [day]);
   const heights = useMemo(() => dayHeights(day, (s) => shortPlace(stopPlace(s, en))), [day, en]);
   const way = useMemo(() => (heights && me ? onTheWay(heights, me) : null), [heights, me]);
@@ -34,7 +34,7 @@ export function DayNumbers({ day, total, n, en, unit, me, color, small = false, 
   if (!total.known || (!heights && small)) return null;
 
   const tiles = [
-    { val: fmtKm(total.km, total.estimated, unit), lbl: "distance" },
+    { val: waits ? "…" : fmtKm(total.km, total.estimated, unit), lbl: "distance" },
     // A walk's hours are part of the plan. How long a drive takes is not told anywhere, only how far it is.
     ...(minutes > 0 && (onFoot || total.aboutMinutes) ? [{ val: fmtClimbTime(minutes), lbl: total.aboutMinutes ? (recorded ? "from the recording" : "estimate") : "on the way" }] : []),
     ...(climb ? [{ val: fmtHeight(climb.up, unit), lbl: "climb" }] : []),

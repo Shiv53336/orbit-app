@@ -3,6 +3,7 @@ import { leaveCard } from "../components/screens/home/leave";
 import { dayLateLine, leaveSentence, nextUp, ticketWay } from "../components/trip/plan/late";
 import { sortStops } from "./dates";
 import { dayRoute } from "./geo";
+import { roadKey } from "./roads";
 import type { MeetingPoint, Stop, Trip } from "./types";
 
 const at = (lat: number, lng = 83) => ({ coords: { lat, lng } });
@@ -88,7 +89,11 @@ describe("what comes next, on the ticket of Home and of the Plan", () => {
     const card = leaveCard(t, now(10, 30), false)!;
     expect(next.to).toBe(card.to);
     expect(plain(next.text)).toBe(`Next: Lake, ${card.title.replace("Leave", "leave")}`);
-    expect(next.leg?.km).toBe(card.leg?.km);
+    // Its road isn't saved yet: neither tells a distance that the map would then change
+    expect([next.leg, card.leg]).toEqual([null, null]);
+    const drive = { ...tea, road: { key: roadKey(tea, lake), km: 14, minutes: 20, line: "" } };
+    const known = trip([boat, drive, lake]);
+    expect([nextUp(known, now(10, 30), false)!.leg?.km, leaveCard(known, now(10, 30), false)!.leg?.km]).toEqual([14, 14]);
   });
   it("goes where the group meets, when that comes first", () => {
     const next = nextUp(trip([boat, tea, lake], { leavesAt: "10:45" }), now(10, 30), false)!;

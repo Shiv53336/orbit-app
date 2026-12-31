@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { dateStyle, forgetDateStyle } from "./dates";
 import { asksEarlier, dayView, firstEmptyDay, inWords, leadFirst, plannedWords, prepLines, shortClock, spanOf, todayOver, todayView } from "./homeTrip";
+import { roadKey } from "./roads";
 import type { Booking, ChecklistItem, Stop, Trip } from "./types";
 
 const stop = (id: string, time: string, o: Partial<Stop> = {}) => ({ id, time, place: id, note: "", done: false, ...o }) as Stop;
@@ -11,15 +12,31 @@ const now = (h: number, m = 0) => new Date(2026, 11, 28, h, m);
 afterEach(forgetDateStyle);
 
 describe("today on Home", () => {
-  // About 11 km apart in a straight line
   const day = [stop("lunch", "13:00", at(25.4)), stop("boat", "05:30", { ...at(25.3), done: true }), stop("temple", "09:00", at(25.4))];
+  /** The same day once its roads are saved, as the trip's own page does it */
+  const routed = [day[0], ...[[day[1], day[2], 13.6], [day[2], day[0], 1.2]].map(([a, b, km]) => ({ ...(a as Stop), road: { key: roadKey(a as Stop, b as Stop), km: km as number, minutes: 20, line: "" } }))];
 
   it("puts the stops in order and says how far the next one is from the one before it", () => {
-    const t = todayView(trip(day, []), now(8, 20))!;
+    const t = todayView(trip(routed, []), now(8, 20))!;
     expect(t.stops.map((s) => s.id)).toEqual(["boat", "temple", "lunch"]);
     expect([t.at.stop?.id, t.index, t.done, t.day]).toEqual(["temple", 1, 1, 1]);
-    expect(t.leg?.km).toBeGreaterThan(10);
-    expect(t.route?.km).toBeGreaterThan(10);
+    expect(t.leg).toMatchObject({ km: 13.6, estimated: false });
+    expect(t.route).toEqual({ km: 14.8, estimated: false });
+  });
+  it("tells no distance until the road is known: the map would have another one", () => {
+    const t = todayView(trip(day, []), now(8, 20))!;
+    expect([t.leg, t.route]).toEqual([null, null]);
+    // One road of the two: the next stop's distance is right, the day's is not yet
+    const half = todayView(trip([routed[0], routed[1], day[2]], []), now(8, 20))!;
+    expect([half.leg?.km, half.route]).toEqual([13.6, null]);
+    // The way from last night's place counts too
+    expect(dayView(trip([stop("camp", "20:00", at(26.4))], routed), 2).route).toBeNull();
+  });
+  it("keeps the guess of a way that never gets a road, and what the organiser typed", () => {
+    const train = stop("Night train", "05:30", { ...at(25.3), done: true, leg: { mode: "train", at: "from" } });
+    expect(todayView(trip([train, stop("fort", "09:00", at(26.4))]), now(8))!.leg).toMatchObject({ mode: "train", estimated: true });
+    const typed = stop("pier", "05:30", { ...at(25.3), done: true, legOverride: { km: 20, minutes: 30 } });
+    expect(todayView(trip([typed, stop("fort", "09:00", at(25.4))]), now(8))!).toMatchObject({ leg: { km: 20 }, route: { km: 20, estimated: false } });
   });
   it("leaves the distance out rather than guess: the first stop, no pin, or a pin that can't be right", () => {
     expect(todayView(trip([stop("temple", "09:00", at(25.4))]), now(8))!.leg).toBeNull();

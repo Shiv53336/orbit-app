@@ -1,6 +1,6 @@
 import { bookingStatus } from "./bookings";
 import { diffDays, fmtDayYear, fmtSpan, fmtTime, hasDates, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase, tripSpan } from "./dates";
-import { dayTotalsIn } from "./dayNumbers";
+import { dayTotalsIn, roadsToCome, settledLeg } from "./dayNumbers";
 import { dayRoute, type LegInfo } from "./geo";
 import { liveStop, type LiveStop } from "./liveStop";
 import type { Booking, ChecklistItem, Stop, Trip } from "./types";
@@ -15,7 +15,7 @@ export interface DayView {
   day: number;
   stops: Stop[];
   done: number;
-  /** The day's distance as the Plan counts it; null when no two stops have a pin */
+  /** The day's distance as the Plan counts it; null when no two stops have a pin, and until its roads are known: Home fetches none, and a guess here would be another number than on the map */
   route: { km: number; estimated: boolean } | null;
 }
 
@@ -23,7 +23,7 @@ export interface TodayView extends DayView {
   at: LiveStop;
   /** Where the next stop stands in the day, from 0; -1 when nothing is left */
   index: number;
-  /** The way to the next stop from the one before it. Null for the day's first stop, and when Orbit can't know it. */
+  /** The way to the next stop from the one before it. Null for the day's first stop, and when Orbit can't know it (yet: see `route`). */
   leg: LegInfo | null;
 }
 
@@ -31,7 +31,7 @@ export function dayView(trip: Plan, day: number): DayView {
   const d = trip.days[day - 1];
   const stops = sortStops(going(d?.stops ?? []));
   const total = d ? dayTotalsIn(trip.days, day - 1) : null;
-  return { day, stops, done: stops.filter((s) => s.done).length, route: total?.known && total.km > 0 ? { km: total.km, estimated: total.estimated } : null };
+  return { day, stops, done: stops.filter((s) => s.done).length, route: total?.known && total.km > 0 && !roadsToCome(trip.days, day - 1) ? { km: total.km, estimated: total.estimated } : null };
 }
 
 /** `canEdit`: whether this person can tick stops, see liveStop */
@@ -41,7 +41,7 @@ export function todayView(trip: Plan, now: Date, canEdit?: boolean): TodayView |
   if (!at || phase.phase !== "live") return null;
   const view = dayView(trip, phase.day);
   const index = at.stop ? view.stops.findIndex((s) => s.id === at.stop!.id) : -1;
-  const leg = index > 0 ? dayRoute(view.stops).legs[index - 1] : null;
+  const leg = index > 0 ? settledLeg(dayRoute(view.stops).legs[index - 1], view.stops[index - 1], view.stops[index]) : null;
   // A pin in the wrong place gives a distance that can't be right: better none
   return { ...view, at, index, leg: leg && !leg.suspect ? leg : null };
 }

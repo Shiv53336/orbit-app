@@ -26,6 +26,8 @@ export interface TripData {
   checklist: ChecklistItem[];
   /** Road routes being fetched in the background */
   roadsBusy?: boolean;
+  /** The days whose roads are on their way (useRoadRoutes.ts): their distances are left out till then */
+  roadsComing: ReadonlySet<number>;
   /** Stops whose place on the map is still being looked for (usePinSearch.ts) */
   pinSearch?: PinSearch | null;
   pendingRequests: number;

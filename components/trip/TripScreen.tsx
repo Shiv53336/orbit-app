@@ -73,7 +73,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const allDocs = useCollection(tripId, "docs");
   const allBookings = useCollection(tripId, "bookings");
   const allLines = useCollection(tripId, "checklist");
-  const roadsBusy = useRoadRoutes(trip && canEditPlan(trip, user.id) ? trip : null);
+  const { busy: roadsBusy, coming: roadsComing } = useRoadRoutes(trip && canEditPlan(trip, user.id) ? trip : null);
   // Pins an import could not place are looked for again (usePinSearch.ts)
   const pinSearch = usePinSearch(trip && canEditPlan(trip, user.id) ? trip : null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -146,11 +146,12 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
       bookings,
       checklist,
       roadsBusy,
+      roadsComing,
       pinSearch,
       pendingRequests: isOwner ? (trip.joinRequests ?? []).length : 0,
       openSettings,
     };
-  }, [trip, user, me, photos, allPhotos.length, expenses, loaded, payments, docs, bookings, checklist, roadsBusy, pinSearch, openSettings, view.canEdit]);
+  }, [trip, user, me, photos, allPhotos.length, expenses, loaded, payments, docs, bookings, checklist, roadsBusy, roadsComing, pinSearch, openSettings, view.canEdit]);
 
   if (trip === undefined) return <TripLoading stuck={stuck} onRetry={() => setAttempt((n) => n + 1)} />;
   // Isolation boundary: only members ever render a trip.

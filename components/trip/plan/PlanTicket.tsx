@@ -4,7 +4,7 @@ import { useMemo, type Ref } from "react";
 import { hasDates, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
 import { ticketSays } from "@/lib/cutoff";
 import { oneLine, todayOver } from "@/lib/homeTrip";
-import { tripTotals } from "@/lib/dayNumbers";
+import { settledLeg, tripTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm, navigateUrl } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
 import { liveStop } from "@/lib/liveStop";
@@ -37,7 +37,7 @@ function ago(days: number): string {
  * is left to look back on; with nothing planned yet, the two quick ways to fill the plan.
  */
 export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<TicketHandle> }) {
-  const { trip, docs, canEdit } = useTripData();
+  const { trip, docs, canEdit, roadsComing } = useTripData();
   const [en] = usePlanEnglish(trip);
   const [, setUI] = useTripUI(trip.id);
   const unit = useDistanceUnit();
@@ -97,7 +97,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
   // The trip is over
   if (phase.phase === "done") {
     const total = tripTotals(trip);
-    const facts = [`${trip.days.length} ${trip.days.length === 1 ? "day" : "days"}`, `${total.stops} ${total.stops === 1 ? "stop" : "stops"}`, total.known && total.km >= 1 ? fmtKm(total.km, total.estimated, unit) : ""].filter(Boolean).join(", ");
+    const facts = [`${trip.days.length} ${trip.days.length === 1 ? "day" : "days"}`, `${total.stops} ${total.stops === 1 ? "stop" : "stops"}`, total.known && total.km >= 1 && !(total.estimated && roadsComing.size) ? fmtKm(total.km, total.estimated, unit) : ""].filter(Boolean).join(", ");
     return (
       <Ticket
         label="The trip is over"
@@ -210,7 +210,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
       en={en}
       pic={pic}
       next={live.here ? nextUp(trip, now, en) : null}
-      far={wayTo(trip.days[day - 1].stops, s, unit)}
+      far={wayTo(trip.days[day - 1].stops, s, unit, roadsComing.has(day))}
       docs={docs.filter((d) => d.stopId === s.id)}
       acts={acts}
       canEdit={canEdit}
@@ -219,10 +219,12 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
   );
 }
 
-/** "3 km": how far a stop is from the one before it that day; "" for the first, or when it isn't known */
-function wayTo(dayStops: Stop[], stop: Stop, unit: ReturnType<typeof useDistanceUnit>): string {
+/** "3 km": how far a stop is from the one before it that day; "" for the first, when it isn't known, and while its road is being fetched (`coming`) */
+function wayTo(dayStops: Stop[], stop: Stop, unit: ReturnType<typeof useDistanceUnit>, coming: boolean): string {
   const stops = sortStops(going(dayStops));
-  const leg = dayRoute(stops).legs[stops.findIndex((s) => s.id === stop.id) - 1];
+  const n = stops.findIndex((s) => s.id === stop.id);
+  const way = dayRoute(stops).legs[n - 1];
+  const leg = coming && n > 0 ? settledLeg(way, stops[n - 1], stop) : way;
   return leg && !leg.suspect ? fmtKm(leg.km, leg.estimated, unit) : "";
 }
 

@@ -71,6 +71,15 @@ export function roadFor(a: Stop, b: Stop): RoadLeg | null {
   return a.road.key === roadKey(a, b) && (a.road.kind ?? "drive") === legKind(a, b) ? a.road : null;
 }
 
+/**
+ * Whether the way from a to b is one the router can work out and hasn't yet: until its road is saved, all Orbit has is a
+ * straight line, and the road is mostly another number. A flight, a train or a boat never gets one: its guess stays.
+ */
+export function roadToCome(a: Stop, b: Stop, router: Router = ROUTER): boolean {
+  const kind = legKind(a, b);
+  return !!a.coords && !!b.coords && isRouted(kind) && canRoute(kind, router) && !roadFor(a, b);
+}
+
 // ---------- polyline (Google encoding, [lat, lng]) ----------
 
 export function encodePolyline(points: LatLng[], precision = 5): string {

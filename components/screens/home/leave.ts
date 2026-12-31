@@ -1,4 +1,5 @@
 import { fmtTime, minutesOf } from "@/lib/dates";
+import { settledLeg } from "@/lib/dayNumbers";
 import { dayRoute, type LegInfo } from "@/lib/geo";
 import { oneLine, todayView } from "@/lib/homeTrip";
 import { countdown } from "@/lib/location/meetingPoint";
@@ -45,7 +46,8 @@ export function leaveCard(trip: Trip, now: Date, en: boolean): LeaveCard | null 
   const place = stopPlace(next, en);
   const time = oneLine(fmtTime(next.time));
   // The next stop is always the one right after where the group is
-  const leg = dayRoute(stops).legs[stops.indexOf(next) - 1] ?? null;
+  const n = stops.indexOf(next);
+  const leg = n > 0 ? settledLeg(dayRoute(stops).legs[n - 1], stops[n - 1], next) : null;
   const card = { stop: next, leg, to: next };
   if (leave.kind === "late") return { ...card, leg: null, title: "Leave now", sub: capital(oneLineTimes(leave.line.text.replace(/^Leave now: /, ""))) };
   if (leave.kind === "words") {

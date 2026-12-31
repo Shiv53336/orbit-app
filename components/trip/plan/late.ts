@@ -1,6 +1,7 @@
 import { lateLine, liveDelay, wayTo, type LateLine, type ShiftPlan } from "@/lib/cutoff";
 import { fmtDuration, fmtTime, minutesOf } from "@/lib/dates";
 import { lastArrival } from "@/lib/dayTimes";
+import { settledLeg } from "@/lib/dayNumbers";
 import { dayRoute, navigateUrl, type LegInfo } from "@/lib/geo";
 import { dueAt, keepsTime } from "@/lib/fixedTime";
 import { asksEarlier, oneLine, todayView } from "@/lib/homeTrip";
@@ -138,7 +139,7 @@ export interface NextUp {
   to: Pick<Stop, "place" | "coords"> & Partial<Pick<Stop, "placeEn" | "pinQuery">>;
   /** "Next: Pushkar Lake, leave by 11:15 AM" */
   text: string;
-  /** The way there from the stop before it; null for a meeting point, and when it isn't known */
+  /** The way there from the stop before it; null for a meeting point, and until it is known (lib/dayNumbers.ts settledLeg) */
   leg: LegInfo | null;
 }
 
@@ -161,7 +162,8 @@ export function nextUp(trip: Trip, now: Date, en: boolean): NextUp | null {
   const name = shortPlace(stopPlace(next, en));
   const when =
     leave?.kind === "late" ? ", leave now" : leave?.kind === "by" ? `, ${oneLine(leave.line.text.split(" for ")[0].replace("Leave", "leave"))}` : ` at ${oneLine(fmtTime(next.time))}`;
-  const leg = legs[stops.indexOf(next) - 1];
+  const n = stops.indexOf(next);
+  const leg = settledLeg(legs[n - 1], stops[n - 1], next);
   return { name, to: next, text: `Next: ${name}${when}`, leg: leg && !leg.suspect ? leg : null };
 }
 
