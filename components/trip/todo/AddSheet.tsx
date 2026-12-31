@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { listChoices } from "@/lib/todo";
 import { paperBtn } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
@@ -20,8 +21,6 @@ export interface AddMore {
   staff: boolean;
 }
 
-/** Lists most trips want, offered while the trip has few of its own */
-const USUAL = ["Packing", "Documents"];
 /** Ideas while typing the name of a new list */
 const NAMES = ["Documents", "Packing", "Medicines", "Dress code", "Car & road prep"];
 
@@ -29,17 +28,17 @@ const BOOKING = " booking";
 const NEW = " new";
 
 /**
- * "Add to the list": what it is, then whether it is a booking or belongs on a checklist.
+ * "Add to the list": what it is, then whether it is a booking or belongs on a checklist. It starts on the list for
+ * ordinary tasks; for an agency's own people on Booking, as their bookings are the one list its travellers don't see.
  * Someone who can't change the trip's bookings (an agency's client) is offered the checklists alone.
  */
 export function AddSheet({ lists, onBooking, onMore, onItem, onClose }: { lists: string[]; onBooking: (title: string, more: AddMore) => void; onMore: (d: BookingDraft) => void; onItem: (list: string, text: string, more: AddMore) => void; onClose: () => void }) {
   const { trip, canEdit: editsPlan } = useTripData();
   const canEdit = editsPlan || !trip.agency;
   const have = new Set(lists.map((l) => l.toLowerCase()));
-  // "Pack" and "Packing" are the same list to a person: only offer what the trip has nothing like
-  const usual = lists.length < 3 ? USUAL.filter((u) => ![...have].some((h) => h.startsWith(u.toLowerCase().slice(0, 4)))) : [];
+  const [plain, ...others] = listChoices(lists);
   const [text, setText] = useState("");
-  const [kind, setKind] = useState<string>(canEdit ? BOOKING : (lists[0] ?? usual[0]));
+  const [kind, setKind] = useState<string>(trip.agency && canEdit ? BOOKING : plain);
   const [listName, setListName] = useState("");
   const [pick, setPick] = useState("");
   const [urgent, setUrgent] = useState(false);
@@ -67,7 +66,7 @@ export function AddSheet({ lists, onBooking, onMore, onItem, onClose }: { lists:
     onClose();
   }
 
-  const kinds = [...(canEdit ? [{ key: BOOKING, label: "Booking" }] : []), ...[...lists, ...usual].map((l) => ({ key: l, label: l })), { key: NEW, label: "New list" }];
+  const kinds = [{ key: plain, label: plain }, ...(canEdit ? [{ key: BOOKING, label: "Booking" }] : []), ...others.map((l) => ({ key: l, label: l })), { key: NEW, label: "New list" }];
 
   return (
     <Sheet

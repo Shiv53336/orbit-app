@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { forgetDateStyle } from "./dates";
-import { guessCategory, hotelIn, isUrgent, neededBy, percentDone, punchMarks, todoCount, todoHeading } from "./todo";
+import { guessCategory, hotelIn, isUrgent, neededBy, percentDone, punchMarks, todoCount, todoHeading, listChoices } from "./todo";
 import type { Stop, Trip } from "./types";
 
 const stop = (id: string, time: string, extra: Partial<Stop> = {}): Stop => ({ id, time, place: id, note: "", ...extra });
@@ -110,5 +110,17 @@ describe("hotelIn", () => {
     expect(hotelIn("Tadoba Hotel", "Tadoba Hotel check-in")).toBe("Tadoba Hotel");
     expect(hotelIn("Lunch on the way")).toBe("Hotel stay");
     expect(hotelIn("")).toBe("Hotel stay");
+  });
+});
+
+describe("the lists a new line can go to", () => {
+  it("starts with one for ordinary tasks, then the trip's own and the usual ones", () => {
+    expect(listChoices([])).toEqual(["To do", "Packing", "Documents"]);
+    expect(listChoices(["Pack", "Dress code"])).toEqual(["To do", "Pack", "Dress code", "Documents"]);
+    expect(listChoices(["Documents", "Car & road prep", "Dress code"])).toEqual(["To do", "Documents", "Car & road prep", "Dress code"]);
+  });
+  it("uses the trip's own when it has one, under its own name", () => {
+    expect(listChoices(["Packing", "to-do", "Documents"])).toEqual(["to-do", "Packing", "Documents"]);
+    expect(listChoices(["To do", "To buy", "Packing"])[1]).toBe("To buy");
   });
 });

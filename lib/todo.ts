@@ -83,3 +83,16 @@ export function hotelIn(place: string, whole = place): string {
   // A town is one word, or the plan checks in there
   return /check[- ]?in|\bstay\b/i.test(whole) || !/\s/.test(place) || ["own-stop", "city", "hotel", "street"].includes(stopKind({ name: place })) ? `Hotel in ${place}` : `Hotel near ${place}`;
 }
+
+/** The list for ordinary tasks ("Buy sunscreen"), which are neither a booking nor something to pack */
+const PLAIN = "To do";
+/** Lists most trips want, offered while the trip has few of its own */
+const USUAL = ["Packing", "Documents"];
+
+/** The lists a new line can go to: the one for ordinary tasks first, then the trip's own, then the usual ones it has nothing like. */
+export function listChoices(lists: string[]): string[] {
+  const own = lists.find((l) => /^to[\s-]?dos?$|^tasks$/i.test(l.trim()));
+  // "Pack" and "Packing" are the same list to a person: only offer what the trip has nothing like
+  const usual = lists.length < 3 ? USUAL.filter((u) => !lists.some((l) => l.toLowerCase().startsWith(u.toLowerCase().slice(0, 4)))) : [];
+  return [own ?? PLAIN, ...lists.filter((l) => l !== own), ...usual];
+}
