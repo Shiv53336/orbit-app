@@ -48,7 +48,7 @@ export function blankTrip(draft?: TripDraft): TripInMaking {
   return {
     draft,
     step: "where",
-    stays: place ? [{ id: newId(), name: placeCase(place), coords: null, days: spanDays(range.from, range.to ?? range.from) }] : [],
+    stays: place ? [{ id: newId(), name: placeCase(place), coords: null, days: spanDays(range.from, range.to ?? range.from), fromHome: true }] : [],
     daysByHand: false,
     typed: draft?.name || null,
     range,

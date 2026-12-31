@@ -1,4 +1,5 @@
 import { haversineKm } from "./geo";
+import { plain } from "./photoSearch";
 import { stopKind } from "./silhouette";
 import type { LatLng } from "./types";
 
@@ -59,15 +60,39 @@ export function placeQueries(name: string): string[] {
   return [...new Set([base, ...parts.slice(0, 2)].filter((q) => q.length >= 3))];
 }
 
-/** The first search result that is a place. With `near`, the article must sit within `withinKm` of it. */
-export function pickPage(pages: WikiPage[], near?: LatLng | null, withinKm = NEAR_KM): WikiPlace | null {
-  const sorted = [...pages].sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
-  for (const p of sorted) {
-    const at = placeAt(p);
-    if (!p.title || !at || (near && haversineKm(near, at) > withinKm)) continue;
-    return { title: p.title, at };
-  }
-  return null;
+/** What people leave off a place's name: "Phi Phi" is the Phi Phi Islands, "Himachal" is Himachal Pradesh */
+const LEFT_OFF =
+  /^(?:\s(?:the|and|of|city|town|old town|state|province|region|district|county|islands?|isles?|archipelago|atoll|peninsula|coast|bay|gulf|valley|hills?|mountains?|range|plateau|desert|forest|river|lake|falls|waterfalls?|beach|national|park|wildlife|sanctuary|reserve|fort|palace|temple|monastery|pradesh|de janeiro))+$/;
+
+/** An article's name without what only tells it from others: "Cork (city)", "Par, Cornwall" */
+const bareTitle = (title: string) => title.replace(/\s*\(.*\)\s*$/, "").split(",")[0];
+
+/**
+ * The article's name only begins with what was typed ("Sint" and Sint Maarten), or has it in the part that says where
+ * it is ("Philipsburg, Sint Maarten"): most likely half a name, and no reason to pin the trip there.
+ */
+export function halfName(typed: string, title: string): boolean {
+  const q = plain(typed);
+  const name = plain(bareTitle(title));
+  if (!q || name === q) return false;
+  if (name.startsWith(q)) return !LEFT_OFF.test(name.slice(q.length));
+  return !name.includes(q) && ` ${plain(title).replace(/[(),]/g, " ")} `.includes(` ${q} `);
+}
+
+/**
+ * The first search result that is a place. With `near`, the article must sit within `withinKm` of it. Without, nothing
+ * but the name says where it is: when the first place has only half of `typed` right, one that has all of it counts, or none.
+ */
+export function pickPage(pages: WikiPage[], near?: LatLng | null, withinKm = NEAR_KM, typed = ""): WikiPlace | null {
+  const places = [...pages]
+    .sort((a, b) => (a.index ?? 99) - (b.index ?? 99))
+    .flatMap((p) => {
+      const at = placeAt(p);
+      return p.title && at && !(near && haversineKm(near, at) > withinKm) ? [{ title: p.title, at }] : [];
+    });
+  const [first] = places;
+  if (!first || near || !halfName(typed, first.title)) return first ?? null;
+  return places.find((p) => plain(p.title).startsWith(plain(typed)) && !halfName(typed, p.title)) ?? null;
 }
 
 function placeAt(p: WikiPage): LatLng | null {
@@ -102,7 +127,7 @@ async function getJson(query: string, signal?: AbortSignal): Promise<unknown> {
 export async function fetchPlace(name: string, near?: LatLng | null, withinKm = NEAR_KM, signal?: AbortSignal): Promise<WikiPlace | null> {
   for (const q of placeQueries(name)) {
     const found = (await getJson(params({ action: "query", generator: "search", gsrsearch: q, gsrlimit: "5", gsrnamespace: "0", prop: "coordinates", colimit: "5", coprimary: "primary" }), signal)) as { query?: { pages?: WikiPage[] } };
-    const place = pickPage(found.query?.pages ?? [], near, withinKm);
+    const place = pickPage(found.query?.pages ?? [], near, withinKm, q);
     if (place) return place;
   }
   return null;

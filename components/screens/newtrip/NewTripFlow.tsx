@@ -8,7 +8,7 @@ import { MAX_TRIP_DAYS, NO_DATES, fmtSpan, spanDays } from "@/lib/dates";
 import { toDestinations, type PlaceStay } from "@/lib/destinations";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
-import { MAX_TRIP_NAME, autoTripName, countryOf, daysWithSights, daysWords, moveDay, placeCase, shareDays } from "@/lib/newTrip";
+import { MAX_TRIP_NAME, autoTripName, countryOf, daysWithSights, daysWords, moveDay, placeCase, shareDays, typedPlace } from "@/lib/newTrip";
 import { placesNearby } from "@/lib/nearPlaces";
 import { repo } from "@/lib/repo";
 import { defaultDays } from "@/lib/repo/local";
@@ -18,6 +18,7 @@ import type { AppUser, Trip, TripAgency } from "@/lib/types";
 import { patchTripUI } from "@/lib/ui-state";
 import { cachedPlace, placeKey, type Sight } from "@/lib/wikiPlaces";
 import { artFor, PaperButton, RoundButton, Ticket } from "../../paper";
+import { usePlaceSearch } from "../../trip/usePlaceSearch";
 import { useStaySpots } from "../../trip/useStaySpots";
 import type { DayRange } from "../../ui/RangeCalendar";
 import { Icon } from "../../ui/Icon";
@@ -30,7 +31,7 @@ import { FullPage } from "./FullPage";
 import { MoreOptions } from "./MoreOptions";
 import { StepSee, type SeePlace } from "./StepSee";
 import { StepWhen } from "./StepWhen";
-import { StepWhere, type NewPlace } from "./StepWhere";
+import { StepWhere, fromHit, type NewPlace, type WaitingPlace } from "./StepWhere";
 import { TripReady } from "./TripReady";
 import { themeOf, useBadgeDraft } from "./badge";
 import { blankTrip, forgetTrip, hasWork, keepTrip, keptKey, keptTrip, sameStart, type TripInMaking } from "./kept";
@@ -44,6 +45,8 @@ export interface TripPlace extends PlaceStay {
   detail?: string;
   /** A country, a state or an island */
   wide?: boolean;
+  /** Typed on Home, where there is no list: it may be half a name, until that was asked */
+  fromHome?: boolean;
 }
 
 export type Step = "where" | "when" | "see";
@@ -182,6 +185,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
     badge.restore(t.badge);
     seenSights.current = false;
     setError(null);
+    setHalf(null);
     setStep(steps.includes(t.step) ? t.step : steps[steps.length - 1]);
     scroller.current?.scrollTo({ top: 0 });
     scroller.current?.querySelector<HTMLElement>("[data-page-head]")?.focus({ preventScroll: true });
@@ -231,9 +235,29 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   }, [stays.length]);
 
   /** Typed in step 1 and not tapped: "Next" takes it along */
-  const waiting = useRef<NewPlace | null>(null);
+  const waiting = useRef<WaitingPlace | null>(null);
+  /** The place that came along from Home, looked up in the list it had none of there */
+  const brought = step === "where" ? stays.find((s) => s.fromHome && !s.coords) : undefined;
+  const { hits: like } = usePlaceSearch(brought?.name ?? "", null, online);
+  /** Half a name: "Did you mean Sintra?" stands over the buttons until it is answered, or something else is typed. `id`: it is on the route already */
+  const [half, setHalf] = useState<{ typed: NewPlace; meant: NewPlace; id?: string } | null>(null);
+  function ask(q: { typed: NewPlace; meant: NewPlace; id?: string }) {
+    setError(null);
+    setHalf(q);
+    // "Next" is "Yes" now: the second tap of a double tap is not an answer
+    settle();
+  }
+  function answer(p: NewPlace) {
+    const id = half?.id;
+    setHalf(null);
+    if (id) setStays((list) => list.map((s) => (s.id === id ? { ...s, ...p, fromHome: undefined } : s)));
+    // Half the name of the place that was added last: it is there
+    else if (stays[stays.length - 1]?.name !== p.name) addPlace(p);
+    go("when");
+  }
   function addPlace(p: NewPlace) {
     setError(null);
+    setHalf(null);
     // What was under the finger is somewhere else now
     hush();
     setStays((list) => shareDays([...list, { id: newId(), days: 1, ...p, name: p.coords ? p.name : placeCase(p.name) }], total, daysByHand));
@@ -241,6 +265,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   }
   function removePlace(id: string) {
     hush();
+    setHalf(null);
     setStays((list) =>
       shareDays(
         list.filter((s) => s.id !== id),
@@ -292,9 +317,13 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   function next() {
     if (step === "where") {
       if (waiting.current) {
-        addPlace(waiting.current);
+        const { place, meant } = waiting.current;
+        if (meant) return ask({ typed: place, meant });
+        addPlace(place);
         return go("when");
       }
+      const meant = brought && typedPlace(brought.name, like, undefined)?.meant;
+      if (meant) return ask({ typed: { name: brought.name, coords: null }, meant: fromHit(meant), id: brought.id });
       if (!stays.length && !name.trim()) return setError("Pick a place first, or give your trip a name.");
       return go("when");
     }
@@ -447,7 +476,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
               You&apos;re offline. You can fill this in now, but the trip can only be made once you&apos;re connected.
             </p>
           )}
-          {step === "where" && <StepWhere stays={stays} placed={stays.map((s, i) => !!(s.coords || spots[i]))} nearby={nearby} arts={scenes.map(sceneFile)} online={online} hint={draft?.hint} waiting={waiting} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onStartOver={work ? startOver : undefined} />}
+          {step === "where" && <StepWhere stays={stays} placed={stays.map((s, i) => !!(s.coords || spots[i]))} nearby={nearby} arts={scenes.map(sceneFile)} online={online} hint={draft?.hint} waiting={waiting} onTyping={() => setHalf(null)} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onStartOver={work ? startOver : undefined} />}
           {step === "when" && (
             <StepWhen
               range={range}
@@ -483,9 +512,18 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
             {error}
           </p>
         )}
+        {half && (
+          <>
+            <p className="nt-mean" role="alert">
+              <b>Did you mean {half.meant.name}?</b>
+              {half.meant.detail && <span>{half.meant.detail}</span>}
+            </p>
+            <PaperButton onClick={() => answer(half.typed)}>Keep “{half.typed.name}”</PaperButton>
+          </>
+        )}
         {at > 0 && <PaperButton className="nt-back" icon="chevronLeft" aria-label="Back" disabled={busy} onClick={back} />}
-        <PaperButton tone="navy" loading={busy} onClick={next}>
-          {busy ? "Creating your trip" : at === steps.length - 1 ? (thenImport ? "Create and import" : "Create trip") : step === "where" ? "Next: dates" : "Next: sights"}
+        <PaperButton tone="navy" loading={busy} onClick={half ? () => answer(half.meant) : next}>
+          {half ? `Yes, ${half.meant.name}` : busy ? "Creating your trip" : at === steps.length - 1 ? (thenImport ? "Create and import" : "Create trip") : step === "where" ? "Next: dates" : "Next: sights"}
         </PaperButton>
       </div>
       {more && <MoreOptions badge={badge} of={{ name: name.trim() || "My trip", days: [], destinations: toDestinations(stays.map((s, i) => ({ ...s, coords: s.coords ?? spots[i]?.at ?? null }))) }} approve={approve} onApprove={setApprove} group={group} coming={coming} onComing={setComing} agency={agency} onDone={moreDone} onClose={() => setMore(false)} />}

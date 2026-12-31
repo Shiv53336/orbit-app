@@ -19,7 +19,13 @@ const WIDE = /^(?:boundary:|place:(?:country|state|region|province|county|distri
 /** A place as step 1 hands it over */
 export type NewPlace = Omit<TripPlace, "id" | "days" | "coords"> & { coords: LatLng | null };
 
-const fromHit = (h: PlaceHit): NewPlace => ({ name: h.label, coords: h.coords, detail: h.detail || undefined, wide: WIDE.test(h.kind ?? "") });
+/** What is typed and not tapped, and the place in the list it may be the start of */
+export interface WaitingPlace {
+  place: NewPlace;
+  meant: NewPlace | null;
+}
+
+export const fromHit = (h: PlaceHit): NewPlace => ({ name: h.label, coords: h.coords, detail: h.detail || undefined, wide: WIDE.test(h.kind ?? "") });
 
 const artOf = (p: { name: string; coords: LatLng | null }) => sceneFile(placeScene(p));
 
@@ -35,6 +41,7 @@ export function StepWhere({
   online,
   hint,
   waiting,
+  onTyping,
   onAdd,
   onRemove,
   onEarlier,
@@ -51,7 +58,9 @@ export function StepWhere({
   online: boolean;
   hint?: string;
   /** Filled in here: the place that is typed but not added yet, for the button that goes on */
-  waiting: RefObject<NewPlace | null>;
+  waiting: RefObject<WaitingPlace | null>;
+  /** Something else is typed than a moment ago */
+  onTyping: () => void;
   onAdd: (p: NewPlace) => void;
   onRemove: (id: string) => void;
   onEarlier: (i: number) => void;
@@ -72,7 +81,7 @@ export function StepWhere({
   const added = (name: string, coords: LatLng | null) => !!last && isStay(last, name, coords);
   useEffect(() => {
     const p = typedPlace(q, hits, last);
-    waiting.current = p && (p.hit ? fromHit(p.hit) : { name: p.name, coords: null });
+    waiting.current = p && { place: p.hit ? fromHit(p.hit) : { name: p.name, coords: null }, meant: p.meant && fromHit(p.meant) };
     return () => void (waiting.current = null);
   });
   const addWord = (name: string, coords: LatLng | null) => (added(name, coords) ? "Added" : stays.some((s) => isStay(s, name, coords)) ? "Add again" : "Add");
@@ -96,7 +105,7 @@ export function StepWhere({
         <input
           ref={field}
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => (setQ(e.target.value), onTyping())}
           onFocus={(e) => {
             // Under the bar, so the results have the rest of the screen above the keyboard
             const box = e.currentTarget.closest(".nt-search")!;
@@ -122,7 +131,7 @@ export function StepWhere({
         />
         {searching && <span className="nt-spin" aria-hidden />}
         {!searching && q && (
-          <button type="button" className="nt-icon -mr-3" aria-label="Clear the search" onClick={() => (setQ(""), field.current?.focus())}>
+          <button type="button" className="nt-icon -mr-3" aria-label="Clear the search" onClick={() => (setQ(""), onTyping(), field.current?.focus())}>
             <Icon name="x" className="w-5 h-5" strokeWidth={1.9} />
           </button>
         )}

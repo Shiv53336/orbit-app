@@ -2,6 +2,7 @@ import { addPlaces, type ArrangeMode, type PickedPlace } from "./arrange";
 import { addDays, parseISODate, toISODate } from "./dates";
 import { evenDays, fitDays, spanLabel, toDestinations, type PlaceStay } from "./destinations";
 import { haversineKm } from "./geo";
+import { plain } from "./photoSearch";
 import type { Day, LatLng } from "./types";
 
 /** What the New trip steps work out from the places, the dates and the sights. No screens and no network here. */
@@ -36,15 +37,16 @@ export function placeCase(name: string): string {
 
 /**
  * The place still standing in the search box when somebody goes on: the result of exactly that name, else the words
- * as they are ("Sint" never becomes a town nobody chose). Null when there is nothing to add: too short to be a place,
- * or the one that was added last.
+ * as they are ("Sint" never becomes a town nobody chose). When they are only the start of a result, that one is `meant`,
+ * to ask about. Null when there is nothing to add: too short to be a place, or the one that was added last.
  */
-export function typedPlace<H extends { label: string }>(q: string, hits: H[], last: { name: string } | undefined): { name: string; hit: H | null } | null {
+export function typedPlace<H extends { label: string }>(q: string, hits: H[], last: { name: string } | undefined): { name: string; hit: H | null; meant: H | null } | null {
   const typed = q.trim();
   const same = (name: string) => name.toLowerCase() === typed.toLowerCase();
   if (typed.length < 2 || (last && same(last.name))) return null;
-  const hit = hits.find((h) => same(h.label)) ?? null;
-  return { name: hit?.label ?? typed, hit };
+  // "Malaga" is Málaga
+  const hit = hits.find((h) => same(h.label)) ?? hits.find((h) => plain(h.label) === plain(typed)) ?? null;
+  return { name: hit?.label ?? typed, hit, meant: hit ? null : (hits.find((h) => plain(h.label).startsWith(plain(typed))) ?? null) };
 }
 
 /** The country at the end of a search result's second line ("Kyoto Prefecture, Japan" → "Japan"). */

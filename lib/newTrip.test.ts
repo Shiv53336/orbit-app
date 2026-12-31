@@ -184,11 +184,17 @@ it("names a round trip after the places on it, each once", () => {
 describe("a place that is typed when somebody presses Next", () => {
   const hits = [{ label: "Sintra Mountains" }, { label: "Sintra" }];
   it("is the result of that very name, else the words themselves", () => {
-    expect(typedPlace(" sintra ", hits, { name: "Porto" })).toEqual({ name: "Sintra", hit: hits[1] });
-    // Half a word is not the first result
-    expect(typedPlace("Sint", hits, { name: "Porto" })).toEqual({ name: "Sint", hit: null });
+    expect(typedPlace(" sintra ", hits, { name: "Porto" })).toEqual({ name: "Sintra", hit: hits[1], meant: null });
+    // An accent is not another place
+    expect(typedPlace("malaga", [{ label: "Málaga" }], undefined)).toMatchObject({ name: "Málaga", meant: null });
     // Offline, or the first place of all
-    expect(typedPlace("Sintra", [], undefined)).toEqual({ name: "Sintra", hit: null });
+    expect(typedPlace("Sintra", [], undefined)).toEqual({ name: "Sintra", hit: null, meant: null });
+  });
+  it("is asked about when it is only the start of one in the list, and never changed without asking", () => {
+    expect(typedPlace("Sint", [{ label: "Lisbon" }, { label: "Sintra" }, { label: "Sint Maarten" }], { name: "Porto" })).toEqual({ name: "Sint", hit: null, meant: { label: "Sintra" } });
+    expect(typedPlace("zur", [{ label: "Zürich" }], undefined)?.meant).toEqual({ label: "Zürich" });
+    // Not the start of anything there: as it was typed
+    expect(typedPlace("Tara's farm", [{ label: "Tarascon" }], undefined)).toEqual({ name: "Tara's farm", hit: null, meant: null });
   });
   it("is not added twice, and a letter is no place", () => {
     expect(typedPlace("porto", [], { name: "Porto" })).toBeNull();

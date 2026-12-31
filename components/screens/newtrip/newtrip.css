@@ -764,6 +764,26 @@
   flex: 1 0 100%;
   margin: 0 4px 2px;
 }
+/* "Did you mean Sintra?" */
+.nt-mean {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin: 2px 4px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.nt-mean > b {
+  display: block;
+  font-weight: 800;
+}
+.nt-mean > span {
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.nt-mean ~ .pp-btn {
+  flex: 1 1 8em;
+  overflow-wrap: anywhere;
+}
 .pp-btn.nt-back {
   flex: none;
   width: 52px;

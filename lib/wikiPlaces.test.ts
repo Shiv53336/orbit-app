@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildMarkers, type MapDay } from "./mapMarkers";
 import { addPlaces, arrangePlaces, nearestOrder, slotTime } from "./arrange";
-import { MAX_SIGHTS, cachedPlace, fetchPlace, fetchSights, findPlace, forgetPlaces, pickPage, placeKey, placeQueries, plainText, rankSights, rememberPlace, type WikiPlace } from "./wikiPlaces";
+import { MAX_SIGHTS, cachedPlace, fetchPlace, fetchSights, findPlace, halfName, forgetPlaces, pickPage, placeKey, placeQueries, plainText, rankSights, rememberPlace, type WikiPlace } from "./wikiPlaces";
 
 const VARANASI = { lat: 25.3176, lng: 82.9739 };
 const page = (title: string, lat: number | null, lon: number | null, index = 1) => ({ title, index, ...(lat === null ? {} : { coordinates: [{ lat, lon: lon! }] }) });
@@ -44,6 +44,28 @@ describe("choosing the article", () => {
     expect(pickPage([far, near], VARANASI)?.title).toBe("Sankat Mochan Hanuman Temple");
     expect(pickPage([far], VARANASI)).toBeNull();
     expect(pickPage([far])?.title).toBe("Hanuman Temple, Connaught Place");
+  });
+});
+
+describe("half a name", () => {
+  const maarten = page("Sint Maarten", 18.03, -63.05, 1);
+  it("pins nothing: Sint is not Sint Maarten, nor a town on it", () => {
+    expect(pickPage([maarten, page("Philipsburg, Sint Maarten", 18.02, -63.04, 2)], null, undefined, "Sint")).toBeNull();
+    expect(pickPage([page("Philipsburg, Sint Maarten", 18.02, -63.04)], null, undefined, "sint")).toBeNull();
+    expect(pickPage([page("Sintra", 38.8, -9.38)], null, undefined, "Sint")).toBeNull();
+    // The whole name still finds it, and so does a pin beside it
+    expect(pickPage([maarten], null, undefined, "Sint Maarten")?.title).toBe("Sint Maarten");
+    expect(pickPage([maarten], { lat: 18, lng: -63 }, undefined, "Sint")?.title).toBe("Sint Maarten");
+    expect(pickPage([page("Goa Velha", 15.4, 73.9, 1), page("Goa", 15.3, 74, 2)], null, undefined, "Goa")?.title).toBe("Goa");
+  });
+  it("is not the short name of a place, nor its other name", () => {
+    for (const [typed, title] of [["Phi Phi", "Phi Phi Islands"], ["New York", "New York City"], ["Himachal", "Himachal Pradesh"], ["Rio", "Rio de Janeiro"], ["Kashi Vishwanath", "Kashi Vishwanath Temple"], ["Cork", "Cork (city)"], ["Manali", "Manali, Himachal Pradesh"], ["Washington", "Washington, D.C."], ["Malaga", "Málaga"], ["Bombay", "Mumbai"], ["Vegas", "Las Vegas"], ["Goa with friends", "Goa"], ["Tara's farm", "Mumbai"]]) expect([typed, halfName(typed, title)]).toEqual([typed, false]);
+    for (const [typed, title] of [["Sint", "Sintra"], ["Sri", "Sri Lanka"], ["Port", "Port of Spain"], ["Nor", "Norwich"]]) expect([typed, halfName(typed, title)]).toEqual([typed, true]);
+  });
+  it("finds no far away place when it is looked up", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => reply({ query: { pages: [maarten] } })));
+    expect(await fetchPlace("Sint")).toBeNull();
+    vi.unstubAllGlobals();
   });
 });
 
