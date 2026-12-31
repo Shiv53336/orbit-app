@@ -191,6 +191,14 @@ export interface Mark {
   r: number;
 }
 
+/**
+ * Where a stop's number lies on the screen (map.css .om-num) when the phone's text is large, `tz` over 1: it then stands
+ * well over its picture. `w` and `h`: its size; `grown`: how much bigger the chosen mark is drawn, with its number.
+ */
+export function numberBox(m: Mark, w: number, h: number, tz: number, grown = 1): Box {
+  return { x: m.x + (m.r + 7 * tz - w) * grown, y: m.y + (17 - m.r - h) * grown, w: w * grown, h: h * grown };
+}
+
 /** Two marks may lie on each other by this share of their size before they become one */
 const LAP = 0.22;
 
@@ -222,12 +230,14 @@ const around = (m: Mark): Box => ({ x: m.x - m.r, y: m.y - m.r, w: m.r * 2, h: m
 /**
  * Where each mark's name goes: under it, else over it, beside it or off to one side, wherever it covers no other name, no mark, none of
  * `blocked` (buttons, the scale, the stop's card) and stays inside the map. The first and the last are placed first. A name
- * with no room is null; the mark never disappears, and a tap gives its name.
+ * with no room is null; the mark never disappears, and a tap gives its name. `num`: a number that stands well out of its
+ * mark (numberBox): no name goes over one, and its own can stand higher, or beside the mark below it.
  */
-export function placeNames(marks: (Mark & { w: number; h: number })[], map: { w: number; h: number }, blocked: Box[] = [], gap = 4): (Box | null)[] {
+export function placeNames(marks: (Mark & { w: number; h: number; num?: Box })[], map: { w: number; h: number }, blocked: Box[] = [], gap = 4): (Box | null)[] {
   const edge = 5;
   const shown: Box[] = [];
   const out: (Box | null)[] = marks.map(() => null);
+  const nums = marks.flatMap((m) => m.num ?? []);
   const order = marks.map((_, i) => i);
   if (order.length > 2) order.splice(1, 0, order.pop()!);
   for (const i of order) {
@@ -244,8 +254,15 @@ export function placeNames(marks: (Mark & { w: number; h: number })[], map: { w:
       { x: m.x - m.r - gap - m.w, y: m.y - m.h / 2, w: m.w, h: m.h },
       // Under or over it again, from one side of the mark
       ...[under, over].flatMap((y) => [m.x + m.r - m.w, m.x - m.r].map((x) => ({ x, y, w: m.w, h: m.h }))),
+      ...(m.num
+        ? [
+            { x: m.x + m.r + gap, y: m.num.y + m.num.h + 2, w: m.w, h: m.h },
+            { x, y: m.num.y - 2 - m.h, w: m.w, h: m.h },
+            { x: m.num.x - 2 - m.w, y: over, w: m.w, h: m.h },
+          ]
+        : []),
     ];
-    const free = spots.find((b) => b.x >= edge - 1 && b.y >= edge - 1 && b.x + b.w <= map.w - edge + 1 && b.y + b.h <= map.h - edge + 1 && !shown.some((s) => overlaps(s, b)) && !blocked.some((s) => overlaps(s, b)) && !marks.some((o, j) => j !== i && overlaps(around(o), b)));
+    const free = spots.find((b) => b.x >= edge - 1 && b.y >= edge - 1 && b.x + b.w <= map.w - edge + 1 && b.y + b.h <= map.h - edge + 1 && !shown.some((s) => overlaps(s, b)) && !blocked.some((s) => overlaps(s, b)) && !nums.some((s) => overlaps(s, b)) && !marks.some((o, j) => j !== i && overlaps(around(o), b)));
     if (!free) continue;
     shown.push(free);
     out[i] = free;

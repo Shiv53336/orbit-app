@@ -3,7 +3,8 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { fit, world, type Insets } from "@/lib/mapCamera";
 import type { MapExtras, MapMark } from "@/lib/mapExtras";
-import { groupMarks, middleOf, numbersLabel, placeNames, type Box, type DayStop, type MapDay, type Pin, type StopDot } from "@/lib/mapMarkers";
+import { groupMarks, middleOf, numberBox, numbersLabel, placeNames, type Box, type DayStop, type MapDay, type Pin, type StopDot } from "@/lib/mapMarkers";
+import { textScale } from "@/lib/textSize";
 import type { LatLng } from "@/lib/types";
 import { cn } from "../../ui/cn";
 import type { Stage, Standing } from "./stage";
@@ -132,12 +133,18 @@ export function Marks({ stage, days, pins, dots, stops, focus, selected, extras,
 
     // Names: of the extras first, then the stops or nights, then the small ones once the map is near enough
     const size = (el: HTMLElement | undefined) => (el ? { w: Math.ceil(el.offsetWidth), h: Math.ceil(el.offsetHeight) } : { w: 0, h: 0 });
+    // At the usual text size a number keeps to its picture's corner, and a name beside it only touches it
+    const tz = textScale();
+    const numOf = (i: number) => {
+      const el = tz > 1 && els[i].classList.contains("om-art") ? els[i].querySelector<HTMLElement>(".om-num") : null;
+      return el ? numberBox({ ...spots[i], r: marks[i].r }, el.offsetWidth, el.offsetHeight, tz, isOn(marks[i]) ? GROWN : 1) : undefined;
+    };
     const major = shown.filter((i) => marks[i].kind !== "dim");
     const named = [
-      ...extraSpots.map((o, i) => ({ el: otherNames.find((n) => n.dataset.on === String(i)), coords: o.coords, r: o.r, show: true })),
-      ...major.map((i) => ({ el: nameEls.find((n) => n.dataset.n === String(i)), coords: marks[i].coords, r: marks[i].r * (isOn(marks[i]) ? GROWN : 1), show: marks[i].kind !== "dot" || stage.cam.zoom >= 9.5 })),
+      ...extraSpots.map((o, i) => ({ el: otherNames.find((n) => n.dataset.on === String(i)), coords: o.coords, r: o.r, show: true, num: undefined })),
+      ...major.map((i) => ({ el: nameEls.find((n) => n.dataset.n === String(i)), coords: marks[i].coords, r: marks[i].r * (isOn(marks[i]) ? GROWN : 1), show: marks[i].kind !== "dot" || stage.cam.zoom >= 9.5, num: numOf(i) })),
     ];
-    const boxes = placeNames(named.map((n) => ({ ...stage.at(n.coords), r: n.r + 2, ...(n.show ? size(n.el) : { w: 0, h: 0 }) })), stage.size, block);
+    const boxes = placeNames(named.map((n) => ({ ...stage.at(n.coords), r: n.r + 2, num: n.num, ...(n.show ? size(n.el) : { w: 0, h: 0 }) })), stage.size, block);
     [...nameEls, ...otherNames].forEach((el) => el.classList.add("om-off"));
     named.forEach((n, i) => {
       const box = boxes[i];

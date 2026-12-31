@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMarkers, groupMarks, middleOf, numbersLabel, placeNames, scaleBar, unwrapDays, type MapDay } from "./mapMarkers";
+import { buildMarkers, groupMarks, middleOf, numberBox, numbersLabel, placeNames, scaleBar, unwrapDays, type MapDay } from "./mapMarkers";
 
 const at = (lat: number, lng: number) => ({ lat, lng });
 const day = (n: number, points: [string, number, number][]): MapDay => ({ day: n, color: `#00000${n}`, points: points.map(([id, lat, lng]) => ({ id, name: `Stop ${id}`, coords: at(lat, lng) })) });
@@ -105,6 +105,26 @@ describe("marks and names on the screen", () => {
       names.forEach((o, j) => o && j !== i && expect(hits(n, o)).toBe(false));
       marks.forEach((m, j) => j !== i && expect(hits(n, { x: m.x - m.r, y: m.y - m.r, w: 52, h: 52 })).toBe(false));
     });
+  });
+
+  it("with large text a name keeps clear of the numbers, its own and others', and changes nowhere else", () => {
+    // As it was measured at 1.3 times: "2–4" on the chosen stop is 47 by 30
+    const stop = { ...mark(59, 200, 62), r: 32, num: numberBox({ x: 59, y: 200, r: 26 }, 47, 30, 1.3, 1.14) };
+    expect([stop.num.x + stop.num.w, stop.num.y + stop.num.h].map(Math.round)).toEqual([99, 190]);
+    // The card lies under it: over the stop is its number
+    const card = { x: 0, y: 225, w: 360, h: 100 };
+    const [before] = placeNames([{ ...stop, num: undefined }], map, [card]);
+    expect(hits(before!, stop.num)).toBe(true);
+    const [beside] = placeNames([stop], map, [card]);
+    expect(beside).not.toBeNull();
+    expect(hits(beside!, stop.num)).toBe(false);
+    // Nothing beside it either: over its number
+    const [above] = placeNames([stop], map, [card, { x: 100, y: 150, w: 260, h: 75 }]);
+    expect(above!.y + above!.h).toBeLessThan(stop.num.y);
+    // Another stop's number is no place for it, and with room under the stop it stands where it always did
+    const other = { ...mark(75, 262), num: numberBox({ x: 75, y: 262, r: 26 }, 40, 44, 2) };
+    placeNames([stop, other], map).forEach((n) => n && expect(hits(n, stop.num) || hits(n, other.num)).toBe(false));
+    expect(placeNames([stop], map)).toEqual(placeNames([{ ...stop, num: undefined }], map));
   });
 
   it("the km of a leg stand half way along it", () => {
